@@ -26,10 +26,13 @@ const geoPath = fileURLToPath(new URL('../../public/jelajah/geo/indonesia-provin
 const shapes = lowPolyShapes(parseProvinceGeo(JSON.parse(readFileSync(geoPath, 'utf8')), KNOWN_PROVINCES).shapes);
 const bounds = shapesBounds(shapes);
 
-/** The map section is the viewport minus the 64 px navbar, at least 440 px high (JelajahHub). */
+/**
+ * The map section is the viewport minus the 64 px navbar, at least 440 px high (JelajahHub); since Phase 30 short
+ * viewports (landscape phones) have no minimum, so the section fits the viewport.
+ */
 const VIEWPORTS = [
   ['portrait phone 390x844', 390, Math.max(440, 844 - 64)],
-  ['landscape phone 844x390', 844, Math.max(440, 390 - 64)],
+  ['landscape phone 844x390', 844, 390 - 64],
   ['desktop 1440x900', 1440, Math.max(440, 900 - 64)],
 ] as const;
 

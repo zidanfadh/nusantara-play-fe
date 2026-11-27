@@ -13,6 +13,11 @@ export interface MapViewProps {
   onHover: (kode: string | null) => void;
   /** null = tap on the sea or on a province that is not clickable (closes the card). */
   onSelect: (kode: string | null) => void;
+  /**
+   * Phase 30: share of the map's height kept free at the top for overlays (landscape phones, `frameTopShare` in
+   * lib/jelajah/map-layout.ts); the first view frames the archipelago below it. 0 or omitted = the whole map area.
+   */
+  frameTop?: number;
 }
 
 export function maxProtCount(summaryByKode: ReadonlyMap<string, ProvinceSummary>): number {

@@ -341,18 +341,20 @@ function Picker({
  * phones, landscape phones and desktop); zoom out stops a little beyond that, zoom in at MIN_DISTANCE; the target stays
  * over the map.
  */
-function Controls({ bounds }: { bounds: Bounds }) {
+function Controls({ bounds, frameTop }: { bounds: Bounds; frameTop: number }) {
   const camera = useThree((s) => s.camera) as PerspectiveCamera;
   const size = useThree((s) => s.size);
   const controls = useRef<ComponentRef<typeof MapControls>>(null);
   const aspect = size.width / Math.max(1, size.height);
   // Initial framing (and again when the viewport shape changes a lot, e.g. phone rotation).
   const aspectBucket = Math.round(aspect * 8);
-  const limits = useMemo(() => zoomLimits(bounds, aspect), [bounds, aspectBucket]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Phase 30: the free area below the overlays on landscape phones (in steps of 1 %, so tiny changes do not reframe).
+  const topBucket = Math.round(frameTop * 100);
+  const limits = useMemo(() => zoomLimits(bounds, aspect, topBucket / 100), [bounds, aspectBucket, topBucket]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     const c = controls.current;
-    const pose = frameMap(bounds, aspect);
+    const pose = frameMap(bounds, aspect, topBucket / 100);
     camera.position.set(...cameraPosition(pose));
     camera.lookAt(...pose.target);
     if (c) {
@@ -360,7 +362,7 @@ function Controls({ bounds }: { bounds: Bounds }) {
       c.update();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [bounds, aspectBucket, camera]);
+  }, [bounds, aspectBucket, topBucket, camera]);
 
   const clamp = () => {
     const c = controls.current;
@@ -557,7 +559,7 @@ export default function Map3D(props: Map3DProps) {
           onHover={props.onHover}
           onSelect={props.onSelect}
         />
-        <Controls bounds={bounds} />
+        <Controls bounds={bounds} frameTop={props.frameTop ?? 0} />
         {props.debug && <DebugHook shapes={shapes} anchorTops={anchorTops} />}
         {showStats && <StatsProbe onStats={setStats} />}
       </Canvas>

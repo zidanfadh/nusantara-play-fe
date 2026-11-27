@@ -79,20 +79,21 @@ export default function Map2D({
   palette,
   onHover,
   onSelect,
+  frameTop = 0,
 }: MapViewProps) {
   // The same low-poly outline as the 3D map (Phase 28); also lighter for weak devices.
   const shapes = useMemo(() => lowPolyShapes(sourceShapes), [sourceShapes]);
   const nature = useMemo(() => placeNature(shapes, NATURE_LITE), [shapes]);
   const bounds = useMemo(() => shapesBounds(shapes), [shapes]);
-  const full: View = useMemo(
-    () => ({
-      x: bounds.minX - PAD,
-      y: -bounds.maxY - PAD,
-      w: bounds.maxX - bounds.minX + 2 * PAD,
-      h: bounds.maxY - bounds.minY + 2 * PAD,
-    }),
-    [bounds],
-  );
+  // Phase 30: on landscape phones the view grows upwards by the share kept free for the overlays, so with
+  // preserveAspectRatio "meet" the archipelago lands below them (exact when the height limits the scale; when the
+  // width limits it, the map is centred lower and still clear of a top share up to 0.5).
+  const topShare = Math.round(Math.min(0.45, Math.max(0, frameTop)) * 100) / 100;
+  const full: View = useMemo(() => {
+    const h = bounds.maxY - bounds.minY + 2 * PAD;
+    const extra = (h * topShare) / (1 - topShare);
+    return { x: bounds.minX - PAD, y: -bounds.maxY - PAD - extra, w: bounds.maxX - bounds.minX + 2 * PAD, h: h + extra };
+  }, [bounds, topShare]);
   // First view: the whole archipelago on every screen (Phase 28; before: the western part on portrait phones).
   const [view, setView] = useState<View | null>(null);
   /** Keyboard focus (the lifted copy drawn on top must show the focus ring too). */
