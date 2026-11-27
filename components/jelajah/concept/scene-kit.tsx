@@ -205,6 +205,16 @@ export function ConceptDefs() {
           <stop offset="0.55" stopColor="#6D9347" />
           <stop offset="1" stopColor="#4C8832" />
         </linearGradient>
+        {/* Phase 30: the paper map's faceted tops (patches of its four greens) for scene 5's islands. */}
+        <pattern id="cv-island-facets" width="120" height="120" patternUnits="userSpaceOnUse" patternTransform="rotate(23)">
+          <rect width="120" height="120" fill="#6D9347" />
+          <path d="M0 0L70 0L18 52Z" fill="#7C9E4A" />
+          <path d="M70 0L120 0L120 46L52 34Z" fill="#5E8A3C" />
+          <path d="M0 52L18 52L52 34L44 120L0 120Z" fill="#76984A" />
+          <path d="M52 34L120 46L120 120L44 120Z" fill="#638F3F" />
+          <path d="M40 62L82 72L58 98Z" fill="#9DB668" opacity="0.45" />
+          <path d="M84 8L110 20L92 30Z" fill="#8CA751" opacity="0.6" />
+        </pattern>
         <radialGradient id="cv-sun" cx="0.5" cy="0.5" r="0.5">
           <stop offset="0" stopColor="#FFE6A8" stopOpacity="0.95" />
           <stop offset="0.35" stopColor="#F4AE52" stopOpacity="0.55" />

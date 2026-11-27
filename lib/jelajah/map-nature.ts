@@ -361,13 +361,13 @@ export function placeNature(shapes: readonly ProvinceShape[], options: NatureOpt
 // Krakatau's islet (Phase 30)
 
 /**
- * Krakatau (Anak Krakatau) in the Sunda Strait, at the GVP summit position (6.102° S, 105.423° E, Smithsonian GVP
+ * Krakatau (Anak Krakatau) in the Sunda Strait, at the GVP summit position (6.102Â° S, 105.423Â° E, Smithsonian GVP
  * volcano 262000). The real islands are only a few km across and the province outline has no polygon for them, so the
- * map draws a small decorative islet there, enlarged to `ISLET_RADIUS` degrees so it can be seen, with a smoking cone.
+ * map draws a small decorative islet there, enlarged to `ISLET_RADIUS` degrees (about 18 km) so it can be seen, with a smoking cone.
  * Decoration only: not a province, never pickable, not focusable, not in any list.
  */
 export const KRAKATAU = VOLCANOES.find((v) => v.ownIslet)!;
-export const ISLET_RADIUS = 0.11;
+export const ISLET_RADIUS = 0.16;
 
 export interface Islet {
   name: string;
@@ -386,7 +386,7 @@ export function krakatauIslet(): Islet {
     const r = ISLET_RADIUS * (0.82 + 0.3 * rand01('islet', KRAKATAU.name, k));
     ring.push([x + Math.cos(a) * r, y + Math.sin(a) * r]);
   }
-  const radius = ISLET_RADIUS * 0.72;
+  const radius = ISLET_RADIUS * 0.74;
   return {
     name: KRAKATAU.name,
     ring,
@@ -394,7 +394,7 @@ export function krakatauIslet(): Islet {
       x,
       y,
       radius,
-      height: radius * 3.2,
+      height: radius * 3.4,
       sides: 6,
       rotation: rand01('vr', KRAKATAU.name) * Math.PI,
       volcano: { name: KRAKATAU.name, smoke: KRAKATAU.smoke },
