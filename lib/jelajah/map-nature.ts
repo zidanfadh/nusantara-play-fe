@@ -33,6 +33,11 @@ export interface Volcano {
   smoke: boolean;
   /** A small island that the low-poly outline may drop; then the volcano is left out. */
   smallIsland?: boolean;
+  /**
+   * Phase 30: drawn on its own decorative islet (`krakatauIslet`), not on a province: `placeNature` skips it. The
+   * islet is not a province, not pickable and not in any list.
+   */
+  ownIslet?: boolean;
 }
 
 export interface Peak {
@@ -92,7 +97,7 @@ export const VOLCANOES: readonly Volcano[] = [
   { name: 'Marapi', lon: 100.47, lat: -0.38, kode: ['13'], smoke: true },
   { name: 'Kerinci', lon: 101.26, lat: -1.7, kode: ['15', '13'], smoke: true },
   { name: 'Dempo', lon: 103.13, lat: -4.03, kode: ['16'], smoke: false },
-  { name: 'Krakatau', lon: 105.42, lat: -6.1, kode: ['18'], smoke: true, smallIsland: true },
+  { name: 'Krakatau', lon: 105.423, lat: -6.102, kode: ['18'], smoke: true, smallIsland: true, ownIslet: true },
   { name: 'Merapi', lon: 110.44, lat: -7.54, kode: ['33', '34'], smoke: true },
   { name: 'Kelud', lon: 112.31, lat: -7.93, kode: ['35'], smoke: false },
   { name: 'Bromo (Tengger)', lon: 112.95, lat: -7.94, kode: ['35'], smoke: false },
@@ -260,6 +265,7 @@ export function placeNature(shapes: readonly ProvinceShape[], options: NatureOpt
 
   // Volcanoes and peaks first (they win over range mountains nearby).
   for (const v of VOLCANOES) {
+    if (v.ownIslet) continue;
     const [x, y] = project(v.lon, v.lat);
     const K = MOUNTAIN_SCALE;
     const fit = Math.min(0.42 * K, nearestVolcano(v) * 0.62);
@@ -349,6 +355,51 @@ export function placeNature(shapes: readonly ProvinceShape[], options: NatureOpt
     }
   }
   return result;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Krakatau's islet (Phase 30)
+
+/**
+ * Krakatau (Anak Krakatau) in the Sunda Strait, at the GVP summit position (6.102° S, 105.423° E, Smithsonian GVP
+ * volcano 262000). The real islands are only a few km across and the province outline has no polygon for them, so the
+ * map draws a small decorative islet there, enlarged to `ISLET_RADIUS` degrees so it can be seen, with a smoking cone.
+ * Decoration only: not a province, never pickable, not focusable, not in any list.
+ */
+export const KRAKATAU = VOLCANOES.find((v) => v.ownIslet)!;
+export const ISLET_RADIUS = 0.11;
+
+export interface Islet {
+  name: string;
+  /** Outline (map units), counter-clockwise, seeded and slightly irregular. */
+  ring: Point[];
+  /** The cone on it (a smoking volcano). */
+  cone: PlacedMountain;
+}
+
+export function krakatauIslet(): Islet {
+  const [x, y] = project(KRAKATAU.lon, KRAKATAU.lat);
+  const sides = 7;
+  const ring: Point[] = [];
+  for (let k = 0; k < sides; k += 1) {
+    const a = 0.4 + (k / sides) * Math.PI * 2;
+    const r = ISLET_RADIUS * (0.82 + 0.3 * rand01('islet', KRAKATAU.name, k));
+    ring.push([x + Math.cos(a) * r, y + Math.sin(a) * r]);
+  }
+  const radius = ISLET_RADIUS * 0.72;
+  return {
+    name: KRAKATAU.name,
+    ring,
+    cone: {
+      x,
+      y,
+      radius,
+      height: radius * 3.2,
+      sides: 6,
+      rotation: rand01('vr', KRAKATAU.name) * Math.PI,
+      volcano: { name: KRAKATAU.name, smoke: KRAKATAU.smoke },
+    },
+  };
 }
 
 function hashSides(name: string, n: number): number {

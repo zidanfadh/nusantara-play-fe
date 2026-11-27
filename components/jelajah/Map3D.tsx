@@ -17,12 +17,12 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { MapControls } from '@react-three/drei';
 import { DoubleSide, PCFShadowMap, Plane, Raycaster, Vector2, Vector3, type DirectionalLight, type PerspectiveCamera } from 'three';
 import { canvasSettings } from '@/lib/jelajah/device-tier';
-import { hitTest, shapesBounds, type Bounds, type ProvinceShape } from '@/lib/jelajah/geo';
+import { hitTest, ringArea, shapesBounds, type Bounds, type ProvinceShape } from '@/lib/jelajah/geo';
 import { isClickable, maxProtCount, provinceCues, shapeFill, type MapViewProps } from '@/lib/jelajah/map-model';
-import { ambientMode, NATURE_FULL, NATURE_LITE, placeNature } from '@/lib/jelajah/map-nature';
+import { ambientMode, krakatauIslet, NATURE_FULL, NATURE_LITE, placeNature } from '@/lib/jelajah/map-nature';
 import { facetColours, type MapPalette } from '@/lib/jelajah/palette';
 import { cameraPosition, frameMap, MAP_FOV, zoomLimits } from '@/lib/jelajah/paper-camera';
-import { islandScales, lowPolyShapes, polygonAt } from '@/lib/jelajah/paper-map';
+import { islandScales, lowPolyShapes, polygonAt, slabScale } from '@/lib/jelajah/paper-map';
 import { ENTERABLE_PROVINCES, markerLabel, PILOT_PROVINCE } from '@/lib/jelajah/provinces';
 import {
   buildMapGeometry,
@@ -105,9 +105,12 @@ function Islands({
   tier,
   liftsRef,
   scales,
+  decor,
 }: Pick<MapViewProps, 'summaryByKode' | 'hoveredKode' | 'selectedKode' | 'palette'> & {
   geometry: MapGeometry;
   shapes: readonly ProvinceShape[];
+  /** Decorative shapes after the provinces in the geometry (Phase 30: Krakatau's islet): painted, never picked. */
+  decor: readonly ProvinceShape[];
   heights: readonly number[];
   scales: readonly (readonly number[])[];
   tier: Tier;
@@ -116,11 +119,11 @@ function Islands({
   const get = useThree((s) => s.get);
   const maxCount = maxProtCount(summaryByKode);
   useEffect(() => {
-    shapes.forEach((shape, i) =>
+    [...shapes, ...decor].forEach((shape, i) =>
       paintShape(geometry, i, shapePaint(shape, { summaryByKode, hoveredKode, selectedKode, palette }, maxCount)),
     );
     get().invalidate();
-  }, [geometry, shapes, summaryByKode, maxCount, palette, hoveredKode, selectedKode, get]);
+  }, [geometry, shapes, decor, summaryByKode, maxCount, palette, hoveredKode, selectedKode, get]);
 
   // Lift the hovered / selected province (only the changed ranges are touched and uploaded).
   const target = useMemo(
@@ -174,6 +177,7 @@ function Paper({
   palette,
   tier,
 }: {
+  /** Every slab that casts the baked shadow (provinces and decorative islets). */
   bounds: Bounds;
   shapes: readonly ProvinceShape[];
   palette: MapPalette;
@@ -451,10 +455,27 @@ export default function Map3D(props: Map3DProps) {
     () => shapes.map((s, i) => heights[i] * scales[i][polygonAt(s, s.anchor)]),
     [shapes, heights, scales],
   );
+  // Phase 30: Krakatau's decorative islet (map-nature.ts), appended after the provinces in the SAME mesh (0 extra
+  // draw calls). Picking, rims, markers and lists only know `shapes`, so it is never pickable or focusable.
+  const islet = useMemo(() => krakatauIslet(), []);
+  const decor = useMemo<ProvinceShape[]>(() => {
+    const xs = islet.ring.map((p) => p[0]);
+    const ys = islet.ring.map((p) => p[1]);
+    const bbox = { minX: Math.min(...xs), maxX: Math.max(...xs), minY: Math.min(...ys), maxY: Math.max(...ys) };
+    return [{ name: islet.name, kode: null, polygons: [[islet.ring]], bbox, anchor: [islet.cone.x, islet.cone.y] }];
+  }, [islet]);
   const geometry = useMemo(
-    () => buildMapGeometry(shapes, heights, PAPER_SLAB, nature, scales),
-    [shapes, heights, nature, scales],
+    () =>
+      buildMapGeometry(
+        [...shapes, ...decor],
+        [...heights, HEIGHT_MUTED],
+        PAPER_SLAB,
+        [...nature, { mountains: [islet.cone], rivers: [], lakes: [] }],
+        [...scales, [slabScale(Math.abs(ringArea(islet.ring)))]],
+      ),
+    [shapes, decor, heights, nature, scales, islet],
   );
+  const shadowShapes = useMemo(() => [...shapes, ...decor], [shapes, decor]);
   useEffect(
     () => () => {
       geometry.surface.dispose();
@@ -502,7 +523,7 @@ export default function Map3D(props: Map3DProps) {
       >
         <color attach="background" args={[palette.paperEdge]} />
         <KeyLight bounds={bounds} tier={tier} version={geometry} />
-        <Paper bounds={bounds} shapes={shapes} palette={palette} tier={tier} />
+        <Paper bounds={bounds} shapes={shadowShapes} palette={palette} tier={tier} />
         <Islands
           geometry={geometry}
           shapes={shapes}
@@ -514,6 +535,7 @@ export default function Map3D(props: Map3DProps) {
           tier={tier}
           liftsRef={liftsRef}
           scales={scales}
+          decor={decor}
         />
         {ambient.ships !== 'none' && <Ships palette={palette} moving={ambient.ships === 'sailing'} />}
         <Smoke vents={geometry.vents} liftsRef={liftsRef} palette={palette} moving={ambient.smoke === 'rising'} />
