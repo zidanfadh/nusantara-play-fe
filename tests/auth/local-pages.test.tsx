@@ -68,8 +68,8 @@ describe('login and signup in local mode', () => {
     expect(html).not.toContain('Masuk sebagai Tamu');
   });
 
-  it('the legacy hint text is the one the prompt asked for', () => {
-    expect(LEGACY_ACCOUNT_HINT).toBe('Akun lama? Atur kata sandi baru sekali lewat email');
+  it('the legacy hint text is the one the owner asked for (Phase 30 wording)', () => {
+    expect(LEGACY_ACCOUNT_HINT).toBe('Lupa kata sandi atau punya akun lama? Atur kata sandi baru lewat email.');
   });
 
   it('signup: a name field, the password rules before submit, no Google', () => {

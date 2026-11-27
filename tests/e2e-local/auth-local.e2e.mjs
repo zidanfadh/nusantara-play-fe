@@ -370,7 +370,7 @@ const scenarios = {
     const page = await ctx.newPage();
     await login(page, address, 'kata-sandi-supabase-lama');
     await page.locator('[data-legacy-hint]').waitFor();
-    check((await page.locator('[data-legacy-hint]').innerText()).includes('Akun lama? Atur kata sandi baru sekali lewat email'), 'login shows "Akun lama? Atur kata sandi baru sekali lewat email"');
+    check((await page.locator('[data-legacy-hint]').innerText()).includes('Lupa kata sandi atau punya akun lama? Atur kata sandi baru lewat email.'), 'login shows "Lupa kata sandi atau punya akun lama? Atur kata sandi baru lewat email."');
     await page.locator('[data-legacy-hint] a').click();
     await waitUrl(page, /\/forgot-password\?legacy=1/);
     check((await page.locator('#forgot-email').inputValue()) === address, 'the legacy forgot-password flow is pre-filled');
