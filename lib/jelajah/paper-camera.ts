@@ -11,8 +11,11 @@ import type { Bounds } from './geo';
 export const MAP_FOV = 35;
 /** Tilt from straight down (the reference looks at the archipelago at about 40 degrees). */
 export const MAP_TILT = (40 * Math.PI) / 180;
-/** Height of the tallest things on the map (volcano + lift), so peaks are framed too. */
-export const MAP_TOP = 1.3;
+/**
+ * Height of the tallest things on the map (slab + mountain + lift), so peaks are framed too. Phase 30: 2.3 (slab 0.63
+ * + noise + the 1.3x peak of about 1.32 + the selected lift 0.27); Phase 28: 1.3.
+ */
+export const MAP_TOP = 2.3;
 /** Share of the viewport kept free around the map on load (each side, in NDC units). */
 export const FRAME_MARGIN = 0.06;
 /** Closest zoom (camera distance). */

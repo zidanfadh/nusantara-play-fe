@@ -55,8 +55,11 @@ export function shapeFill(
   return provinceFill(palette, count, maxCount, enterableByKode(shape.kode) !== null, state);
 }
 
-/** Lifts of the states (map units; the 2D map scales them), Phase 28. */
-export const LIFT = { hover: 0.1, selected: 0.18 } as const;
+/**
+ * Lifts of the states (map units; the 2D map scales them), Phase 28; 1.5x since Phase 30, in step with the 1.5x
+ * thicker slabs, so a lifted province still clearly stands out.
+ */
+export const LIFT = { hover: 0.15, selected: 0.27 } as const;
 
 export interface ProvinceCues {
   state: ProvinceVisualState;

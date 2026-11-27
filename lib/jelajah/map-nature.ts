@@ -180,8 +180,16 @@ export interface NatureOptions {
   rivers: boolean;
 }
 
-export const NATURE_FULL: NatureOptions = { spacing: 0.82, thin: 1, rivers: true };
-export const NATURE_LITE: NatureOptions = { spacing: 1.05, thin: 2, rivers: false };
+/**
+ * Size of the mountains and volcano cones (Phase 30: 1.3x the Phase 28 size, closer to the design reference). Radii,
+ * heights, the spacing along a range and the free space around each mountain all scale with it, so mountains get
+ * bigger, not more crowded; where a big cone does not fit (narrow islands) a smaller one is tried, down to the
+ * Phase 28 size.
+ */
+export const MOUNTAIN_SCALE = 1.3;
+
+export const NATURE_FULL: NatureOptions = { spacing: 0.82 * MOUNTAIN_SCALE, thin: 1, rivers: true };
+export const NATURE_LITE: NatureOptions = { spacing: 1.05 * MOUNTAIN_SCALE, thin: 2, rivers: false };
 
 const RIVER_WIDTH = 0.075;
 
@@ -253,14 +261,15 @@ export function placeNature(shapes: readonly ProvinceShape[], options: NatureOpt
   // Volcanoes and peaks first (they win over range mountains nearby).
   for (const v of VOLCANOES) {
     const [x, y] = project(v.lon, v.lat);
-    const fit = Math.min(0.42, nearestVolcano(v) * 0.62);
-    const spot = fitCircle(shapes, x, y, [fit, fit * 0.72, fit * 0.5, Math.min(fit, 0.13), Math.min(fit, 0.09)]);
+    const K = MOUNTAIN_SCALE;
+    const fit = Math.min(0.42 * K, nearestVolcano(v) * 0.62);
+    const spot = fitCircle(shapes, x, y, [fit, fit * 0.72, fit * 0.5, Math.min(fit, 0.13 * K), Math.min(fit, 0.13), Math.min(fit, 0.09)]);
     if (!spot) continue;
     result[spot.i].mountains.push({
       x: spot.x,
       y: spot.y,
       radius: spot.r,
-      height: (0.62 + 0.4 * rand01('vh', v.name)) * Math.sqrt(spot.r / 0.42),
+      height: (0.62 + 0.4 * rand01('vh', v.name)) * K * Math.sqrt(spot.r / (0.42 * K)),
       sides: 6 + (rand01('vs', v.name) < 0.5 ? 0 : 1),
       rotation: rand01('vr', v.name) * Math.PI,
       volcano: { name: v.name, smoke: v.smoke },
@@ -269,9 +278,10 @@ export function placeNature(shapes: readonly ProvinceShape[], options: NatureOpt
   }
   for (const p of PEAKS) {
     const [x, y] = project(p.lon, p.lat);
-    const spot = fitCircle(shapes, x, y, [0.5, 0.38]);
+    const spot = fitCircle(shapes, x, y, [0.5 * MOUNTAIN_SCALE, 0.38 * MOUNTAIN_SCALE, 0.5, 0.38]);
     if (!spot) continue;
-    result[spot.i].mountains.push({ x: spot.x, y: spot.y, radius: spot.r, height: 0.7 * p.scale, sides: 5, rotation: 0.3, volcano: null });
+    const height = 0.7 * p.scale * MOUNTAIN_SCALE;
+    result[spot.i].mountains.push({ x: spot.x, y: spot.y, radius: spot.r, height, sides: 5, rotation: 0.3, volcano: null });
     taken.push([spot.x, spot.y]);
   }
 
@@ -284,12 +294,14 @@ export function placeNature(shapes: readonly ProvinceShape[], options: NatureOpt
       const x = px + jx;
       const y = py + jy;
       const size = 0.85 + 0.3 * rand01('mr', range.name, n);
-      const spot = fitCircle(shapes, x, y, [0.48 * size, 0.36 * size, 0.26 * size]);
-      if (!spot || !free(spot.x, spot.y, 0.62)) return;
+      const K = MOUNTAIN_SCALE;
+      const spot = fitCircle(shapes, x, y, [0.48 * size * K, 0.36 * size * K, 0.26 * size * K, 0.26 * size]);
+      if (!spot || !free(spot.x, spot.y, 0.62 * K)) return;
       result[spot.i].mountains.push({
         x: spot.x,
         y: spot.y,
         radius: spot.r,
+        // Height follows the radius; a fallback (smaller) cone keeps the full-size height ratio.
         height: spot.r * (1.1 + 0.6 * rand01('mh', range.name, n)),
         sides: 5 + (hashSides(range.name, n) % 3),
         rotation: rand01('mo', range.name, n) * Math.PI * 2,

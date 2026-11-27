@@ -36,8 +36,11 @@ export function mapTransformAttr(layout: ConceptLayout) {
   return `translate(${r.x} ${r.y}) scale(${mapScale(layout)})`;
 }
 
-/** Island thickness of the paper look in map units of the film's map (about 0.28 degrees, like the Jelajah map). */
-export const ISLAND_EDGE = 6;
+/**
+ * Island thickness of the paper look in map units of the film's map (about 0.42 degrees, like the Jelajah map; Phase
+ * 30: 1.5x the Phase 28 edge of 6).
+ */
+export const ISLAND_EDGE = 9;
 
 /**
  * Phase 28: the provinces as low-poly "paper" islands, like the Jelajah map: an earth edge offset downwards, then the

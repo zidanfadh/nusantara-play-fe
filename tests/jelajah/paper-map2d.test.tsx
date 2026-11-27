@@ -9,6 +9,7 @@ import { describe, expect, it } from 'vitest';
 import Map2D from '@/components/jelajah/Map2D';
 import type { ProvinceSummary } from '@/lib/jelajah/data';
 import { parseProvinceGeo } from '@/lib/jelajah/geo';
+import { LIFT } from '@/lib/jelajah/map-model';
 import { PALETTES } from '@/lib/jelajah/palette';
 import { ENTERABLE_PROVINCES, KNOWN_PROVINCES } from '@/lib/jelajah/provinces';
 
@@ -59,8 +60,10 @@ describe('Map2D paper look (Phase 28)', () => {
     expect(idle).not.toContain(`stroke="${PALETTES.light.rim}"`);
     expect(html.match(new RegExp(`stroke="${PALETTES.light.rim}"`, 'g'))!.length).toBeGreaterThanOrEqual(2);
     expect(html.match(/aria-pressed="true"/g)).toHaveLength(1);
-    expect(html).toContain('translate(0 -0.216)'); // selected lift 0.18 × 1.2
-    expect(html).toContain('translate(0 -0.12)'); // hover lift 0.1 × 1.2
+    // Phase 30: lifts 1.5x (selected 0.27, hover 0.15), times 1.2 in 2D.
+    expect(html).toContain(`translate(0 ${-LIFT.selected * 1.2})`);
+    expect(html).toContain(`translate(0 ${-LIFT.hover * 1.2})`);
+    expect(LIFT).toEqual({ hover: 0.15, selected: 0.27 });
     expect((html.match(/aria-hidden="true" class="pointer-events-none"/g) ?? []).length).toBeGreaterThan(
       (idle.match(/aria-hidden="true" class="pointer-events-none"/g) ?? []).length,
     );

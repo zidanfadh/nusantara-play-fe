@@ -22,7 +22,7 @@ import { isClickable, maxProtCount, provinceCues, shapeFill, type MapViewProps }
 import { ambientMode, NATURE_FULL, NATURE_LITE, placeNature } from '@/lib/jelajah/map-nature';
 import { facetColours, type MapPalette } from '@/lib/jelajah/palette';
 import { cameraPosition, frameMap, MAP_FOV, zoomLimits } from '@/lib/jelajah/paper-camera';
-import { lowPolyShapes } from '@/lib/jelajah/paper-map';
+import { islandScales, lowPolyShapes, polygonAt } from '@/lib/jelajah/paper-map';
 import { ENTERABLE_PROVINCES, markerLabel, PILOT_PROVINCE } from '@/lib/jelajah/provinces';
 import {
   buildMapGeometry,
@@ -39,11 +39,17 @@ import { AmbientTicker, Ships, Smoke } from './three/MapLife';
 import { StatsOverlay, StatsProbe, type DebugStats } from './three/StatsProbe';
 
 const IS_DEV = process.env.NODE_ENV === 'development';
-/** Slab heights: provinces that open a card (PROT or enterable) stand taller than the muted ones. */
-export const HEIGHT_MUTED = 0.26;
-export const HEIGHT_ACTIVE = 0.42;
+/**
+ * Slab heights: provinces that open a card (PROT or enterable) stand taller than the muted ones. Phase 30: 1.5x the
+ * Phase 28 slabs (0.26 / 0.42), closer to the design reference; small islands are thinner (`islandScales`).
+ */
+export const HEIGHT_MUTED = 0.39;
+export const HEIGHT_ACTIVE = 0.63;
 const RIM_WIDTH = 0.09;
-const PICK_Y = 0.38;
+/** Picking plane: about the top of a muted / active slab, so a click lands on the slab under the cursor. */
+const PICK_Y = 0.55;
+/** Province seams (Phase 30: fainter, like the reference; the states have their own rim, lift and flag). */
+const SEAM_OPACITY = 0.22;
 
 type Tier = 'full' | 'lite';
 
@@ -98,10 +104,12 @@ function Islands({
   palette,
   tier,
   liftsRef,
+  scales,
 }: Pick<MapViewProps, 'summaryByKode' | 'hoveredKode' | 'selectedKode' | 'palette'> & {
   geometry: MapGeometry;
   shapes: readonly ProvinceShape[];
   heights: readonly number[];
+  scales: readonly (readonly number[])[];
   tier: Tier;
   liftsRef: RefObject<Map<number, number>>;
 }) {
@@ -136,9 +144,9 @@ function Islands({
     () =>
       [...target].map(([i, lift]) => ({
         key: `${i}-${lift}`,
-        geometry: buildRim(shapes[i], heights[i] + PAPER_SLAB.noise + lift + 0.014, RIM_WIDTH),
+        geometry: buildRim(shapes[i], (p) => heights[i] * scales[i][p] + PAPER_SLAB.noise + lift + 0.014, RIM_WIDTH),
       })),
-    [target, shapes, heights],
+    [target, shapes, heights, scales],
   );
   useEffect(() => () => rims.forEach((r) => r.geometry.dispose()), [rims]);
 
@@ -148,7 +156,7 @@ function Islands({
         <meshBasicMaterial vertexColors />
       </mesh>
       <lineSegments geometry={geometry.outline}>
-        <lineBasicMaterial color={palette.outline} transparent opacity={0.55} />
+        <lineBasicMaterial color={palette.outline} transparent opacity={SEAM_OPACITY} />
       </lineSegments>
       {rims.map((r) => (
         <mesh key={r.key} geometry={r.geometry} renderOrder={2}>
@@ -405,7 +413,7 @@ function TrackScreenPoint({
 }
 
 /** ?debug=1 only: `window.__nlMap.point(kode)` = the province anchor in client pixels (screenshots, recordings). */
-function DebugHook({ shapes, heights }: { shapes: readonly ProvinceShape[]; heights: readonly number[] }) {
+function DebugHook({ shapes, anchorTops }: { shapes: readonly ProvinceShape[]; anchorTops: readonly number[] }) {
   const camera = useThree((s) => s.camera);
   const gl = useThree((s) => s.gl);
   useEffect(() => {
@@ -414,7 +422,7 @@ function DebugHook({ shapes, heights }: { shapes: readonly ProvinceShape[]; heig
       point: (kode: string) => {
         const i = shapes.findIndex((s) => s.kode === kode);
         if (i < 0) return null;
-        const v = new Vector3(shapes[i].anchor[0], heights[i], -shapes[i].anchor[1]).project(camera);
+        const v = new Vector3(shapes[i].anchor[0], anchorTops[i], -shapes[i].anchor[1]).project(camera);
         const rect = gl.domElement.getBoundingClientRect();
         return [rect.left + ((v.x + 1) / 2) * rect.width, rect.top + ((1 - v.y) / 2) * rect.height];
       },
@@ -422,7 +430,7 @@ function DebugHook({ shapes, heights }: { shapes: readonly ProvinceShape[]; heig
     return () => {
       delete w.__nlMap;
     };
-  }, [shapes, heights, camera, gl]);
+  }, [shapes, anchorTops, camera, gl]);
   return null;
 }
 
@@ -437,7 +445,16 @@ export default function Map3D(props: Map3DProps) {
   const heights = useMemo(() => heightsKey.split('').map((c) => (c === '1' ? HEIGHT_ACTIVE : HEIGHT_MUTED)), [heightsKey]);
   // Phase 28 nature: lite has fewer mountains and no rivers or lakes.
   const nature = useMemo(() => placeNature(shapes, tier === 'full' ? NATURE_FULL : NATURE_LITE), [shapes, tier]);
-  const geometry = useMemo(() => buildMapGeometry(shapes, heights, PAPER_SLAB, nature), [shapes, heights, nature]);
+  // Phase 30: thinner slabs on small islands; the anchor's top is where markers and the debug hook point.
+  const scales = useMemo(() => islandScales(shapes), [shapes]);
+  const anchorTops = useMemo(
+    () => shapes.map((s, i) => heights[i] * scales[i][polygonAt(s, s.anchor)]),
+    [shapes, heights, scales],
+  );
+  const geometry = useMemo(
+    () => buildMapGeometry(shapes, heights, PAPER_SLAB, nature, scales),
+    [shapes, heights, nature, scales],
+  );
   useEffect(
     () => () => {
       geometry.surface.dispose();
@@ -496,6 +513,7 @@ export default function Map3D(props: Map3DProps) {
           palette={palette}
           tier={tier}
           liftsRef={liftsRef}
+          scales={scales}
         />
         {ambient.ships !== 'none' && <Ships palette={palette} moving={ambient.ships === 'sailing'} />}
         <Smoke vents={geometry.vents} liftsRef={liftsRef} palette={palette} moving={ambient.smoke === 'rising'} />
@@ -505,7 +523,7 @@ export default function Map3D(props: Map3DProps) {
             key={province.kode}
             position={() => [
               shape.anchor[0],
-              heights[index] + PAPER_SLAB.noise + (liftsRef.current.get(index) ?? 0),
+              anchorTops[index] + PAPER_SLAB.noise + (liftsRef.current.get(index) ?? 0),
               -shape.anchor[1],
             ]}
             onMove={moveMarker(province.kode)}
@@ -518,7 +536,7 @@ export default function Map3D(props: Map3DProps) {
           onSelect={props.onSelect}
         />
         <Controls bounds={bounds} />
-        {props.debug && <DebugHook shapes={shapes} heights={heights} />}
+        {props.debug && <DebugHook shapes={shapes} anchorTops={anchorTops} />}
         {showStats && <StatsProbe onStats={setStats} />}
       </Canvas>
       {markers.map(({ province }) => (
