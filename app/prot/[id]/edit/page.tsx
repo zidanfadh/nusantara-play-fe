@@ -6,6 +6,9 @@ import Link from 'next/link';
 import { ProtForm } from '@/components/prot/ProtForm';
 import { protApi } from '@/lib/api/prot';
 import { toProtWritePayload } from '@/lib/prot/form-fields';
+import { protUploadJobs } from '@/lib/uploads/prot-jobs';
+import { useUploadQueue } from '@/lib/uploads/use-upload-queue';
+import { UploadPanel } from '@/components/uploads/UploadPanel';
 import { RevisionNoticeLoader } from '@/components/prot/RevisionNotice';
 import { PROTEntity, PROTStatus } from '@/types/prot';
 
@@ -18,6 +21,9 @@ export default function EditProtPage() {
   const [isLoading, setIsLoading] = useState(false);
   const [isFetching, setIsFetching] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  // Phase 32: after the save, new files upload here; the form is hidden meanwhile (a second save would repeat it).
+  const [uploading, setUploading] = useState(false);
+  const uploads = useUploadQueue();
 
   useEffect(() => {
     const fetchData = async () => {
@@ -107,57 +113,16 @@ export default function EditProtPage() {
       await protApi.update(id, toProtWritePayload(protData, 'update'));
       dataUpdated = true;
 
-      // Upload new photos if any (batch upload)
-      if (fotoFiles && fotoFiles.length > 0) {
-        const formData = new FormData();
-        fotoFiles.forEach(file => { formData.append('files', file); });
-        try {
-          await protApi.uploadFoto(id, formData);
-        } catch (uploadError: any) {
-          console.error('Failed to upload photos:', uploadError);
-          uploadErrors.push('foto');
-        }
-      }
-
-      // Upload new videos if any (batch upload)
-      if (videoFiles && videoFiles.length > 0) {
-        const formData = new FormData();
-        videoFiles.forEach(file => { formData.append('files', file); });
-        try {
-          await protApi.uploadVideo(id, formData);
-        } catch (uploadError: any) {
-          console.error('Failed to upload videos:', uploadError);
-          uploadErrors.push('video');
-        }
-      }
-
-      // Upload new dokumen kurikulum if any
-      if (dokumenFiles && dokumenFiles.length > 0) {
-        const formData = new FormData();
-        dokumenFiles.forEach(file => { formData.append('files', file); });
-        try {
-          await protApi.uploadDokumenKurikulum(id, formData);
-        } catch (uploadError: any) {
-          console.error('Failed to upload dokumen kurikulum:', uploadError);
-          uploadErrors.push('dokumen kurikulum');
-        }
-      }
-
-      // Upload new foto alat per peralatan index
-      if (peralatanFotoFiles) {
-        for (const [indexStr, files] of Object.entries(peralatanFotoFiles)) {
-          if (files && files.length > 0) {
-            const peralatanIndex = parseInt(indexStr);
-            try {
-              const formData = new FormData();
-              files.forEach(file => { formData.append('files', file); });
-              await protApi.uploadFotoAlat(id, peralatanIndex, formData);
-            } catch (uploadError: any) {
-              console.error(`Failed to upload foto alat[${peralatanIndex}]:`, uploadError);
-              uploadErrors.push(`foto alat[${peralatanIndex}]`);
-            }
-          }
-        }
+      // Phase 32: every new file through the one upload helper (progress, cancel, retry, per-file errors).
+      const jobs = protUploadJobs(
+        id,
+        { fotoFiles, videoFiles, dokumenFiles, peralatanFotoFiles },
+        (protData.peralatan ?? []).map((p) => p?.nama),
+      );
+      if (jobs.length > 0) {
+        setUploading(true);
+        const result = await uploads.start(jobs);
+        if (!result.every((i) => i.status === 'done')) return; // stay: the panel offers retry / continue
       }
 
       if (uploadErrors.length > 0) {
@@ -251,12 +216,32 @@ export default function EditProtPage() {
             <RevisionNoticeLoader protId={initialData.id} />
           </div>
         )}
-        <ProtForm
-            title="Edit Data PROT"
-            initialData={initialData}
-            onSubmit={handleSubmit}
-            isLoading={isLoading}
-        />
+        {uploading ? (
+          <div className="space-y-4">
+            <p className="text-sm text-foreground">
+              Perubahan data sudah tersimpan. File yang gagal bisa dicoba lagi di sini atau ditambahkan nanti.
+            </p>
+            <UploadPanel
+              items={uploads.items}
+              running={uploads.running}
+              onCancel={uploads.cancel}
+              onRetry={() => {
+                void uploads.retry().then((r) => {
+                  if (r.every((i) => i.status === 'done')) router.push(`/prot/${id}`);
+                });
+              }}
+              onContinue={() => router.push(`/prot/${id}`)}
+              continueLabel="Lihat data"
+            />
+          </div>
+        ) : (
+          <ProtForm
+              title="Edit Data PROT"
+              initialData={initialData}
+              onSubmit={handleSubmit}
+              isLoading={isLoading}
+          />
+        )}
       </div>
     </>
   );

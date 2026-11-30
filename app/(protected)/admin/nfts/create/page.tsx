@@ -4,6 +4,14 @@ import React, { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { nftsApi } from '@/lib/api/nfts';
+import { useUploadQueue } from '@/lib/uploads/use-upload-queue';
+import type { UploadItem } from '@/lib/uploads/queue';
+import type { UploadTarget } from '@/lib/uploads/upload';
+import { UploadPanel } from '@/components/uploads/UploadPanel';
+
+const NFT_IMAGE_TARGET: UploadTarget = { recordType: 'nft', field: 'image' };
+const COVER_LABEL = 'Gambar sampul';
+const GALLERY_LABEL = 'Galeri';
 import { ArrowLeft, Upload, Loader2, Save } from 'lucide-react';
 import { CreateNftPayload } from '@/types/nfts';
 
@@ -11,6 +19,7 @@ export default function CreateNftPage() {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const uploads = useUploadQueue();
 
   const [formData, setFormData] = useState<CreateNftPayload>({
     nama: '',
@@ -52,38 +61,54 @@ export default function CreateNftPage() {
 
   const slugify = (val: string) => val.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  // Phase 32: images go through the one upload helper (progress, cancel, retry); the record is saved only after
+  // every image arrived.
+  const saveWith = async (items: UploadItem[]) => {
     setLoading(true);
     setError(null);
-
     try {
-      let image_url = undefined;
+      let image_url: string | undefined = undefined;
       const gallery_urls: string[] = [];
-
-      if (coverFile) {
-        const coverUpload = await nftsApi.uploadImage(coverFile);
-        image_url = coverUpload.url;
+      for (const item of items) {
+        const url = item.result?.url;
+        if (!url) continue;
+        if (item.label === COVER_LABEL) image_url = url;
+        else gallery_urls.push(url);
       }
-
-      for (const file of galleryFiles) {
-        const upload = await nftsApi.uploadImage(file);
-        gallery_urls.push(upload.url);
-      }
-
       await nftsApi.create({
         ...formData,
         image_url,
         gallery_urls: gallery_urls.length > 0 ? gallery_urls : undefined,
       });
-
       router.push('/admin/nfts');
-    } catch (err: any) {
-      setError(err.message || 'Gagal menyimpan NFT');
+    } catch (err: unknown) {
+      setError(err instanceof Error && err.message ? err.message : 'Gagal menyimpan NFT');
     } finally {
       setLoading(false);
     }
   };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    const jobs = [
+      ...(coverFile ? [{ target: NFT_IMAGE_TARGET, file: coverFile, label: COVER_LABEL }] : []),
+      ...galleryFiles.map((file) => ({ target: NFT_IMAGE_TARGET, file, label: GALLERY_LABEL })),
+    ];
+    const items = jobs.length > 0 ? await uploads.start(jobs) : [];
+    if (!items.every((i) => i.status === 'done')) {
+      setError('Sebagian gambar belum terunggah. Coba lagi di bawah; data NFT disimpan setelah semua gambar terunggah.');
+      return;
+    }
+    await saveWith(items);
+  };
+
+  const retryUploads = () => {
+    void uploads.retry().then((items) => {
+      if (items.every((i) => i.status === 'done')) void saveWith(items);
+    });
+  };
+
 
   return (
     <div className="container mx-auto px-4 py-8 max-w-4xl">
@@ -100,6 +125,17 @@ export default function CreateNftPage() {
         {error && (
           <div className="bg-destructive/10 text-destructive p-4 rounded-md mb-6 text-sm font-medium border border-destructive/20">
             {error}
+          </div>
+        )}
+
+        {uploads.items.length > 0 && (
+          <div className="mb-6">
+            <UploadPanel
+              items={uploads.items}
+              running={uploads.running}
+              onCancel={uploads.cancel}
+              onRetry={retryUploads}
+            />
           </div>
         )}
 
@@ -301,7 +337,7 @@ export default function CreateNftPage() {
             </Link>
             <button 
               type="submit"
-              disabled={loading}
+              disabled={loading || uploads.running}
               className="px-6 py-2 bg-primary text-primary-foreground rounded-md font-medium text-sm hover:bg-primary/90 transition-colors disabled:opacity-50 flex items-center justify-center gap-2 min-w-[140px]"
             >
               {loading ? (
