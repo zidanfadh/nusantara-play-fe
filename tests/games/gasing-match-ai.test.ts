@@ -167,21 +167,36 @@ describe('gasing computer opponent (Phase 20)', () => {
     }
   });
 
-  it('a Sulit decision stays well under 30 ms (main thread is enough, no worker needed)', () => {
-    const w = simulate(createWorld(4), [{ atStep: 0, side: 0, throw: { angle: forwardAngle(0), power: 0.42, quality: 0.9, perfect: false } }], 200).world;
+  it('a Sulit decision stays cheap: at most 8x a fixed physics workload measured in the same run (no worker needed)', () => {
+    // Phase 33: relative, not absolute. The old bound (median < 7.5 ms) failed under machine load (10.3 ms, Phase 26).
+    // The reference is 40 simulations of 200 steps of the same physics, timed interleaved with the decisions, so load
+    // slows both alike. Measured ratio about 1.1 (decision ~0.85 ms, reference ~0.77 ms on the dev machine); 8x keeps
+    // the old headroom (7.5 ms against ~0.85 ms) and still catches an algorithmic regression. A phone is about 4x
+    // slower than a desktop, so a decision stays well under 30 ms there.
+    const opening = { angle: forwardAngle(0), power: 0.42, quality: 0.9, perfect: false };
+    const w = simulate(createWorld(4), [{ atStep: 0, side: 0, throw: opening }], 200).world;
+    const reference = () => {
+      for (let k = 0; k < 40; k++) simulate(createWorld(4), [{ atStep: 0, side: 0, throw: opening }], 200);
+    };
     const rng = createRng(1);
     chooseAiThrow(w, 1, 'striker', 'sulit', rng); // warm-up
-    const times: number[] = [];
-    for (let i = 0; i < 20; i++) {
-      const t0 = performance.now();
+    reference();
+    const decisions: number[] = [];
+    const references: number[] = [];
+    for (let i = 0; i < 21; i++) {
+      let t0 = performance.now();
       chooseAiThrow(w, 1, 'striker', 'sulit', rng);
-      times.push(performance.now() - t0);
+      decisions.push(performance.now() - t0);
+      t0 = performance.now();
+      reference();
+      references.push(performance.now() - t0);
     }
-    times.sort((a, b) => a - b);
-    const median = times[10];
-    console.info(`[gasing] Sulit striker decision: median ${median.toFixed(2)} ms, max ${times[19].toFixed(2)} ms (this machine)`);
-    // A phone is about 4x slower than a desktop: the median stays under 30 ms there with this bound.
-    expect(median).toBeLessThan(7.5);
+    const median = (xs: number[]) => [...xs].sort((a, b) => a - b)[10];
+    const ratio = median(decisions) / median(references);
+    console.info(
+      `[gasing] Sulit striker decision: median ${median(decisions).toFixed(2)} ms, reference ${median(references).toFixed(2)} ms, ratio ${ratio.toFixed(2)} (this machine)`,
+    );
+    expect(ratio).toBeLessThan(8);
   });
 });
 
