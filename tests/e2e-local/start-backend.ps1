@@ -1,7 +1,7 @@
 # Phase 29: starts the LOCAL backend for the local-login end-to-end run (tests/e2e-local/README.md).
 # Everything on D:, the local Docker database and Mailpit only. Never point this at production.
 #
-#   powershell -ExecutionPolicy Bypass -File tests\e2e-local\start-backend.ps1 [-Port 3000] [-TokenTtlSeconds 20]
+#   powershell -ExecutionPolicy Bypass -File tests\e2e-local\start-backend.ps1 [-Port 3000] [-TokenTtlSeconds 20] [-UploadMode legacy|presigned]
 #
 # Expects: npm run db:up and npm run db:setup done in nusantara-play-be, npm run build done there, and the
 # dev-only JWT_* keys in nusantara-play-be\.env.local (npm run auth:generate-keys). The values below override
@@ -10,6 +10,8 @@ param(
   [int]$Port = 3000,
   [int]$FrontendPort = 3001,
   [int]$TokenTtlSeconds = 20,
+  # Phase 32: legacy | presigned; both use the LOCAL MinIO (nusantara-play-be: npm run storage:up), never AWS.
+  [ValidateSet('legacy', 'presigned')][string]$UploadMode = 'legacy',
   [string]$BackendDir = (Join-Path $PSScriptRoot '..\..\..\nusantara-play-be')
 )
 $ErrorActionPreference = 'Stop'
@@ -36,6 +38,11 @@ $env:SMTP_HOST = '127.0.0.1'; $env:SMTP_PORT = '1025'; $env:SMTP_SECURE = 'false
 $env:SMTP_USER = ''; $env:SMTP_PASS = ''; $env:SMTP_FROM = 'Nusantara Legacy (lokal) <no-reply@localhost.test>'
 # No blockchain, no AWS.
 $env:BLOCKCHAIN_RPC_URL = ''; $env:BLOCKCHAIN_PRIVATE_KEY = ''
+# Phase 32: uploads go to the local MinIO (local-only credentials), bucket nusantara-play-dev.
+$env:AWS_REGION = 'ap-southeast-1'; $env:AWS_S3_BUCKET = 'nusantara-play-dev'
+$env:AWS_ACCESS_KEY_ID = 'localminio'; $env:AWS_SECRET_ACCESS_KEY = 'localminio-dev-only'
+$env:S3_ENDPOINT = 'http://127.0.0.1:9000'; $env:S3_FORCE_PATH_STYLE = 'true'
+$env:UPLOAD_MODE = $UploadMode
 
 Set-Location $BackendDir
 if (-not (Test-Path 'dist\main.js')) { throw 'dist\main.js missing: run npm run build in nusantara-play-be first' }

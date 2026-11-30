@@ -63,3 +63,26 @@ Other variables: `E2E_MAILPIT`, `E2E_DB_CONTAINER`, `E2E_DB_NAME` (must end in `
 
 Supabase mode (the default) is checked by `pnpm test` and the production build comparison (Phase 29 report).
 Test accounts use `e2e-<run>-<name>@example.test` and stay in the dev database (`npm run db:reset -- --yes` clears it).
+
+## Uploads (Phase 32)
+
+`uploads-local.e2e.mjs` runs the PROT upload flow in the browser against the local MinIO (never AWS). Both servers
+must use the same upload mode, and MinIO must be up (`npm run storage:up` in nusantara-play-be):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tests\e2e-local\start-backend.ps1 -UploadMode presigned
+powershell -ExecutionPolicy Bypass -File tests\e2e-local\start-frontend.ps1 -UploadMode presigned
+node tests/e2e-local/uploads-local.e2e.mjs --mode=presigned      # or legacy for both servers and the script
+```
+
+1. A kurator creates a DRAFT with a photo, a video and a PDF through the form; the panel shows per-file progress.
+   Presigned: stored as `pending/prot/<id>/…` keys, anonymous GET 403, the owner's page loads them through presigned
+   URLs. Legacy: public URLs at once (unchanged legacy behaviour).
+2. Submit → the pakar's queue and detail carry viewable URLs (presigned ≤ 15 min), never raw keys; approve.
+3. Publish → plain public URLs under `prot/` answer 200; presigned mode: the private copies are gone.
+4. Admin → REVISI (Phase 25 route): presigned mode: private keys again, the old public URLs 404; legacy URLs stay.
+5. Phone: a file with the wrong contents (presigned) or a dropped connection (legacy) → Indonesian reason,
+   "Batalkan" stops the rest, "Coba lagi" uploads them.
+
+Screenshots: `D:/dev-cache/screens/phase-32/upload-*.png` (390x844 and 1440x900). The script logs in again after a
+401 (start-backend.ps1 issues 20-second access tokens) and deletes its records, users and objects at the end.

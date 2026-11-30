@@ -98,6 +98,8 @@ describe('UploadPanel', () => {
     expect(html).toContain('Koneksi terputus');
     expect(html).toContain('Batalkan');
     expect(html).not.toContain('Coba lagi');
+    expect(html).toContain('Foto kegiatan · 2 MB');
+    expect(html).toContain('Foto kegiatan · 1 KB');
   });
 
   it('offers "Coba lagi" and "Lanjutkan" when it stopped with failures', () => {

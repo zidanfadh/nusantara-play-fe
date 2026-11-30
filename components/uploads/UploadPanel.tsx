@@ -17,6 +17,11 @@ export interface UploadPanelProps {
   continueLabel?: string;
 }
 
+/** Sizes under 1 MB in KB (a small PDF would read "0 MB"). */
+export function formatSize(bytes: number): string {
+  return bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : formatMb(bytes);
+}
+
 const STATUS_TEXT: Record<UploadItem['status'], string> = {
   waiting: 'Menunggu',
   uploading: 'Mengunggah',
@@ -74,7 +79,7 @@ export function UploadPanel({
                 </span>
               </div>
               <div className="text-xs text-muted-foreground">
-                {item.label} · {formatMb(item.file.size)}
+                {item.label} · {formatSize(item.file.size)}
               </div>
               <div
                 className="mt-1 h-2 w-full overflow-hidden rounded-full bg-muted"
