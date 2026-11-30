@@ -372,9 +372,9 @@ const scenarios = {
     await page.locator('[data-legacy-hint]').waitFor();
     check((await page.locator('[data-legacy-hint]').innerText()).includes('Lupa kata sandi atau punya akun lama? Atur kata sandi baru lewat email.'), 'login shows "Lupa kata sandi atau punya akun lama? Atur kata sandi baru lewat email."');
     await page.locator('[data-legacy-hint] a').click();
-    await waitUrl(page, /\/forgot-password\?legacy=1/);
+    await waitUrl(page, /\/forgot-password$/);
     check((await page.locator('#forgot-email').inputValue()) === address, 'the legacy forgot-password flow is pre-filled');
-    check(await page.locator('[data-auth-page="forgot-password-legacy"]').isVisible(), 'legacy explanation shown');
+    check((await page.locator('[data-legacy-note]').innerText()).includes('Punya akun dari sistem lama? Langkah ini juga berlaku untukmu.'), 'the plain page tells old accounts the step applies to them (Phase 31)');
     await page.locator('form button[type="submit"]').click();
     await page.locator('[data-auth-page="forgot-password-sent"]').waitFor();
     const link = await mail.link(address, '/reset-password');

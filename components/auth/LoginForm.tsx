@@ -21,6 +21,12 @@ const LOCAL = process.env.NEXT_PUBLIC_AUTH_MODE === 'local';
 export const LEGACY_ACCOUNT_HINT = 'Lupa kata sandi atau punya akun lama? Atur kata sandi baru lewat email.';
 
 /**
+ * Where the hint leads (Phase 31): the plain /forgot-password page, which also tells old accounts that the step
+ * applies to them. `/forgot-password?legacy=1` still works for links already sent.
+ */
+export const LEGACY_ACCOUNT_HINT_HREF = '/forgot-password';
+
+/**
  * Email/password login, then the validated target (Phase 18). Returns the error message, or null after
  * navigating. Kept outside the component so the post-login redirect is unit-tested.
  */
@@ -173,7 +179,7 @@ export function LoginForm({ redirectTo = null, reason = null, callbackError = fa
             {errorCode === 'invalid_credentials' && (
               <p data-legacy-hint>
                 <Link
-                  href="/forgot-password?legacy=1"
+                  href={LEGACY_ACCOUNT_HINT_HREF}
                   onClick={() => rememberEmail(email)}
                   className="font-medium underline underline-offset-2"
                 >

@@ -21,6 +21,9 @@ import {
  * login, `legacy`): the reset email lets them set a password for the new login. The answer is always the same,
  * so the page never says whether the email has an account.
  */
+/** Phase 31: the plain page (where the login hint leads) also speaks to accounts of the old login. */
+export const LEGACY_ACCOUNT_NOTE = 'Punya akun dari sistem lama? Langkah ini juga berlaku untukmu.';
+
 export function ForgotPasswordForm({ legacy = false }: { legacy?: boolean }) {
   const { client } = useAuth();
   // Pre-filled from the login form (sessionStorage; never in the URL) until the visitor types.
@@ -72,6 +75,8 @@ export function ForgotPasswordForm({ legacy = false }: { legacy?: boolean }) {
       ) : (
         <AuthHeading title="Lupa kata sandi" subtitle="Kami kirim tautan untuk mengatur kata sandi baru." />
       )}
+
+      {!legacy && <p className="text-sm text-muted-foreground" data-legacy-note>{LEGACY_ACCOUNT_NOTE}</p>}
 
       {legacy && (
         <AuthMessage tone="info">

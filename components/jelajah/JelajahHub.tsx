@@ -86,7 +86,10 @@ export function JelajahHub() {
   const [hoveredKode, setHoveredKode] = useState<string | null>(null);
   const [selectedKode, setSelectedKode] = useState<string | null>(null);
   const mapRef = useRef<HTMLElement>(null);
-  /** Phase 30: the title card + HUD row; on short viewports the maps frame the archipelago below it. */
+  /**
+   * Phase 30: the title card + HUD row; on short viewports the maps frame the archipelago below it. Phase 31: on the
+   * 2d tier from desktop width too (the HUD covered the Aceh flag), see reservesFrameTop().
+   */
   const overlayRef = useRef<HTMLDivElement>(null);
   const [frameTop, setFrameTop] = useState(0);
   const [legendOpen, setLegendOpen] = useState(false);
@@ -96,7 +99,10 @@ export function JelajahHub() {
     if (!section || !overlay) return;
     const measure = () => {
       const s = section.getBoundingClientRect();
-      const share = frameTopShare(window.innerHeight, { top: s.top, height: s.height }, overlay.getBoundingClientRect().bottom);
+      const share = frameTopShare(window.innerHeight, { top: s.top, height: s.height }, overlay.getBoundingClientRect().bottom, {
+        innerWidth: window.innerWidth,
+        tier,
+      });
       setFrameTop((old) => (Math.abs(old - share) < 0.005 ? old : share));
     };
     measure();
@@ -108,7 +114,7 @@ export function JelajahHub() {
       observer.disconnect();
       window.removeEventListener('resize', measure);
     };
-  }, []);
+  }, [tier]);
 
   // Intro (Phase 16 bumper, Phase 19 concept video), decided after mount (storage). The hub stays mounted
   // behind it, so the data, the geometry and (tier full/lite) the 3D chunk load meanwhile.

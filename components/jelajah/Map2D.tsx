@@ -9,13 +9,16 @@
  * mountains and volcanoes (the lite set); the same state cues as the 3D map (`provinceCues`): provinces that open a
  * card stand taller, hover / selected lift the top (more edge shows) with an amber rim, enterable provinces carry a
  * terracotta ★ flag. The whole archipelago is framed on load.
+ *
+ * Phase 31: Krakatau's decorative islet (`krakatauIslet()`, as on the 3D tiers) with its cone: drawn like a muted
+ * slab, aria-hidden, not interactive, not focusable, in no list.
  */
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
-import { shapesBounds, svgPath, type ProvinceShape } from '@/lib/jelajah/geo';
+import { ringArea, shapesBounds, svgPath, type ProvinceShape } from '@/lib/jelajah/geo';
 import { maxProtCount, provinceCues, shapeFill, type MapViewProps } from '@/lib/jelajah/map-model';
-import { NATURE_LITE, placeNature, type PlacedMountain } from '@/lib/jelajah/map-nature';
+import { krakatauIslet, NATURE_LITE, placeNature, type PlacedMountain } from '@/lib/jelajah/map-nature';
 import { mixHex, rgba, type MapPalette } from '@/lib/jelajah/palette';
-import { islandScales, lowPolyShapes } from '@/lib/jelajah/paper-map';
+import { islandScales, lowPolyShapes, slabScale } from '@/lib/jelajah/paper-map';
 import { ENTERABLE_PROVINCES, markerLabel } from '@/lib/jelajah/provinces';
 
 const MAX_ZOOM = 8;
@@ -109,6 +112,12 @@ export default function Map2D({
     return shapes.map((s, i) => scaledPaths(s, scales[i]));
   }, [shapes]);
   const maxCount = maxProtCount(summaryByKode);
+  // Phase 31: Krakatau's islet, a muted slab (no kode, so shapeFill gives the muted colour) scaled like a small island.
+  const islet = useMemo(() => {
+    const it = krakatauIslet();
+    const d = `M${it.ring.map(([x, y]) => `${x} ${-y}`).join('L')}Z`;
+    return { d, cone: it.cone, edge: EDGE_MUTED * slabScale(Math.abs(ringArea(it.ring))) };
+  }, []);
   // Phase 22: a marker for every enterable province (before: the pilot only).
   const markers = ENTERABLE_PROVINCES.flatMap((p) => {
     const shape = shapes.find((s) => s.kode === p.kode);
@@ -273,6 +282,13 @@ export default function Map2D({
           {items.flatMap(({ shape, i, edge }) =>
             edgePaths[i].map(({ d, k }) => <path key={`${shape.name}-${k}`} d={d} transform={`translate(0 ${edge * k})`} />),
           )}
+        </g>
+        {/* Phase 31: Krakatau's decorative islet (shadow, earth edge, top, smoking-cone silhouette); never interactive. */}
+        <g aria-hidden className="pointer-events-none" data-islet2d="krakatau">
+          <path d={islet.d} fill={rgba(palette.shadow, 0.22)} transform={`translate(${islet.edge * 0.9} ${islet.edge * 1.6})`} />
+          <path d={islet.d} fill={edgeColour} transform={`translate(0 ${islet.edge})`} />
+          <path d={islet.d} fill={palette.muted} stroke={palette.outline} strokeOpacity={SEAM_OPACITY} strokeWidth={strokeWidth} strokeLinejoin="round" />
+          <Mountain m={islet.cone} palette={palette} />
         </g>
         {/* The provinces in a STABLE order (reordering DOM nodes on hover would retarget a click to the <svg>). */}
         {items.map((item) => {

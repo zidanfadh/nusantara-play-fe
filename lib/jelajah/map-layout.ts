@@ -14,16 +14,31 @@ export function isShortViewport(innerHeight: number): boolean {
   return innerHeight <= SHORT_VIEWPORT_MAX_HEIGHT;
 }
 
+/** From this width the 2d tier also keeps the overlay's height free (Phase 31; the md breakpoint). */
+export const DESKTOP_MIN_WIDTH = 768;
+
 /**
- * Share of the map section's height to keep free at the top: down to the overlay row's bottom edge plus a small gap,
- * only on short viewports; 0 otherwise (the Phase 28 framing of the whole section).
+ * Whether the maps keep the overlay's height free: on short viewports (Phase 30), and since Phase 31 on the 2d tier
+ * from desktop width, where the stacked title card + reward HUD otherwise covered the Aceh flag (1440x900). The 2D map
+ * is width-limited there, so the reservation moves it into free space below the overlay without shrinking it.
+ * The 3D tiers and phones keep the Phase 28 framing.
+ */
+export function reservesFrameTop(innerHeight: number, opts: { innerWidth?: number; tier?: string | null } = {}): boolean {
+  if (isShortViewport(innerHeight)) return true;
+  return opts.tier === '2d' && (opts.innerWidth ?? 0) >= DESKTOP_MIN_WIDTH;
+}
+
+/**
+ * Share of the map section's height to keep free at the top: down to the overlay's bottom edge plus a small gap,
+ * when `reservesFrameTop`; 0 otherwise (the Phase 28 framing of the whole section).
  */
 export function frameTopShare(
   innerHeight: number,
   section: { top: number; height: number },
   overlayBottom: number,
+  opts: { innerWidth?: number; tier?: string | null } = {},
 ): number {
-  if (!isShortViewport(innerHeight) || section.height <= 0) return 0;
+  if (!reservesFrameTop(innerHeight, opts) || section.height <= 0) return 0;
   const used = overlayBottom - section.top + FRAME_GAP_PX;
   return Math.min(MAX_FRAME_TOP, Math.max(0, used / section.height));
 }

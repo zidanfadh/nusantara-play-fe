@@ -7,6 +7,8 @@ function matches(url: string): boolean {
 }
 
 describe('middleware matcher', () => {
+  // Phase 31: the middleware runs for proxied API calls too, but only to set the client-IP headers (no session
+  // check, no redirect; tests/middleware/backend-proxy.test.ts).
   it.each([
     '/backend-api',
     '/backend-api/',
@@ -14,8 +16,10 @@ describe('middleware matcher', () => {
     '/backend-api/prot?page=1&limit=1',
     '/backend-api/prot/123/foto-kegiatan',
     '/backend-api/users/me',
-  ])('does not run for proxied API call %s', (url) => {
-    expect(matches(url)).toBe(false);
+    '/backend-api/auth/login',
+    '/backend-api/x.png',
+  ])('runs for proxied API call %s (client-IP headers)', (url) => {
+    expect(matches(url)).toBe(true);
   });
 
   it.each(['/', '/login', '/profile', '/prot', '/prot/123', '/api/some-route', '/backend-apix'])(
