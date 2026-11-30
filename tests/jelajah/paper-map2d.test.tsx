@@ -10,6 +10,7 @@ import Map2D from '@/components/jelajah/Map2D';
 import type { ProvinceSummary } from '@/lib/jelajah/data';
 import { parseProvinceGeo } from '@/lib/jelajah/geo';
 import { LIFT } from '@/lib/jelajah/map-model';
+import { krakatauIslet } from '@/lib/jelajah/map-nature';
 import { PALETTES } from '@/lib/jelajah/palette';
 import { ENTERABLE_PROVINCES, KNOWN_PROVINCES } from '@/lib/jelajah/provinces';
 
@@ -83,5 +84,22 @@ describe('Map2D paper look (Phase 28)', () => {
     expect(html).toContain(p.paper);
     expect(html).toContain(p.rockLight);
     expect(html).toContain(p.rockDark);
+  });
+
+  it('Phase 31: Krakatau islet on the 2d tier too, decorative only (aria-hidden, no button, not focusable)', () => {
+    const html = render(null, null);
+    const group = html.match(/<g aria-hidden="true" class="pointer-events-none" data-islet2d="krakatau">([\s\S]*?)<\/g>/);
+    expect(group).not.toBeNull();
+    const inner = group![1];
+    expect(inner).not.toMatch(/role=|tabindex|tabIndex|aria-label/);
+    // Its outline sits at the islet's projected position (SVG y = -map y), with the muted top and a cone.
+    const islet = krakatauIslet();
+    const [x0, y0] = islet.ring[0];
+    expect(inner).toContain(`M${x0} ${-y0}L`);
+    expect(inner).toContain(`fill="${PALETTES.light.muted}"`);
+    expect(inner).toContain(PALETTES.light.rockLight);
+    // Not a province: the buttons are exactly the clickable provinces (unchanged count).
+    expect(buttons(html)).toHaveLength(ENTERABLE_PROVINCES.length + 1);
+    expect(html).not.toContain('Krakatau');
   });
 });
