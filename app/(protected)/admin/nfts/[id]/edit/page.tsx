@@ -4,6 +4,14 @@ import React, { useState, useEffect, use } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { nftsApi } from '@/lib/api/nfts';
+import { useUploadQueue } from '@/lib/uploads/use-upload-queue';
+import type { UploadItem } from '@/lib/uploads/queue';
+import type { UploadTarget } from '@/lib/uploads/upload';
+import { UploadPanel } from '@/components/uploads/UploadPanel';
+
+const NFT_IMAGE_TARGET: UploadTarget = { recordType: 'nft', field: 'image' };
+const COVER_LABEL = 'Gambar sampul';
+const GALLERY_LABEL = 'Galeri';
 import { useNft } from '@/hooks/useNft';
 import { ArrowLeft, Upload, Loader2, Save, Trash2 } from 'lucide-react';
 import { UpdateNftPayload } from '@/types/nfts';
@@ -15,6 +23,7 @@ export default function EditNftPage({ params }: { params: Promise<{ id: string }
   
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const uploads = useUploadQueue();
 
   const [formData, setFormData] = useState<UpdateNftPayload>({});
   
@@ -62,38 +71,54 @@ export default function EditNftPage({ params }: { params: Promise<{ id: string }
     setExistingGallery(prev => prev.filter(u => u !== url));
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  // Phase 32: images go through the one upload helper (progress, cancel, retry); the record is saved only after
+  // every image arrived.
+  const saveWith = async (items: UploadItem[]) => {
     setLoading(true);
     setError(null);
-
     try {
-      let image_url = existingCoverUrl || undefined;
-      
-      if (coverFile) {
-        const coverUpload = await nftsApi.uploadImage(coverFile);
-        image_url = coverUpload.url;
+      let image_url: string | undefined = existingCoverUrl || undefined;
+      const gallery_urls: string[] = [...existingGallery];
+      for (const item of items) {
+        const url = item.result?.url;
+        if (!url) continue;
+        if (item.label === COVER_LABEL) image_url = url;
+        else gallery_urls.push(url);
       }
-
-      const newGalleryUrls: string[] = [...existingGallery];
-      for (const file of galleryFiles) {
-        const upload = await nftsApi.uploadImage(file);
-        newGalleryUrls.push(upload.url);
-      }
-
       await nftsApi.update(id, {
         ...formData,
         image_url,
-        gallery_urls: newGalleryUrls.length > 0 ? newGalleryUrls : undefined,
+        gallery_urls: gallery_urls.length > 0 ? gallery_urls : undefined,
       });
-
       router.push('/admin/nfts');
-    } catch (err: any) {
-      setError(err.message || 'Gagal menyimpan perubahan NFT');
+    } catch (err: unknown) {
+      setError(err instanceof Error && err.message ? err.message : 'Gagal menyimpan perubahan NFT');
     } finally {
       setLoading(false);
     }
   };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    const jobs = [
+      ...(coverFile ? [{ target: NFT_IMAGE_TARGET, file: coverFile, label: COVER_LABEL }] : []),
+      ...galleryFiles.map((file) => ({ target: NFT_IMAGE_TARGET, file, label: GALLERY_LABEL })),
+    ];
+    const items = jobs.length > 0 ? await uploads.start(jobs) : [];
+    if (!items.every((i) => i.status === 'done')) {
+      setError('Sebagian gambar belum terunggah. Coba lagi di bawah; data NFT disimpan setelah semua gambar terunggah.');
+      return;
+    }
+    await saveWith(items);
+  };
+
+  const retryUploads = () => {
+    void uploads.retry().then((items) => {
+      if (items.every((i) => i.status === 'done')) void saveWith(items);
+    });
+  };
+
 
   if (isLoadingNft) {
     return <div className="p-8 text-center"><Loader2 className="w-8 h-8 animate-spin mx-auto text-primary-text" /><p className="mt-2 text-sm text-muted-foreground">Memuat data...</p></div>;
@@ -113,6 +138,17 @@ export default function EditNftPage({ params }: { params: Promise<{ id: string }
         <h1 className="text-2xl font-bold mb-6">Edit NFT Catalog</h1>
 
         {error && <div className="bg-destructive/10 text-destructive p-4 rounded-md mb-6">{error}</div>}
+
+        {uploads.items.length > 0 && (
+          <div className="mb-6">
+            <UploadPanel
+              items={uploads.items}
+              running={uploads.running}
+              onCancel={uploads.cancel}
+              onRetry={retryUploads}
+            />
+          </div>
+        )}
 
         <form onSubmit={handleSubmit} className="space-y-8">
            <section className="space-y-4">
@@ -183,7 +219,7 @@ export default function EditNftPage({ params }: { params: Promise<{ id: string }
 
            <div className="flex justify-end gap-3 pt-6 border-t">
               <Link href="/admin/nfts" className="px-6 py-2 border rounded-md font-medium text-sm">Batal</Link>
-              <button disabled={loading} type="submit" className="px-6 py-2 bg-primary text-primary-foreground rounded-md font-medium text-sm flex gap-2">
+              <button disabled={loading || uploads.running} type="submit" className="px-6 py-2 bg-primary text-primary-foreground rounded-md font-medium text-sm flex gap-2">
                 {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
                 Simpan Perubahan
               </button>

@@ -217,8 +217,13 @@ async function storageHasJwt(page) {
   });
 }
 
+/**
+ * The account menu's label once a SIGNED-IN user is shown ("Menu akun <name>"). Phase 32 fix: the signed-out button
+ * is labelled exactly "Menu akun", which also matches `^="Menu akun"`, so the old helper could return the signed-out
+ * label at once, before the other tab's sign-in pickup (refresh + users/me, ~300 ms) had landed (scenario 6 flake).
+ */
 async function accountMenuName(page) {
-  const button = page.locator('button[aria-label^="Menu akun"]').first();
+  const button = page.locator('button[aria-label^="Menu akun "]').first();
   await button.waitFor({ timeout: 15_000 });
   return button.getAttribute('aria-label');
 }

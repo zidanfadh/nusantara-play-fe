@@ -9,12 +9,18 @@ import { PROTEntity } from '@/types/prot';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { getDaerahAncestors } from '@/lib/api/daerah';
 import { toProtWritePayload } from '@/lib/prot/form-fields';
+import { protUploadJobs } from '@/lib/uploads/prot-jobs';
+import { useUploadQueue } from '@/lib/uploads/use-upload-queue';
+import { UploadPanel } from '@/components/uploads/UploadPanel';
 
 export default function CreateProtPage() {
   const router = useRouter();
   const { user, isLoading: userLoading } = useCurrentUser();
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Phase 32: set once the record is created; from then on only its uploads are shown.
+  const [savedId, setSavedId] = useState<string | null>(null);
+  const uploads = useUploadQueue();
 
   const [pakarProvinceKodes, setPakarProvinceKodes] = useState<string[] | undefined>(undefined);
 
@@ -48,76 +54,31 @@ export default function CreateProtPage() {
     setIsLoading(true);
     setError(null);
 
-    let createdProtId: string | null = null;
-    const uploadErrors: string[] = [];
-
     try {
+      // eslint-disable-next-line @typescript-eslint/no-unused-vars
       const { fotoFiles, videoFiles, dokumenFiles, peralatanFotoFiles, existingFotos, existingVideos, existingDokumen, ...protData } = data;
 
       // Phase 26: only the DTO's keys are sent (lib/prot/form-fields.ts).
       const response = await protApi.create(toProtWritePayload(protData, 'create'));
-
-      if (response && response.id) {
-        createdProtId = response.id;
-
-        if (fotoFiles && fotoFiles.length > 0) {
-          try {
-            const formData = new FormData();
-            fotoFiles.forEach(file => { formData.append('files', file); });
-            await protApi.uploadFoto(response.id, formData);
-          } catch (uploadError: any) {
-            uploadErrors.push(`Gagal upload foto: ${uploadError.message || 'Unknown error'}`);
-          }
-        }
-
-        if (videoFiles && videoFiles.length > 0) {
-          try {
-            const formData = new FormData();
-            videoFiles.forEach(file => { formData.append('files', file); });
-            await protApi.uploadVideo(response.id, formData);
-          } catch (uploadError: any) {
-            uploadErrors.push(`Gagal upload video: ${uploadError.message || 'Unknown error'}`);
-          }
-        }
-
-        if (dokumenFiles && dokumenFiles.length > 0) {
-          try {
-            const formData = new FormData();
-            dokumenFiles.forEach(file => { formData.append('files', file); });
-            await protApi.uploadDokumenKurikulum(response.id, formData);
-          } catch (uploadError: any) {
-            uploadErrors.push(`Gagal upload dokumen: ${uploadError.message || 'Unknown error'}`);
-          }
-        }
-
-        if (peralatanFotoFiles) {
-          for (const [indexStr, files] of Object.entries(peralatanFotoFiles)) {
-            if (files && files.length > 0) {
-              const peralatanIndex = parseInt(indexStr);
-              try {
-                const formData = new FormData();
-                files.forEach(file => { formData.append('files', file); });
-                await protApi.uploadFotoAlat(response.id, peralatanIndex, formData);
-              } catch (uploadError: any) {
-                uploadErrors.push(`Gagal upload foto alat [${peralatanIndex}]: ${uploadError.message || 'Unknown error'}`);
-              }
-            }
-          }
-        }
-
-        router.push(`/prot/${response.id}`);
-      } else {
+      if (!response?.id) {
         router.push('/prot');
+        return;
       }
-    } catch (err: any) {
-      console.error('Failed to create PROT:', err);
+      setSavedId(response.id);
 
-      if (createdProtId) {
-        setError(`Data PROT berhasil disimpan, namun ada masalah saat upload media: ${uploadErrors.join(', ')}. Anda dapat menambahkan foto/video/dokumen nanti melalui halaman edit.`);
-        setTimeout(() => router.push(`/prot/${createdProtId}`), 3000);
-      } else {
-        setError('Gagal membuat data PROT. Silakan coba lagi.');
+      // Phase 32: every file through the one upload helper (progress, cancel, retry, per-file errors).
+      const jobs = protUploadJobs(
+        response.id,
+        { fotoFiles, videoFiles, dokumenFiles, peralatanFotoFiles },
+        (protData.peralatan ?? []).map((p) => p?.nama),
+      );
+      const result = jobs.length > 0 ? await uploads.start(jobs) : [];
+      if (result.every((i) => i.status === 'done')) {
+        router.push(`/prot/${response.id}`);
       }
+    } catch (err) {
+      console.error('Failed to create PROT:', err);
+      setError('Gagal membuat data PROT. Silakan coba lagi.');
     } finally {
       setIsLoading(false);
     }
@@ -163,6 +124,27 @@ export default function CreateProtPage() {
             <Link href="/profile" className="inline-flex items-center gap-2 px-6 py-2.5 bg-primary text-primary-foreground rounded-lg font-medium hover:bg-primary/90 transition-colors">
               Perbarui Profil
             </Link>
+          </div>
+        ) : savedId ? (
+          // Phase 32: the record exists; only its files are left (the form is not shown again: a second save
+          // would create a second record).
+          <div className="space-y-4">
+            <p className="text-sm text-foreground">
+              Data PROT sudah tersimpan sebagai Draft. File yang gagal bisa dicoba lagi di sini atau ditambahkan nanti
+              lewat halaman edit.
+            </p>
+            <UploadPanel
+              items={uploads.items}
+              running={uploads.running}
+              onCancel={uploads.cancel}
+              onRetry={() => {
+                void uploads.retry().then((r) => {
+                  if (r.every((i) => i.status === 'done')) router.push(`/prot/${savedId}`);
+                });
+              }}
+              onContinue={() => router.push(`/prot/${savedId}`)}
+              continueLabel="Lihat data"
+            />
           </div>
         ) : (
           <ProtForm

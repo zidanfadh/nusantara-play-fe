@@ -130,11 +130,24 @@ export const IMAGE_MINIMUM_CACHE_TTL_SECONDS = 2_678_400;
 
 const AUTH_MODE = resolveAuthMode(process.env.NEXT_PUBLIC_AUTH_MODE);
 
+/**
+ * Upload path of the build (Phase 32): NEXT_PUBLIC_UPLOAD_MODE "presigned" (browser → storage directly, files private
+ * until published) or "legacy" (the default for anything else: multipart through the API, as before). Same rule as
+ * parseUploadMode() in lib/uploads/mode.ts (tested). Switch only after the backend runs UPLOAD_MODE=presigned.
+ */
+export function resolveUploadMode(raw: string | undefined): "legacy" | "presigned" {
+  return raw?.trim().toLowerCase() === "presigned" ? "presigned" : "legacy";
+}
+
+const UPLOAD_MODE = resolveUploadMode(process.env.NEXT_PUBLIC_UPLOAD_MODE);
+
 const nextConfig: NextConfig = {
   // Phase 29: always define the resolved mode. Next inlines a NEXT_PUBLIC_* variable only when it is set at
   // build time; unset (the supabase default) it stayed a runtime lookup and no local-mode branch was dropped.
   env: {
     NEXT_PUBLIC_AUTH_MODE: AUTH_MODE,
+    // Phase 32: always defined, like the auth mode (an unset NEXT_PUBLIC variable is not inlined).
+    NEXT_PUBLIC_UPLOAD_MODE: UPLOAD_MODE,
   },
   // Phase 29: the auth implementation of this build (see LOCAL_AUTH_ALIASES). Turbopack is the default bundler;
   // the webpack hook covers `next build --webpack`.
