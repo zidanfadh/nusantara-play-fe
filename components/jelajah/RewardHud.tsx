@@ -57,8 +57,14 @@ export function RewardHud({
   quests,
   onOverlayChange,
   className = '',
+  compactOnShort = false,
 }: {
   quests: readonly QuestDef[];
+  /**
+   * Phase 30 (hub only): on short viewports (landscape phones, the `short:` variant) the HUD is one compact row
+   * (level and XP bar, XP and the simulation label, Paspor and Misi), so the map keeps more height.
+   */
+  compactOnShort?: boolean;
   /** Paspor or Misi opened (true) or closed (false): the scene pauses movement keys meanwhile. */
   onOverlayChange?: (open: boolean) => void;
   className?: string;
@@ -77,14 +83,15 @@ export function RewardHud({
 
   const button =
     'inline-flex items-center gap-1 rounded-lg border border-border bg-background/80 px-2 py-1 text-xs font-semibold text-foreground transition-colors hover:bg-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-ring';
+  const c = (classes: string) => (compactOnShort ? ` ${classes}` : '');
 
   return (
     <div
-      className={`pointer-events-auto w-[14.5rem] rounded-xl border border-border bg-card/90 px-2.5 py-2 text-card-foreground shadow-sm backdrop-blur ${className}`}
+      className={`pointer-events-auto w-[14.5rem] rounded-xl border border-border bg-card/90 px-2.5 py-2 text-card-foreground shadow-sm backdrop-blur${c('short:flex short:w-auto short:items-center short:gap-2.5 short:py-1.5')} ${className}`}
       data-testid="reward-hud"
       data-toast-avoid
     >
-      <div className="flex items-center gap-2">
+      <div className={`flex items-center gap-2${c('short:w-20')}`}>
         <span className="shrink-0 rounded-md bg-primary px-1.5 py-0.5 text-xs font-bold text-primary-foreground">
           Lv {progress.level}
         </span>
@@ -103,16 +110,17 @@ export function RewardHud({
           />
         </div>
       </div>
-      <div className="mt-1 flex items-baseline justify-between gap-2 text-[11px] leading-tight">
+      <div className={`mt-1 flex items-baseline justify-between gap-2 text-[11px] leading-tight${c('short:mt-0 short:flex-col short:items-start short:gap-0')}`}>
         <span className="font-semibold tabular-nums">
           {progress.xp} / {progress.nextLevelXp} XP
         </span>
-        <span className="text-[10px] font-medium text-muted-foreground">{SIMULATION_LABEL}</span>
+        <span className={`text-[10px] font-medium text-muted-foreground${c('short:whitespace-nowrap')}`}>{SIMULATION_LABEL}</span>
       </div>
-      <div className="mt-1.5 flex gap-1.5">
+      <div className={`mt-1.5 flex gap-1.5${c('short:mt-0')}`}>
         <button type="button" className={button} onClick={() => show('paspor')} aria-haspopup="dialog">
           <Stamp className="h-3.5 w-3.5 text-primary-text" aria-hidden /> Paspor
-          <span className="font-normal tabular-nums text-muted-foreground">
+          {/* Compact row: the count is left out (the Paspor dialog shows it). */}
+          <span className={`font-normal tabular-nums text-muted-foreground${c('short:hidden')}`}>
             {state.stamps.length}/{KNOWN_PROVINCES.length}
           </span>
         </button>

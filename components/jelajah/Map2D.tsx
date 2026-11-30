@@ -11,18 +11,36 @@
  * terracotta ★ flag. The whole archipelago is framed on load.
  */
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
-import { shapesBounds, svgPath } from '@/lib/jelajah/geo';
+import { shapesBounds, svgPath, type ProvinceShape } from '@/lib/jelajah/geo';
 import { maxProtCount, provinceCues, shapeFill, type MapViewProps } from '@/lib/jelajah/map-model';
 import { NATURE_LITE, placeNature, type PlacedMountain } from '@/lib/jelajah/map-nature';
 import { mixHex, rgba, type MapPalette } from '@/lib/jelajah/palette';
-import { lowPolyShapes } from '@/lib/jelajah/paper-map';
+import { islandScales, lowPolyShapes } from '@/lib/jelajah/paper-map';
 import { ENTERABLE_PROVINCES, markerLabel } from '@/lib/jelajah/provinces';
 
 const MAX_ZOOM = 8;
 const PAD = 1;
-/** Slab edge (drop) in map units: like the 3D slab heights seen at the 3D map's tilt. */
-const EDGE_RAISED = 0.28;
-const EDGE_MUTED = 0.17;
+/**
+ * Slab edge (drop) in map units: like the 3D slab heights seen at the 3D map's tilt. Phase 30: 1.5x (Phase 28: 0.28 /
+ * 0.17), and thinner on small islands (`islandScales`, as in 3D).
+ */
+const EDGE_RAISED = 0.42;
+const EDGE_MUTED = 0.255;
+/** Province seams (Phase 30: fainter, like the reference). */
+const SEAM_OPACITY = 0.25;
+
+/**
+ * The shape's polygons grouped by island scale (rounded to 0.05): one SVG path per group, so each is drawn with its own
+ * edge offset (most provinces have one group).
+ */
+function scaledPaths(shape: ProvinceShape, scales: readonly number[]): { d: string; k: number }[] {
+  const groups = new Map<number, number[]>();
+  scales.forEach((sc, p) => {
+    const k = Math.round(sc * 20) / 20;
+    groups.set(k, [...(groups.get(k) ?? []), p]);
+  });
+  return [...groups].map(([k, list]) => ({ d: svgPath({ ...shape, polygons: list.map((p) => shape.polygons[p]) }), k }));
+}
 /** The 2D lift is a little larger than the 3D one (no perspective to help). */
 const LIFT_SCALE = 1.2;
 
@@ -61,20 +79,21 @@ export default function Map2D({
   palette,
   onHover,
   onSelect,
+  frameTop = 0,
 }: MapViewProps) {
   // The same low-poly outline as the 3D map (Phase 28); also lighter for weak devices.
   const shapes = useMemo(() => lowPolyShapes(sourceShapes), [sourceShapes]);
   const nature = useMemo(() => placeNature(shapes, NATURE_LITE), [shapes]);
   const bounds = useMemo(() => shapesBounds(shapes), [shapes]);
-  const full: View = useMemo(
-    () => ({
-      x: bounds.minX - PAD,
-      y: -bounds.maxY - PAD,
-      w: bounds.maxX - bounds.minX + 2 * PAD,
-      h: bounds.maxY - bounds.minY + 2 * PAD,
-    }),
-    [bounds],
-  );
+  // Phase 30: on landscape phones the view grows upwards by the share kept free for the overlays, so with
+  // preserveAspectRatio "meet" the archipelago lands below them (exact when the height limits the scale; when the
+  // width limits it, the map is centred lower and still clear of a top share up to 0.5).
+  const topShare = Math.round(Math.min(0.45, Math.max(0, frameTop)) * 100) / 100;
+  const full: View = useMemo(() => {
+    const h = bounds.maxY - bounds.minY + 2 * PAD;
+    const extra = (h * topShare) / (1 - topShare);
+    return { x: bounds.minX - PAD, y: -bounds.maxY - PAD - extra, w: bounds.maxX - bounds.minX + 2 * PAD, h: h + extra };
+  }, [bounds, topShare]);
   // First view: the whole archipelago on every screen (Phase 28; before: the western part on portrait phones).
   const [view, setView] = useState<View | null>(null);
   /** Keyboard focus (the lifted copy drawn on top must show the focus ring too). */
@@ -85,6 +104,10 @@ export default function Map2D({
   const gesture = useRef<{ moved: number; multi: boolean }>({ moved: 0, multi: false });
 
   const paths = useMemo(() => shapes.map((s) => svgPath(s)), [shapes]);
+  const edgePaths = useMemo(() => {
+    const scales = islandScales(shapes);
+    return shapes.map((s, i) => scaledPaths(s, scales[i]));
+  }, [shapes]);
   const maxCount = maxProtCount(summaryByKode);
   // Phase 22: a marker for every enterable province (before: the pilot only).
   const markers = ENTERABLE_PROVINCES.flatMap((p) => {
@@ -192,14 +215,18 @@ export default function Map2D({
   /** One slab top (with its mountains); a lifted one also shows more of its edge. */
   const slab = ({ shape, i, cues, fill, edge, lift }: (typeof items)[number], copy = false) => (
     <>
-      {lift > 0 && <path d={paths[i]} fill={edgeColour} transform={`translate(0 ${edge})`} />}
-      {lift > 0 && <path d={paths[i]} fill={palette.earthTop} transform={`translate(0 ${edge * 0.4 - lift})`} />}
+      {lift > 0 &&
+        edgePaths[i].map(({ d, k }) => <path key={`e${k}`} d={d} fill={edgeColour} transform={`translate(0 ${edge * k})`} />)}
+      {lift > 0 &&
+        edgePaths[i].map(({ d, k }) => (
+          <path key={`t${k}`} d={d} fill={palette.earthTop} transform={`translate(0 ${edge * k * 0.4 - lift})`} />
+        ))}
       <g transform={lift ? `translate(0 ${-lift})` : undefined}>
         <path
           d={paths[i]}
           fill={fill}
           stroke={copy && shape.kode === focusedKode ? 'var(--color-focus-ring)' : cues.rim ? palette.rim : palette.outline}
-          strokeOpacity={cues.rim ? 1 : 0.55}
+          strokeOpacity={cues.rim ? 1 : SEAM_OPACITY}
           strokeWidth={cues.rim ? strokeWidth * 2.6 : strokeWidth}
           strokeLinejoin="round"
           className={cues.raised ? 'group-focus-visible:stroke-[var(--color-focus-ring)]' : undefined}
@@ -235,15 +262,17 @@ export default function Map2D({
       >
         {/* Soft drop shadow (light from the upper left, as in 3D), then every slab's earth edge. */}
         <g fill={rgba(palette.shadow, 0.22)} aria-hidden className="pointer-events-none">
-          {items.map(({ shape, i, edge }) => (
-            <path key={shape.name} d={paths[i]} transform={`translate(${edge * 0.9} ${edge * 1.6})`} />
-          ))}
+          {items.flatMap(({ shape, i, edge }) =>
+            edgePaths[i].map(({ d, k }) => (
+              <path key={`${shape.name}-${k}`} d={d} transform={`translate(${edge * k * 0.9} ${edge * k * 1.6})`} />
+            )),
+          )}
         </g>
         {/* All earth edges first, so no edge covers a neighbour's top. */}
         <g fill={edgeColour} aria-hidden className="pointer-events-none">
-          {items.map(({ shape, i, edge }) => (
-            <path key={shape.name} d={paths[i]} transform={`translate(0 ${edge})`} />
-          ))}
+          {items.flatMap(({ shape, i, edge }) =>
+            edgePaths[i].map(({ d, k }) => <path key={`${shape.name}-${k}`} d={d} transform={`translate(0 ${edge * k})`} />),
+          )}
         </g>
         {/* The provinces in a STABLE order (reordering DOM nodes on hover would retarget a click to the <svg>). */}
         {items.map((item) => {

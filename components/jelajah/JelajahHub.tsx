@@ -4,8 +4,9 @@ import { BatikMotif } from '@/components/brand/Batik';
 import { AnimatePresence, motion } from 'framer-motion';
 import dynamic from 'next/dynamic';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Clapperboard, MapPin, RefreshCw } from 'lucide-react';
+import { Clapperboard, Info, MapPin, RefreshCw } from 'lucide-react';
 import { GEO_ATTRIBUTION } from '@/lib/jelajah/geo';
+import { frameTopShare } from '@/lib/jelajah/map-layout';
 import { isClickable } from '@/lib/jelajah/map-model';
 import { PALETTES } from '@/lib/jelajah/palette';
 import { ENTERABLE_PROVINCES, enterableByKode, PILOT_PROVINCE } from '@/lib/jelajah/provinces';
@@ -85,6 +86,29 @@ export function JelajahHub() {
   const [hoveredKode, setHoveredKode] = useState<string | null>(null);
   const [selectedKode, setSelectedKode] = useState<string | null>(null);
   const mapRef = useRef<HTMLElement>(null);
+  /** Phase 30: the title card + HUD row; on short viewports the maps frame the archipelago below it. */
+  const overlayRef = useRef<HTMLDivElement>(null);
+  const [frameTop, setFrameTop] = useState(0);
+  const [legendOpen, setLegendOpen] = useState(false);
+  useEffect(() => {
+    const section = mapRef.current;
+    const overlay = overlayRef.current;
+    if (!section || !overlay) return;
+    const measure = () => {
+      const s = section.getBoundingClientRect();
+      const share = frameTopShare(window.innerHeight, { top: s.top, height: s.height }, overlay.getBoundingClientRect().bottom);
+      setFrameTop((old) => (Math.abs(old - share) < 0.005 ? old : share));
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(section);
+    observer.observe(overlay);
+    window.addEventListener('resize', measure);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('resize', measure);
+    };
+  }, []);
 
   // Intro (Phase 16 bumper, Phase 19 concept video), decided after mount (storage). The hub stays mounted
   // behind it, so the data, the geometry and (tier full/lite) the 3D chunk load meanwhile.
@@ -215,6 +239,7 @@ export function JelajahHub() {
     palette,
     onHover: setHoveredKode,
     onSelect,
+    frameTop,
   };
 
   let map: ReactNode;
@@ -247,18 +272,23 @@ export function JelajahHub() {
     <>
     {/* While the concept video covers it, the hub is not painted at all (it still lays out and loads). */}
     <div className={`bg-background text-foreground ${conceptShown ? 'invisible' : ''}`} inert={introOpen}>
+      {/* Short viewports (Phase 30): no min-height, and 1 px less for the sticky header's border (65 px in all), so
+          the map fits the screen exactly. */}
       <section
         ref={mapRef}
         aria-label="Peta Jelajah Nusantara"
-        className="relative h-[calc(100dvh-4rem)] min-h-[440px] w-full overflow-hidden"
+        className="relative h-[calc(100dvh-4rem)] min-h-[440px] w-full overflow-hidden short:h-[calc(100dvh-4rem-1px)] short:min-h-0"
         style={{ background: palette.paperEdge }}
       >
         {map}
 
-        <div className="pointer-events-none absolute inset-x-3 top-3 z-20 flex items-start justify-between gap-2">
-          <div className="pointer-events-auto rounded-xl border border-border bg-card/90 px-3 py-2 shadow-sm backdrop-blur" data-toast-avoid>
+        <div className="pointer-events-none absolute inset-x-3 top-3 z-20 flex items-start justify-between gap-2 short:top-2">
+          {/* Title card and reward HUD: stacked; on short viewports (landscape phones, Phase 30) one compact row
+              whose height the maps keep free (`frameTop`). */}
+          <div ref={overlayRef} className="flex flex-col items-start gap-2 md:gap-3 short:flex-row short:gap-2" data-map-overlay>
+          <div className="pointer-events-auto rounded-xl border border-border bg-card/90 px-3 py-2 shadow-sm backdrop-blur short:px-2.5 short:py-1.5" data-toast-avoid>
             <div className="flex items-center gap-2">
-              <h1 className="text-base font-bold leading-tight text-primary-text md:text-lg">Jelajah Nusantara</h1>
+              <h1 className="text-base font-bold leading-tight text-primary-text md:text-lg short:whitespace-nowrap short:text-sm">Jelajah Nusantara</h1>
               <span
                 className="rounded bg-accent px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-accent-foreground"
                 title="Pratinjau: belum ada hadiah atau pemain lain yang tersimpan"
@@ -266,16 +296,17 @@ export function JelajahHub() {
                 Demo
               </span>
             </div>
-            <p className="hidden text-xs text-muted-foreground sm:block">Pilih provinsi untuk melihat PROT-nya.</p>
+            <p className="hidden text-xs text-muted-foreground sm:block short:hidden">Pilih provinsi untuk melihat PROT-nya.</p>
+          </div>
+          {/* Simulated reward HUD under the title card (beside it on short viewports); hidden on phones while a
+              province card is open. */}
+          <div className={selected ? 'hidden md:block' : ''}>
+            <RewardHud quests={quests} compactOnShort />
+          </div>
           </div>
           <div className="pointer-events-auto">
             <TierMenu choice={choice} autoTier={autoTier} onChoose={choose} onReplayIntro={replayBumper} />
           </div>
-        </div>
-
-        {/* Simulated reward HUD under the title card; hidden on phones while a province card is open. */}
-        <div className={`pointer-events-none absolute left-3 top-[4.5rem] z-20 md:top-[5.25rem] ${selected ? 'hidden md:block' : ''}`}>
-          <RewardHud quests={quests} />
         </div>
 
         {hovered && !selected && (
@@ -320,9 +351,21 @@ export function JelajahHub() {
           <span className="hidden md:inline">{CONCEPT_REPLAY_LABEL}</span>
         </button>
 
+        {/* Phase 30: on short viewports the legend is collapsed behind a "Legenda" button (it would cover the map). */}
+        <button
+          type="button"
+          onClick={() => setLegendOpen((o) => !o)}
+          aria-expanded={legendOpen}
+          aria-controls="jelajah-legend"
+          className={`absolute bottom-3 right-3 z-10 hidden min-h-[44px] items-center gap-1.5 rounded-full border border-border bg-card/90 px-3 text-sm font-medium text-card-foreground shadow-sm backdrop-blur transition-colors hover:bg-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-ring ${selected ? '' : 'short:inline-flex'}`}
+          data-legend-toggle
+        >
+          <Info className="h-4 w-4 text-primary-text" aria-hidden /> Legenda
+        </button>
         <div
-          className={`pointer-events-none absolute bottom-3 right-3 z-10 rounded-lg border border-border bg-card/90 px-3 py-2 text-[11px] text-card-foreground shadow-sm backdrop-blur ${selected ? 'hidden md:block' : ''}`}
-          aria-hidden
+          id="jelajah-legend"
+          className={`pointer-events-none absolute bottom-3 right-3 z-10 rounded-lg border border-border bg-card/90 px-3 py-2 text-[11px] text-card-foreground shadow-sm backdrop-blur short:bottom-[3.75rem] ${selected ? 'hidden md:block short:hidden' : legendOpen ? '' : 'short:hidden'}`}
+          data-legend
         >
           {/* Phase 28: every state has a cue besides colour (slab height, lift, rim, flag). */}
           <div className="flex items-center gap-2">

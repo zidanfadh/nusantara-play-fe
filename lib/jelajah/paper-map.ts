@@ -9,7 +9,7 @@
  * - `patchVariant`: which green of the palette a top facet takes (a jittered-grid Voronoi patchwork, like the
  *   reference's large patches of different greens).
  */
-import { ringArea, type Bounds, type Point, type Polygon, type ProvinceShape } from './geo';
+import { pointInPolygon, ringArea, type Bounds, type Point, type Polygon, type ProvinceShape } from './geo';
 
 export interface LowPolyOptions {
   /** Douglas-Peucker tolerance in map units (degrees). */
@@ -234,4 +234,63 @@ export function patchVariant(x: number, y: number, variants: number): number {
 /** Small stable height offset of a top vertex (map units), the same for a vertex shared by two provinces. */
 export function heightNoise(x: number, y: number, amplitude: number): number {
   return rand01('h', Math.round(x * 1e4), Math.round(y * 1e4)) * amplitude;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Slab thickness on small islands (Phase 30)
+
+/**
+ * Thickness scale of a slab by the size of its island: an island of `FULL_AREA` deg² or more gets the full slab
+ * height, smaller ones scale with the square root of their area (their width) down to `MIN`, so a small islet reads
+ * as a thin slab, not a pillar. Phase 30, after the slabs became 1.5x thicker.
+ */
+export const ISLAND_SCALE = { FULL_AREA: 1, MIN: 0.45 } as const;
+
+export function slabScale(islandArea: number): number {
+  const s = Math.sqrt(Math.max(0, islandArea) / ISLAND_SCALE.FULL_AREA);
+  return Math.min(1, Math.max(ISLAND_SCALE.MIN, s));
+}
+
+/**
+ * Per shape, per polygon: the thickness scale of the island the polygon belongs to. An island is a set of polygons
+ * that share outline vertices (borders shared by two provinces are simplified once, so neighbours share exact
+ * vertices), so Java's six provinces form ONE island and keep one height; a lone islet scales by its own area.
+ */
+export function islandScales(shapes: readonly ProvinceShape[]): number[][] {
+  const ids: [number, number][] = [];
+  const index = new Map<string, number>();
+  shapes.forEach((s, i) => s.polygons.forEach((_, p) => (index.set(`${i}:${p}`, ids.length), ids.push([i, p]))));
+  const parent = ids.map((_, k) => k);
+  const find = (k: number): number => {
+    while (parent[k] !== k) k = parent[k] = parent[parent[k]];
+    return k;
+  };
+  const byVertex = new Map<string, number>();
+  shapes.forEach((s, i) =>
+    s.polygons.forEach((poly, p) => {
+      const id = index.get(`${i}:${p}`)!;
+      for (const pt of poly[0]) {
+        const k = key(pt);
+        const other = byVertex.get(k);
+        if (other === undefined) byVertex.set(k, id);
+        else parent[find(other)] = find(id);
+      }
+    }),
+  );
+  const area = new Map<number, number>();
+  ids.forEach(([i, p], k) => {
+    const root = find(k);
+    area.set(root, (area.get(root) ?? 0) + Math.abs(ringArea(shapes[i].polygons[p][0])));
+  });
+  return shapes.map((s, i) => s.polygons.map((_, p) => slabScale(area.get(find(index.get(`${i}:${p}`)!))!)));
+}
+
+/** Index of the shape's polygon that contains the point; else its largest polygon (anchors, markers). */
+export function polygonAt(shape: ProvinceShape, point: Point): number {
+  let largest = 0;
+  for (let p = 0; p < shape.polygons.length; p += 1) {
+    if (pointInPolygon(point, shape.polygons[p])) return p;
+    if (Math.abs(ringArea(shape.polygons[p][0])) > Math.abs(ringArea(shape.polygons[largest][0]))) largest = p;
+  }
+  return largest;
 }

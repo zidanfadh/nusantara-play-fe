@@ -10,9 +10,9 @@ import { useThemeMode } from '@/lib/jelajah/use-theme-mode';
 import { SceneLayout } from './SceneLayout';
 
 const PAD = 0.6;
-/** Island edge and the lift of the provinces with PROT (map units), as on the Jelajah paper map. */
-const EDGE = 0.26;
-const LIFT = 0.22;
+/** Island edge and the lift of the provinces with PROT (map units), as on the Jelajah paper map (Phase 30: 1.5x). */
+const EDGE = 0.39;
+const LIFT = 0.33;
 
 /**
  * Scene 3: Indonesia from the hub's own province geometry (no three.js) in the Jelajah map's paper look (Phase 28):
@@ -47,7 +47,7 @@ export function MapScene({ scene, shapes }: { scene: MapSceneData; shapes: reado
                 <path key={p.key} d={p.d} />
               ))}
             </g>
-            <g fill={palette.muted} stroke={palette.outline} strokeOpacity={0.55} strokeWidth={0.05} strokeLinejoin="round">
+            <g fill={palette.muted} stroke={palette.outline} strokeOpacity={0.25} strokeWidth={0.05} strokeLinejoin="round">
               {outline.paths.map((p) => (
                 <path key={p.key} d={p.d} />
               ))}

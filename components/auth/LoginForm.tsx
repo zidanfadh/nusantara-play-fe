@@ -14,8 +14,11 @@ import { SITE_NAME } from '@/lib/brand';
 /** Build-time constant (Phase 29): the local login shows its own links and messages, and no Google button. */
 const LOCAL = process.env.NEXT_PUBLIC_AUTH_MODE === 'local';
 
-/** Phase 29, local mode: shown with EVERY invalid-credentials error (the backend never reveals legacy accounts). */
-export const LEGACY_ACCOUNT_HINT = 'Akun lama? Atur kata sandi baru sekali lewat email';
+/**
+ * Phase 29, local mode: shown with EVERY invalid-credentials error (the backend never reveals legacy accounts).
+ * Phase 30 wording (owner): it also serves people who simply forgot their password.
+ */
+export const LEGACY_ACCOUNT_HINT = 'Lupa kata sandi atau punya akun lama? Atur kata sandi baru lewat email.';
 
 /**
  * Email/password login, then the validated target (Phase 18). Returns the error message, or null after

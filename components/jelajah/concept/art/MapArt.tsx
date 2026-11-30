@@ -36,8 +36,11 @@ export function mapTransformAttr(layout: ConceptLayout) {
   return `translate(${r.x} ${r.y}) scale(${mapScale(layout)})`;
 }
 
-/** Island thickness of the paper look in map units of the film's map (about 0.28 degrees, like the Jelajah map). */
-export const ISLAND_EDGE = 6;
+/**
+ * Island thickness of the paper look in map units of the film's map (about 0.42 degrees, like the Jelajah map; Phase
+ * 30: 1.5x the Phase 28 edge of 6).
+ */
+export const ISLAND_EDGE = 9;
 
 /**
  * Phase 28: the provinces as low-poly "paper" islands, like the Jelajah map: an earth edge offset downwards, then the
@@ -49,29 +52,52 @@ export function PaperIslands({
   seam,
   depth = ISLAND_EDGE,
   strokeWidth = 1,
+  shadow,
+  seamOpacity = 1,
 }: {
   fill: string;
   edge: string;
   seam: string;
   depth?: number;
   strokeWidth?: number;
+  /** Phase 30: a soft drop shadow on the paper (down-right, like the Jelajah map's), or none. */
+  shadow?: string;
+  /** Phase 30: seam opacity (the Jelajah map's seams are faint). */
+  seamOpacity?: number;
 }) {
   return (
     <>
+      {shadow && (
+        <g fill={shadow} transform={`translate(${depth * 0.9} ${depth * 1.6})`}>
+          {CONCEPT_PROVINCE_PATHS.map((p) => (
+            <path key={p.kode} d={p.d} />
+          ))}
+        </g>
+      )}
       <g fill={edge} transform={`translate(0 ${depth})`}>
         {CONCEPT_PROVINCE_PATHS.map((p) => (
           <path key={p.kode} d={p.d} />
         ))}
       </g>
-      <ProvincePaths fill={fill} stroke={seam} strokeWidth={strokeWidth} />
+      <ProvincePaths fill={fill} stroke={seam} strokeWidth={strokeWidth} strokeOpacity={seamOpacity} />
     </>
   );
 }
 
 /** All provinces as plain paths (static layer). Stroke widths are in map units, so they scale with the map. */
-export function ProvincePaths({ fill, stroke, strokeWidth }: { fill: string; stroke: string; strokeWidth: number }) {
+export function ProvincePaths({
+  fill,
+  stroke,
+  strokeWidth,
+  strokeOpacity = 1,
+}: {
+  fill: string;
+  stroke: string;
+  strokeWidth: number;
+  strokeOpacity?: number;
+}) {
   return (
-    <g fill={fill} stroke={stroke} strokeWidth={strokeWidth} strokeLinejoin="round">
+    <g fill={fill} stroke={stroke} strokeWidth={strokeWidth} strokeOpacity={strokeOpacity} strokeLinejoin="round">
       {CONCEPT_PROVINCE_PATHS.map((p) => (
         <path key={p.kode} d={p.d} />
       ))}

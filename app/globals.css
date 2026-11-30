@@ -241,6 +241,8 @@
 }
 
 @custom-variant dark (&:is(.dark *));
+/* Phase 30: short viewports (landscape phones); same limit as SHORT_VIEWPORT_MAX_HEIGHT in lib/jelajah/map-layout.ts. */
+@custom-variant short (@media (max-height: 500px));
 
 @layer base {
   * {

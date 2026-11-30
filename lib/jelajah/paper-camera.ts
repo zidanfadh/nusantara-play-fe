@@ -11,8 +11,11 @@ import type { Bounds } from './geo';
 export const MAP_FOV = 35;
 /** Tilt from straight down (the reference looks at the archipelago at about 40 degrees). */
 export const MAP_TILT = (40 * Math.PI) / 180;
-/** Height of the tallest things on the map (volcano + lift), so peaks are framed too. */
-export const MAP_TOP = 1.3;
+/**
+ * Height of the tallest things on the map (slab + mountain + lift), so peaks are framed too. Phase 30: 2.3 (slab 0.63
+ * + noise + the 1.3x peak of about 1.32 + the selected lift 0.27); Phase 28: 1.3.
+ */
+export const MAP_TOP = 2.3;
 /** Share of the viewport kept free around the map on load (each side, in NDC units). */
 export const FRAME_MARGIN = 0.06;
 /** Closest zoom (camera distance). */
@@ -71,26 +74,33 @@ export function screenBox(bounds: Bounds, pose: CameraPose, aspect: number) {
 /**
  * The closest pose that shows the whole map with FRAME_MARGIN on every side, centred on screen. The target is
  * shifted south/north so the tilted (trapezoid) picture is centred vertically.
+ *
+ * Phase 30: `reservedTop` (0 to 0.5, share of the viewport height) is kept free at the top for overlays (the title
+ * card and the reward HUD on landscape phones); the map is framed and centred in the area below it.
  */
-export function frameMap(bounds: Bounds, aspect: number): CameraPose {
+export function frameMap(bounds: Bounds, aspect: number, reservedTop = 0): CameraPose {
   const cx = (bounds.minX + bounds.maxX) / 2;
   let tz = -(bounds.minY + bounds.maxY) / 2;
   const limit = 1 - FRAME_MARGIN;
+  const top = Math.min(0.5, Math.max(0, reservedTop));
+  const maxY = limit - 2 * top;
+  const centreY = (maxY - limit) / 2;
   let distance = 50;
-  for (let round = 0; round < 4; round += 1) {
+  for (let round = 0; round < 6; round += 1) {
     let lo = 1;
     let hi = 2000;
     for (let i = 0; i < 60; i += 1) {
       const mid = (lo + hi) / 2;
       const box = screenBox(bounds, { target: [cx, 0, tz], distance: mid }, aspect);
-      const fits = box && box.minX >= -limit && box.maxX <= limit && box.minY >= -limit && box.maxY <= limit;
+      const height = box ? box.maxY - box.minY : Infinity;
+      const fits = box && box.minX >= -limit && box.maxX <= limit && height <= maxY + limit;
       if (fits) hi = mid;
       else lo = mid;
     }
     distance = hi;
-    // Re-centre vertically: move the target by the screen offset converted to ground units at the target.
+    // Re-centre vertically on the free area: move the target by the screen offset converted to ground units.
     const box = screenBox(bounds, { target: [cx, 0, tz], distance }, aspect)!;
-    const offset = (box.maxY + box.minY) / 2;
+    const offset = (box.maxY + box.minY) / 2 - centreY;
     if (Math.abs(offset) < 1e-4) break;
     const groundPerNdc = (distance * Math.tan(((MAP_FOV / 2) * Math.PI) / 180)) / Math.cos(MAP_TILT);
     tz -= offset * groundPerNdc;
@@ -99,7 +109,7 @@ export function frameMap(bounds: Bounds, aspect: number): CameraPose {
 }
 
 /** Zoom limits for a viewport: as close as MIN_DISTANCE, as far as a bit beyond the initial framing. */
-export function zoomLimits(bounds: Bounds, aspect: number) {
-  const fit = frameMap(bounds, aspect).distance;
+export function zoomLimits(bounds: Bounds, aspect: number, reservedTop = 0) {
+  const fit = frameMap(bounds, aspect, reservedTop).distance;
   return { min: Math.min(MIN_DISTANCE, fit), max: fit * MAX_DISTANCE_FACTOR };
 }

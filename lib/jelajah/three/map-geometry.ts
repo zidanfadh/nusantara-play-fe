@@ -13,7 +13,7 @@
 import { BufferAttribute, BufferGeometry, Color, ShapeUtils, Vector2 } from 'three';
 import { ringArea, type Point, type ProvinceShape } from '../geo';
 import type { ProvinceNature } from '../map-nature';
-import { heightNoise, patchVariant, rand01 } from '../paper-map';
+import { heightNoise, patchVariant, polygonAt, rand01 } from '../paper-map';
 
 export const BASE_Y = 0;
 
@@ -140,6 +140,11 @@ export function buildMapGeometry(
   options: SlabOptions = PLAIN_SLAB,
   /** Phase 28: mountains, volcanoes, rivers and lakes per shape (lib/jelajah/map-nature.ts), merged in. */
   nature: readonly ProvinceNature[] | null = null,
+  /**
+   * Phase 30: per shape, per polygon, the thickness scale of its island (`islandScales` in paper-map.ts): a polygon's
+   * top is `heights[i] * scale`. Omitted = 1 everywhere (one height per province, the Phase 28 geometry).
+   */
+  scales: readonly (readonly number[])[] | null = null,
 ): MapGeometry {
   const vents: MapGeometry['vents'] = [];
   const positions: number[] = [];
@@ -185,9 +190,10 @@ export function buildMapGeometry(
 
   shapes.forEach((shape, i) => {
     const start = positions.length / 3;
-    const top = heights[i];
-    const yAt = (x: number, y: number) => top + heightNoise(x, y, options.noise);
-    for (const polygon of shape.polygons) {
+    const topOf = (p: number) => heights[i] * (scales?.[i]?.[p] ?? 1);
+    shape.polygons.forEach((polygon, p) => {
+      const top = topOf(p);
+      const yAt = (x: number, y: number) => top + heightNoise(x, y, options.noise);
       // Outer ring CCW, holes CW (map coordinates): the outward side of every edge is then its right side.
       const outer = densifyRing(oriented(polygon[0], true), options.edge);
       const holes = polygon.slice(1).map((h) => densifyRing(oriented(h, false), options.edge));
@@ -223,15 +229,18 @@ export function buildMapGeometry(
           lines.push(x1, h1 + 0.006, -y1, x2, h2 + 0.006, -y2);
         }
       }
-    }
+    });
     const features = nature?.[i];
     if (features) {
+      // The top of the polygon a feature stands on (Phase 30: small islands are thinner).
+      const topAt = (x: number, y: number) => topOf(polygonAt(shape, [x, y]));
       // Water just above the highest possible facet, so it never dips under the surface.
-      const waterY = top + options.noise + 0.012;
+      const waterAt = (x: number, y: number) => topAt(x, y) + options.noise + 0.012;
       const up: [number, number, number] = [0, 1, 0];
       const water = () => KIND.water;
       for (const river of features.rivers) {
         const half = river.width / 2;
+        const waterY = waterAt(river.points[0][0], river.points[0][1]);
         for (let k = 0; k + 1 < river.points.length; k += 1) {
           const [ax, ay] = river.points[k];
           const [bx, by] = river.points[k + 1];
@@ -251,6 +260,7 @@ export function buildMapGeometry(
         }
       }
       for (const lake of features.lakes) {
+        const waterY = waterAt(lake.x, lake.y);
         const c = [lake.x, waterY, -lake.y];
         lake.ring.forEach(([x, y], k) => {
           const [x2, y2] = lake.ring[(k + 1) % lake.ring.length];
@@ -258,6 +268,7 @@ export function buildMapGeometry(
         });
       }
       features.mountains.forEach((m, n) => {
+        const top = topAt(m.x, m.y);
         const baseY = top - 0.02;
         const peakY = top + m.height;
         const seed = `${shape.name}|${n}`;
@@ -381,9 +392,16 @@ export function liftShape(geometry: MapGeometry, index: number, dy: number) {
  * The rim of one province (Phase 28 hover / selected outline): a flat ribbon `width` wide just inside every ring of
  * the province, at height `y` (above its highest facet). Built only for the one or two provinces in that state.
  */
-export function buildRim(shape: ProvinceShape, y: number, width: number, edge = PAPER_SLAB.edge): BufferGeometry {
+export function buildRim(
+  shape: ProvinceShape,
+  /** Height of the rim; per polygon since Phase 30 (small islands are thinner). */
+  y: number | ((polygon: number) => number),
+  width: number,
+  edge = PAPER_SLAB.edge,
+): BufferGeometry {
   const positions: number[] = [];
-  for (const polygon of shape.polygons) {
+  shape.polygons.forEach((polygon, pi) => {
+    const py = typeof y === 'number' ? y : y(pi);
     polygon.forEach((source, r) => {
       // Outer ring CCW (inside on the left), holes CW (the province is on their left as well).
       const ring = densifyRing(oriented(source, r === 0), edge);
@@ -408,13 +426,13 @@ export function buildRim(shape: ProvinceShape, y: number, width: number, edge = 
       });
       for (let k = 0; k < n; k += 1) {
         const k2 = (k + 1) % n;
-        const p1 = [ring[k][0], y, -ring[k][1]], p2 = [ring[k2][0], y, -ring[k2][1]];
-        const i1 = [inner[k][0], y, -inner[k][1]], i2 = [inner[k2][0], y, -inner[k2][1]];
+        const p1 = [ring[k][0], py, -ring[k][1]], p2 = [ring[k2][0], py, -ring[k2][1]];
+        const i1 = [inner[k][0], py, -inner[k][1]], i2 = [inner[k2][0], py, -inner[k2][1]];
         // Wound counter-clockwise seen from above (normal up).
         positions.push(...p1, ...i2, ...p2, ...p1, ...i1, ...i2);
       }
     });
-  }
+  });
   const g = new BufferGeometry();
   g.setAttribute('position', new BufferAttribute(new Float32Array(positions), 3));
   return g;
