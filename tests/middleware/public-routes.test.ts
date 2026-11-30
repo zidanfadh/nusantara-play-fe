@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isPublicPath } from '@/middleware';
+import { isPublicPath } from '@/proxy';
 
 describe('middleware public routes', () => {
   it('does not treat /about as public (no such page; finding F5)', () => {

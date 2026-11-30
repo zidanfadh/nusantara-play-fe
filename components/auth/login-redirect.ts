@@ -1,5 +1,5 @@
 /**
- * Where a visitor goes after logging in (Phase 18). Pure and edge-safe: `middleware.ts`, the login and
+ * Where a visitor goes after logging in (Phase 18). Pure and runtime-neutral: `proxy.ts` (Phase 33; was `middleware.ts`), the login and
  * signup forms and the OAuth callback all use it.
  *
  * Rules: `redirectTo` is a same-site path only. It must start with exactly one "/", may not contain a
