@@ -40,9 +40,9 @@ vi.mock('@/hooks/useAuth', () => ({
   useAuth: () => ({ signIn: vi.fn(), signUp: vi.fn(), signOut: vi.fn(), signedIn: false, client }),
 }));
 
-const { LoginForm, LEGACY_ACCOUNT_HINT } = await import('@/components/auth/LoginForm');
+const { LoginForm, LEGACY_ACCOUNT_HINT, LEGACY_ACCOUNT_HINT_HREF } = await import('@/components/auth/LoginForm');
 const { SignupForm } = await import('@/components/auth/SignupForm');
-const { ForgotPasswordForm } = await import('@/components/auth/local/ForgotPasswordForm');
+const { ForgotPasswordForm, LEGACY_ACCOUNT_NOTE } = await import('@/components/auth/local/ForgotPasswordForm');
 const { ResetPasswordForm } = await import('@/components/auth/local/ResetPasswordForm');
 const { VerifyEmailLanding } = await import('@/components/auth/local/VerifyEmailLanding');
 const { CheckEmail } = await import('@/components/auth/local/CheckEmail');
@@ -98,6 +98,11 @@ describe('email-link and password pages', () => {
     const legacy = text(renderToStaticMarkup(<ForgotPasswordForm legacy />));
     expect(legacy).toContain('Akun lama? Atur kata sandi baru sekali lewat email.');
     expect(legacy).toContain('atur kata sandi baru sekali lewat email');
+    // Phase 31: the login hint opens the plain page, which also addresses old accounts; ?legacy=1 keeps its text.
+    expect(LEGACY_ACCOUNT_HINT_HREF).toBe('/forgot-password');
+    expect(LEGACY_ACCOUNT_NOTE).toBe('Punya akun dari sistem lama? Langkah ini juga berlaku untukmu.');
+    expect(text(plain)).toContain(LEGACY_ACCOUNT_NOTE);
+    expect(legacy).not.toContain(LEGACY_ACCOUNT_NOTE);
   });
 
   it('reset password: rules shown; without a token the page asks for a new link', () => {

@@ -51,7 +51,7 @@ Other variables: `E2E_MAILPIT`, `E2E_DB_CONTAINER`, `E2E_DB_NAME` (must end in `
    cookies host-only (`np_refresh` httpOnly on `/backend-api/auth`, `np_logged_in` on `/`), no token in storage.
 2. Five wrong passwords → "Terlalu banyak percobaan. Coba lagi dalam 15 menit."; an unknown email gets the same answers.
 3. Forgot password (pre-filled) → Mailpit → reset → sign in; the old password and the other browser's session are rejected.
-4. A Supabase-only user inserted into the LOCAL dev DB → legacy hint → reset → sign in (local credentials created).
+4. A Supabase-only user inserted into the LOCAL dev DB → login hint → plain /forgot-password with the old-account note (Phase 31) → reset → sign in (local credentials created).
 5. Short access-token TTL → proactive refreshes; a refused token → one refresh, one retry, no logout.
 6. Two tabs: sign-in picked up, simultaneous refresh (held and released together) → no logout, sign-out propagates.
 7. Unverified user → profile message + resend (new email in Mailpit); 403 `EMAIL_NOT_VERIFIED` → notice. No backend
