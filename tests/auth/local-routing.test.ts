@@ -96,7 +96,7 @@ describe('server components in local mode', () => {
   });
 
   it('no server component, route handler or middleware imports Supabase directly any more', () => {
-    for (const file of ['app/page.tsx', 'app/menu/page.tsx', 'app/landing-page/1/page.tsx', 'app/landing-page/2/page.tsx', 'app/auth/callback/route.ts', 'middleware.ts']) {
+    for (const file of ['app/page.tsx', 'app/menu/page.tsx', 'app/auth/callback/route.ts', 'middleware.ts']) {
       expect(readFileSync(join(ROOT, file), 'utf8'), file).not.toMatch(/['"]@\/lib\/supabase|@supabase\//);
     }
   });

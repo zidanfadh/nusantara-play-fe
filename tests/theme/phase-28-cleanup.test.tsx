@@ -77,7 +77,7 @@ describe('accessible names', () => {
 });
 
 describe('form controls use the border-input token (3:1 boundary, WCAG 1.4.11)', () => {
-  const files = [...walk('app'), ...walk('components')].filter((f) => !f.startsWith('app/landing-page/'));
+  const files = [...walk('app'), ...walk('components')];
 
   it('every text input, select and textarea has border-input (directly or through its shared class), never bg-input', () => {
     const missing: string[] = [];
