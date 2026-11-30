@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from 'next/server';
 import { middlewareSession } from '@/lib/auth/impl/middleware';
 import { loginUrlFor, safeRedirectPath } from '@/components/auth/login-redirect';
 import { isPublicPath } from '@/lib/auth/public-routes';
+import { backendProxyRequestHeaders, isBackendProxyPath } from '@/lib/http/backend-proxy-headers';
 
 // Public pages: lib/auth/public-routes.ts (Phase 29; re-exported for the tests and older imports).
 export { isPublicPath };
@@ -29,8 +30,19 @@ export function routeDecision(
 }
 
 export async function middleware(request: NextRequest) {
-  const { loggedIn, response } = await middlewareSession(request);
   const { pathname, search } = request.nextUrl;
+
+  // Phase 31: browser API calls proxied to the backend by the rewrite in next.config.ts. Only the client-IP
+  // headers are set here (lib/http/backend-proxy-headers.ts); never the session check (a Supabase call in
+  // supabase mode) and never a redirect to /login. The rewrite runs after the middleware and forwards the
+  // modified request headers.
+  if (isBackendProxyPath(pathname)) {
+    return NextResponse.next({
+      request: { headers: backendProxyRequestHeaders(request.headers, process.env) },
+    });
+  }
+
+  const { loggedIn, response } = await middlewareSession(request);
 
   const decision = routeDecision(loggedIn, pathname, search);
   if (decision) {
@@ -42,8 +54,10 @@ export async function middleware(request: NextRequest) {
 
 export const config = {
   matcher: [
-    // backend-api: browser API calls proxied to the NestJS backend by the rewrite in
-    // next.config.ts. They must never run the session check (a Supabase call in supabase mode) or redirect to /login.
-    '/((?!_next/static|_next/image|backend-api(?:/|$)|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)',
+    // Since Phase 31 the middleware also runs for /backend-api (client-IP headers only, see middleware()). The
+    // second entry makes sure a /backend-api path with an image-like ending (/backend-api/x.png) cannot skip the
+    // header cleanup.
+    '/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)',
+    '/backend-api/:path*',
   ],
 };
