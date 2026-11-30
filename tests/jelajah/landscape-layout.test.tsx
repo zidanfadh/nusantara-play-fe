@@ -87,8 +87,10 @@ describe('hub layout on short viewports (Phase 30)', () => {
   const src = read('components/jelajah/JelajahHub.tsx');
 
   it('the section fits the viewport (no min-height there)', () => {
-    // No min-height, and the sticky header is 65 px (64 + its 1 px border).
-    expect(src).toMatch(/min-h-\[440px\][^"]*short:h-\[calc\(100dvh-4rem-1px\)\] short:min-h-0/);
+    // No min-height there, and the sticky header is 65 px (64 + its 1 px border): 1 px less on EVERY viewport
+    // (Phase 33; the tall-viewport overflow), so there is no unprefixed 100dvh-4rem height left.
+    expect(src).toMatch(/h-\[calc\(100dvh-4rem-1px\)\] min-h-\[440px\][^"]*short:min-h-0/);
+    expect(src).not.toMatch(/[" ]h-\[calc\(100dvh-4rem\)\]/);
   });
 
   it('the HUD is one compact row there (hub only; the province scene keeps its HUD)', () => {
