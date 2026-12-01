@@ -88,7 +88,8 @@ const decor: DecorDef[] = [
   { model: 'stump_round', x: 4.8, z: 15.8, rotation: 0.6, scale: 1.4, collide: 0.45 },
 ];
 
-// Frame: palms and trees along the east and west edges (outside the walkable area).
+// Frame: palms and trees along the east and west edges (outside the walkable area). Since Phase 34 the boundary
+// planting (`surroundings`) closes the land sides outside the first view, for the orbit camera; the sea is the north.
 const rand = seeded(7301);
 const FRAME: NatureModel[] = ['tree_palmTall', 'tree_palmBend', 'tree_fat', 'tree_palmShort', 'tree_default'];
 for (const side of [-1, 1]) {
@@ -156,6 +157,16 @@ export const SULAWESI_SELATAN_SCENE: SceneDefinition = {
   stands,
   decor,
   fog: { near: 34, far: 110 },
+  // Phase 34: the sea is the boundary to the north; palms and shrubs on the land sides, green hills inland.
+  surroundings: {
+    boundary: {
+      seed: 7334,
+      shrubs: ['plant_bushLarge', 'plant_bush'],
+      trees: ['tree_palmTall', 'tree_palmShort', 'tree_default', 'tree_palmBend'],
+      open: ['north'],
+    },
+    hills: { color: '#9DB07E', sectors: [[95, 265]], every: 20, radius: [70, 90], size: [14, 22] },
+  },
   colors: {
     background: '#F3DCB8',
     grass: '#A9BD6B',
