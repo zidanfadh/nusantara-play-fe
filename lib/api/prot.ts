@@ -1,5 +1,4 @@
-import { apiClient, authorizedFetch, throwApiError } from './client';
-import { getBackendApiUrl } from './base-url';
+import { apiClient } from './client';
 import {
   PROTEntity,
   PROTFilters,
@@ -11,17 +10,6 @@ import {
 
 const BASE_URL = '/prot';
 const VERIFIKASI_URL = '/verifikasi';
-
-/** Multipart upload with the visitor's token (no Content-Type: the browser sets the boundary). */
-async function uploadForm(url: string, formData: FormData) {
-  const response = await authorizedFetch(url, { method: 'POST', body: formData });
-
-  if (!response.ok) {
-    await throwApiError(response, 'Upload failed');
-  }
-
-  return response.json();
-}
 
 export const protApi = {
   // PROT CRUD
@@ -49,31 +37,15 @@ export const protApi = {
   delete: (id: string) =>
     apiClient.delete<{ success: boolean }>(`${BASE_URL}/${id}`),
 
-  // Media Uploads
-  uploadFoto: async (id: string, formData: FormData) => {
-    return uploadForm(`${getBackendApiUrl()}${BASE_URL}/${id}/foto-kegiatan`, formData);
-  },
-
-  uploadVideo: async (id: string, formData: FormData) => {
-    return uploadForm(`${getBackendApiUrl()}${BASE_URL}/${id}/video-kegiatan`, formData);
-  },
-
+  // Media deletes (Phase 33: uploads go through lib/uploads/; the old multipart helpers were removed)
   deleteFoto: (id: string, index: number) =>
     apiClient.delete(`${BASE_URL}/${id}/foto-kegiatan/${index}`),
 
   deleteVideo: (id: string, index: number) =>
     apiClient.delete(`${BASE_URL}/${id}/video-kegiatan/${index}`),
 
-  uploadDokumenKurikulum: async (id: string, formData: FormData) => {
-    return uploadForm(`${getBackendApiUrl()}${BASE_URL}/${id}/dokumen-kurikulum`, formData);
-  },
-
   deleteDokumenKurikulum: (id: string, index: number) =>
     apiClient.delete(`${BASE_URL}/${id}/dokumen-kurikulum/${index}`),
-
-  uploadFotoAlat: async (id: string, peralatanIndex: number, formData: FormData) => {
-    return uploadForm(`${getBackendApiUrl()}${BASE_URL}/${id}/peralatan/${peralatanIndex}/foto-alat`, formData);
-  },
 
   deleteFotoAlat: (id: string, peralatanIndex: number, fotoIndex: number) =>
     apiClient.delete(`${BASE_URL}/${id}/peralatan/${peralatanIndex}/foto-alat/${fotoIndex}`),

@@ -1,5 +1,4 @@
-import { apiClient, authorizedFetch } from './client';
-import { getBackendApiUrl } from './base-url';
+import { apiClient } from './client';
 import { NftCatalog, NftListResponse, CreateNftPayload, UpdateNftPayload } from '@/types/nfts';
 
 type FetchNftsParams = {
@@ -63,29 +62,5 @@ export const nftsApi = {
 
   async remove(id: string): Promise<void> {
     return apiClient.delete(`/nfts/${id}`);
-  },
-
-  async uploadImage(file: File): Promise<{ url: string; message: string }> {
-    const formData = new FormData();
-    formData.append('file', file);
-
-    // Perform raw fetch because apiClient forces JSON and content-type
-    const response = await authorizedFetch(`${getBackendApiUrl()}/nfts/upload/image`, {
-      method: 'POST',
-      body: formData,
-    });
-
-    if (!response.ok) {
-      let message = 'Upload failed';
-      try {
-        const errorData = await response.json();
-        message = errorData.message || message;
-      } catch {
-        // syntax error if not json
-      }
-      throw new Error(message);
-    }
-
-    return response.json();
   },
 };

@@ -25,7 +25,7 @@ import {
 } from '@/lib/jelajah/provinces';
 import { findScene, SCENES } from '@/lib/jelajah/scenes';
 import { STAMP_DESIGNS, stampDesign } from '@/lib/jelajah/stamps';
-import { routeDecision } from '@/middleware';
+import { routeDecision } from '@/proxy';
 
 const NEW = ['aceh', 'kepulauan-riau', 'jawa-tengah', 'sulawesi-selatan'];
 

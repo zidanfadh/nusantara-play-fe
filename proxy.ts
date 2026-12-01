@@ -29,12 +29,17 @@ export function routeDecision(
   return null;
 }
 
-export async function middleware(request: NextRequest) {
+/**
+ * Next 16 "proxy" (formerly middleware; renamed in Phase 33 because Next 16 deprecates the `middleware` file
+ * convention). Same behaviour as before: Phase 18 login gate, Phase 29 local-mode hint, Phase 31 /backend-api headers.
+ * Next runs a proxy on the Node.js runtime (the middleware ran on the Edge runtime); nothing here depends on either.
+ */
+export async function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
 
   // Phase 31: browser API calls proxied to the backend by the rewrite in next.config.ts. Only the client-IP
   // headers are set here (lib/http/backend-proxy-headers.ts); never the session check (a Supabase call in
-  // supabase mode) and never a redirect to /login. The rewrite runs after the middleware and forwards the
+  // supabase mode) and never a redirect to /login. The rewrite runs after the proxy and forwards the
   // modified request headers.
   if (isBackendProxyPath(pathname)) {
     return NextResponse.next({
@@ -54,7 +59,7 @@ export async function middleware(request: NextRequest) {
 
 export const config = {
   matcher: [
-    // Since Phase 31 the middleware also runs for /backend-api (client-IP headers only, see middleware()). The
+    // Since Phase 31 the proxy (then: middleware) also runs for /backend-api (client-IP headers only, see proxy()). The
     // second entry makes sure a /backend-api path with an image-like ending (/backend-api/x.png) cannot skip the
     // header cleanup.
     '/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)',

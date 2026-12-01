@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
-import { routeDecision } from '@/middleware';
+import { routeDecision } from '@/proxy';
 import {
   JELAJAH_LOGIN_NOTICE,
   authQuery,

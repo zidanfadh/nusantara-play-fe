@@ -278,12 +278,13 @@ export function JelajahHub() {
     <>
     {/* While the concept video covers it, the hub is not painted at all (it still lays out and loads). */}
     <div className={`bg-background text-foreground ${conceptShown ? 'invisible' : ''}`} inert={introOpen}>
-      {/* Short viewports (Phase 30): no min-height, and 1 px less for the sticky header's border (65 px in all), so
-          the map fits the screen exactly. */}
+      {/* The sticky header is 65 px (4rem + its 1 px border), so the map is 1 px less than 100dvh - 4rem on every
+          viewport (Phase 33; Phase 30 did it for short viewports only) and fits the screen exactly. Short viewports
+          (Phase 30) also drop the min-height. */}
       <section
         ref={mapRef}
         aria-label="Peta Jelajah Nusantara"
-        className="relative h-[calc(100dvh-4rem)] min-h-[440px] w-full overflow-hidden short:h-[calc(100dvh-4rem-1px)] short:min-h-0"
+        className="relative h-[calc(100dvh-4rem-1px)] min-h-[440px] w-full overflow-hidden short:min-h-0"
         style={{ background: palette.paperEdge }}
       >
         {map}

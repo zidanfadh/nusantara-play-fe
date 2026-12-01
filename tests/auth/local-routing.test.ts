@@ -9,7 +9,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
-import { routeDecision } from '@/middleware';
+import { routeDecision } from '@/proxy';
 import { isPublicPath } from '@/lib/auth/public-routes';
 import { middlewareSession } from '@/lib/auth/local/impl-middleware';
 
@@ -96,7 +96,7 @@ describe('server components in local mode', () => {
   });
 
   it('no server component, route handler or middleware imports Supabase directly any more', () => {
-    for (const file of ['app/page.tsx', 'app/menu/page.tsx', 'app/landing-page/1/page.tsx', 'app/landing-page/2/page.tsx', 'app/auth/callback/route.ts', 'middleware.ts']) {
+    for (const file of ['app/page.tsx', 'app/menu/page.tsx', 'app/auth/callback/route.ts', 'proxy.ts']) {
       expect(readFileSync(join(ROOT, file), 'utf8'), file).not.toMatch(/['"]@\/lib\/supabase|@supabase\//);
     }
   });

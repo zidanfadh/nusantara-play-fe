@@ -85,7 +85,7 @@ describe('import isolation', () => {
   it('only lib/auth/impl/* and the supabase implementation name lib/supabase or lib/auth/supabase', () => {
     const scanned = ['app', 'components', 'contexts', 'hooks', 'lib', 'types']
       .flatMap((dir) => filesUnder(join(ROOT, dir)))
-      .concat([join(ROOT, 'middleware.ts')]);
+      .concat([join(ROOT, 'proxy.ts')]);
     const offenders = scanned
       .filter((file) => importsOf(file).some((spec) => /(^|\/)lib\/supabase(\/|$)|lib\/auth\/supabase/.test(spec) || spec.startsWith('@supabase/')))
       .map((file) => relative(ROOT, file).replace(/\\/g, '/'))

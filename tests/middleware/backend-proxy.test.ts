@@ -7,7 +7,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const session = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/auth/impl/middleware', () => ({ middlewareSession: session }));
 
-import { middleware } from '@/middleware';
+import { proxy as middleware } from '@/proxy';
 import { BACKEND_PROXY_PATH } from '@/next.config';
 import {
   BACKEND_PROXY_PREFIX,

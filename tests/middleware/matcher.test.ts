@@ -1,6 +1,6 @@
 import { unstable_doesMiddlewareMatch } from 'next/experimental/testing/server';
 import { describe, expect, it } from 'vitest';
-import { config } from '@/middleware';
+import { config } from '@/proxy';
 
 function matches(url: string): boolean {
   return unstable_doesMiddlewareMatch({ config, nextConfig: {}, url });
