@@ -7,12 +7,14 @@ import type { RumahAdatStyle } from '@/lib/jelajah/rumah-adat';
 import type { HouseDef } from '@/lib/jelajah/scenes/types';
 import type { Builder } from '../mesh-builder';
 import { houseContext, type HouseContext } from './common';
+import { addJoglo } from './joglo';
 import { addKrongBade } from './krong-bade';
 import { addRumahLimas } from './rumah-limas';
 
 const BUILDERS: Partial<Record<RumahAdatStyle, (ctx: HouseContext) => void>> = {
   'krong-bade': addKrongBade,
   'rumah-limas': addRumahLimas,
+  joglo: addJoglo,
 };
 
 export function addRumahAdat(b: Builder, h: HouseDef, lite: boolean) {

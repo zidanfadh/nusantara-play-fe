@@ -22,10 +22,9 @@
 import { describe, expect, it } from 'vitest';
 import { spawnFramePoints } from '@/lib/jelajah/engine/camera';
 import { sceneColliders } from '@/lib/jelajah/engine/collision';
-import type { SceneDefinition } from '@/lib/jelajah/scenes/types';
 import { findScene } from '@/lib/jelajah/scenes';
 import { buildVillageGeometry, buildWaterGeometry } from '@/lib/jelajah/three/village-geometry';
-import { hashGeometry, hashJson, withoutSoffits } from './fingerprint-helpers';
+import { hashGeometry, hashJson, withoutHouses, withoutSoffits, type Moved } from './fingerprint-helpers';
 
 const FINGERPRINTS: Record<string, Record<string, string | null>> = {
   // Before Phase 23 (unchanged since Phase 22).
@@ -44,27 +43,44 @@ const PHASE_34: Record<string, Record<string, string | null>> = {
   'sulawesi-selatan': { village: '3fde5b976bce2f91', scene: '0ca1b434fb5a4cdb' },
 };
 
-/** Phase 35: recorded on `main` (8702be2) with `houses: []` (and no gate). */
-const WITHOUT_HOUSES: Record<string, { village: string; colliders: string }> = {
-  'kepulauan-riau': { village: '7a50db4dea627490', colliders: 'aac9a95bb1e9c97b' },
-  aceh: { village: '847f171fe34f8dc8', colliders: 'd27b6b88f0be152d' },
-  'jawa-tengah': { village: '10785a36763ab074', colliders: '8a88156d7cc2868c' },
-  'sulawesi-selatan': { village: 'f07e0e61ec91086f', colliders: 'cb5eade4d33dc39c' },
+/**
+ * Phase 35: recorded on `main` (8702be2) with `houses: []` (and no gate): the village mesh, the colliders and the
+ * blocking decor. (Seeded grass and flower details never block and keep their distance from the houses, so they moved
+ * with the houses.)
+ */
+const WITHOUT_HOUSES: Record<string, { village: string; colliders: string; blockingDecor: string }> = {
+  'kepulauan-riau': { village: '7a50db4dea627490', colliders: 'aac9a95bb1e9c97b', blockingDecor: '019aaada85ced0b2' },
+  aceh: { village: '847f171fe34f8dc8', colliders: 'd27b6b88f0be152d', blockingDecor: '49f7e3c501c4d2bb' },
+  'jawa-tengah': { village: '10785a36763ab074', colliders: '8a88156d7cc2868c', blockingDecor: 'c467313a83a23e34' },
+  'sulawesi-selatan': { village: 'f07e0e61ec91086f', colliders: 'cb5eade4d33dc39c', blockingDecor: 'a036a605f2f48eac' },
+};
+
+/** Phase 35: blocking decor moved aside for a larger house, per province: [model, old x, old z, new x, new z]. */
+const MOVED: Record<string, readonly Moved[]> = {
+  'jawa-tengah': [
+    ['crops_bambooStageA', -18.6, -11, -13.2, -11.4],
+    ['pot_large', -10.6, -2.6, -11, 0.3],
+  ],
 };
 
 /** Phase 35: the fields that changed, per province (reasons in the header and the comments). */
 const PHASE_35: Record<string, Record<string, string | null>> = {
   // Krong Bade houses (rumah utama + 2 variants) with their ladders; detail decor kept out of the longer houses.
   aceh: { village: 'db7a872391a42b43', colliders: 'c460f1f411ef09de', scene: 'cad0d67fb3525e14' },
+  // Joglo houses (rumah utama + 2 variants) with their stairs; a bamboo grove and a pot moved aside (MOVED below).
+  'jawa-tengah': { village: 'c20a53249df484d1', colliders: '56a3679ffff8ce23', scene: 'db1180565ba7fa6e' },
 };
 
-const bare = (scene: SceneDefinition): SceneDefinition => ({ ...scene, houses: [], gate: undefined });
 
 describe.each(Object.keys(FINGERPRINTS))('%s fingerprints (Phase 23)', (slug) => {
   if (PHASE_35[slug]) {
-    it('Phase 35: without the houses and the gate, the village mesh and the colliders are exactly those on main', () => {
-      const scene = bare(findScene(slug)!);
-      expect({ village: hashGeometry(buildVillageGeometry(scene)), colliders: hashJson(sceneColliders(scene, true)) }).toEqual(WITHOUT_HOUSES[slug]);
+    it('Phase 35: without the houses and the gate (moved decor put back), the village mesh, colliders and blocking decor are those on main', () => {
+      const scene = withoutHouses(findScene(slug)!, MOVED[slug]);
+      expect({
+        village: hashGeometry(buildVillageGeometry(scene)),
+        colliders: hashJson(sceneColliders(scene, true)),
+        blockingDecor: hashJson(scene.decor.filter((d) => d.collide !== undefined)),
+      }).toEqual(WITHOUT_HOUSES[slug]);
     });
   } else {
     it('Phase 34: without the roof undersides (and the bulwarks) the village mesh is exactly the Phase 23 one', () => {

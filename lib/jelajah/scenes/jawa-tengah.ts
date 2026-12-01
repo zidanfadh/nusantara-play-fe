@@ -38,24 +38,30 @@ function seeded(seed: number) {
   };
 }
 
-/** Low house on a short plinth with a hip roof (the Phase 11 roof shape, white walls, terracotta). */
-function lowHouse(x: number, z: number, width = 6.4, depth = 5): HouseDef {
+/**
+ * Phase 35: a Joglo after the design team's reference (lib/jelajah/rumah-adat/joglo.ts): a cream plinth, a front
+ * veranda and the joglo roof (low hip roof + steep brunjung), facing the plaza. Until Phase 35 the houses were low
+ * white houses with the Phase 11 hip roof.
+ */
+function joglo(x: number, z: number, main: boolean, width: number, depth: number): HouseDef {
   return {
     x,
     z,
     rotation: facing(x, z, PLAZA.x, PLAZA.z),
     width,
     depth,
-    floorHeight: 0.5,
-    wallHeight: 2.4,
-    roofHeight: 2.6,
+    floorHeight: main ? 1.2 : 0.9,
+    wallHeight: main ? 2.6 : 2.5,
+    roofHeight: main ? 4.9 : 4.0,
+    style: 'joglo',
+    ...(main ? { main: true } : {}),
   };
 }
 
 // Order = assignment order of the PROT (sorted by name): SE (nearest to the spawn), SW, NE.
 const stands: StandDef[] = [145, 215, 35].map(ringStand);
 
-const houses: HouseDef[] = [lowHouse(-15.6, -5), lowHouse(15.6, -6.5), lowHouse(15.4, 9.5, 5.8, 4.6)];
+const houses: HouseDef[] = [joglo(-16, -5, true, 9.2, 7.8), joglo(15.8, -6.5, false, 7, 6), joglo(15.6, 9.6, false, 6.6, 5.6)];
 
 /** Phase 23: the egrang practice track, east of the entrance path, between stand 1 and the spawn point. */
 const EGRANG_TRACK = { x: 6.4, z: 13, size: 6 } as const;
@@ -67,7 +73,7 @@ const GROVES: [number, number][] = [
   [-17.6, 6.8],
   [-18.8, 10.2],
   [-16.2, 14.6],
-  [-18.6, -11],
+  [-13.2, -11.4], // Phase 35: moved from (-18.6, -11), where the larger rumah utama stands.
   [18.6, 2.2],
   [18.2, -0.8],
   [11, -11.4],
@@ -83,7 +89,8 @@ decor.push(
   { model: 'plant_bushLarge', x: -11.6, z: -10.6, rotation: 0.5, scale: 1.5, collide: 0.6 },
   { model: 'plant_bush', x: 11.6, z: 3.8, rotation: 1.1, scale: 1.3, collide: 0.5 },
   { model: 'plant_bush', x: -11.2, z: 3.2, rotation: 4.1, scale: 1.3, collide: 0.5 },
-  { model: 'pot_large', x: -10.6, z: -2.6, rotation: 0.4, scale: 1.2, collide: 0.6 },
+  // (Phase 35: moved from (-10.6, -2.6), in front of the rumah utama's stair.)
+  { model: 'pot_large', x: -11, z: 0.3, rotation: 0.4, scale: 1.2, collide: 0.6 },
   { model: 'pot_small', x: 10.8, z: -3.2, rotation: 1.2, scale: 1.3, collide: 0.4 },
   { model: 'stump_round', x: 11.4, z: 15.6, rotation: 0.6, scale: 1.4, collide: 0.45 },
   { model: 'fence_simple', x: -3.6, z: -11.6, rotation: 0, scale: 1, collide: { halfW: 1.5, halfD: 0.25 } },

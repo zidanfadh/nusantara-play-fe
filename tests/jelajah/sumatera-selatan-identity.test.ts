@@ -19,9 +19,8 @@ import { describe, expect, it } from 'vitest';
 import { spawnFramePoints } from '@/lib/jelajah/engine/camera';
 import { sceneColliders } from '@/lib/jelajah/engine/collision';
 import { SUMATERA_SELATAN_SCENE as scene } from '@/lib/jelajah/scenes/sumatera-selatan';
-import type { SceneDefinition } from '@/lib/jelajah/scenes/types';
 import { buildVillageGeometry, buildWaterGeometry } from '@/lib/jelajah/three/village-geometry';
-import { hashGeometry, hashJson } from './fingerprint-helpers';
+import { hashGeometry, hashJson, withoutHouses, type Moved } from './fingerprint-helpers';
 
 /** Recorded on main (6df8fe7) before Phase 22. */
 const BEFORE = {
@@ -53,20 +52,13 @@ const PHASE_35 = {
 const MAIN_WITHOUT_HOUSES = { village: 'cd5ba273e02da732', colliders: '58f4b2e92573aad5', blockingDecor: 'e6c6e44fcb93d122' };
 
 /** Phase 35: decor moved aside for the rumah utama: [model, old x, old z, new x, new z]. */
-const MOVED: [string, number, number, number, number][] = [
+const MOVED: Moved[] = [
   ['crops_bambooStageA', -18.2, -0.5, -18.6, 2],
   ['plant_bushLarge', -18, -9, -13.6, -11.2],
   ['pot_large', -11.2, -1.6, -12.4, 3.2],
   ['pot_small', -11.6, -0.6, -11.7, 4.1],
 ];
 
-function asOnMain(s: SceneDefinition): SceneDefinition {
-  const decor = s.decor.map((d) => {
-    const m = MOVED.find(([model, , , x, z]) => d.model === model && d.x === x && d.z === z);
-    return m ? { ...d, x: m[1], z: m[2] } : d;
-  });
-  return { ...s, houses: [], gate: undefined, decor };
-}
 
 describe('Sumatera Selatan is unchanged by the Phase 22 engine changes', () => {
   const now = {
@@ -83,7 +75,7 @@ describe('Sumatera Selatan is unchanged by the Phase 22 engine changes', () => {
   });
 
   it('Phase 35: without the houses and the gate, and with the moved decor put back, everything else is as on main', () => {
-    const old = asOnMain(scene);
+    const old = withoutHouses(scene, MOVED);
     expect({ village: hashGeometry(buildVillageGeometry(old)), colliders: hashJson(sceneColliders(old, true)), blockingDecor: hashJson(old.decor.filter((d) => d.collide !== undefined)) }).toEqual(
       MAIN_WITHOUT_HOUSES,
     );

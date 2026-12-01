@@ -11,9 +11,11 @@ import type { HouseSize, RumahAdatSpec } from './types';
 /**
  * Roof and body proportions: the low hip roof's eave is `eaveDrop` below the wall tops and `overhang` beyond the
  * footprint; it rises `lowerShare` of roofHeight to the foot of the brunjung, whose base is `brunjung` of the house's
- * width and depth; the front veranda is `veranda` deep (inside the footprint).
+ * width and depth; the front veranda is `veranda` deep (inside the footprint). Proportions measured on the front view
+ * (joglo-depan.jpg): the brunjung's base is about 0.41 of the eave width, its ridge 0.15, the lower roof rises about
+ * a quarter of the roof's height (about 20°).
  */
-export const JOGLO_ROOF = { overhang: 1.05, eaveDrop: 0.25, lowerShare: 0.3, brunjung: 0.34, ridge: 0.08, veranda: 2.1, wallInset: 0.08 } as const;
+export const JOGLO_ROOF = { overhang: 1.05, eaveDrop: 0.25, lowerShare: 0.25, brunjung: 0.25, ridge: 0.095, veranda: 2.1, wallInset: 0.08 } as const;
 
 export const JOGLO: RumahAdatSpec = {
   style: 'joglo',

@@ -55,3 +55,18 @@ export function withoutSoffits(g: BufferGeometry, scene: SceneDefinition): Buffe
 export function soffitTriangles(g: BufferGeometry, scene: SceneDefinition): number {
   return (g.getAttribute('position').count - withoutSoffits(g, scene).getAttribute('position').count) / 3;
 }
+
+/** Phase 35: a decor item moved aside for a larger house: [model, old x, old z, new x, new z]. */
+export type Moved = readonly [string, number, number, number, number];
+
+/**
+ * Phase 35: the scene as it was on `main` apart from the houses: no houses and no gate, and the moved decor back at its
+ * old position (the fingerprint tests compare it with values recorded on `main` with `houses: []`).
+ */
+export function withoutHouses(scene: SceneDefinition, moved: readonly Moved[] = []): SceneDefinition {
+  const decor = scene.decor.map((d) => {
+    const m = moved.find(([model, , , x, z]) => d.model === model && d.x === x && d.z === z);
+    return m ? { ...d, x: m[1], z: m[2] } : d;
+  });
+  return { ...scene, houses: [], gate: undefined, decor };
+}
