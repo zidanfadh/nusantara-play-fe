@@ -153,13 +153,16 @@ function markInstancesDirty(mesh: InstancedMesh) {
 
 /**
  * Phase 34: the sky is only needed when the top of the view reaches above the horizon, or the ground there lies
- * beyond the dome (otherwise the fogged ground covers every pixel and drawing the dome would only cost time).
+ * beyond the far plane. Otherwise the ground covers every pixel (beyond the fog's end it has exactly the dome's
+ * horizon colour), and drawing the dome would only cost time: a full-screen pass, measured at -10 % fps on phones.
  */
-function skyNeeded(camera: PerspectiveCamera, radius: number): boolean {
-  // The camera's Euler is (-pitch, yaw, 0) in 'YXZ' order, so rotation.x is the elevation of the view's centre.
-  const top = camera.rotation.x + (camera.fov * Math.PI) / 360;
-  if (top >= -0.01) return true;
-  return camera.position.y / Math.sin(-top) > radius * 0.95;
+function skyNeeded(camera: PerspectiveCamera): boolean {
+  // The camera's Euler is (-pitch, yaw, 0) in 'YXZ' order. A ray through the top edge of the view (corners included)
+  // rises by `rise` per unit of depth; where it meets the ground its depth is height / -rise, the same along the edge.
+  const pitch = -camera.rotation.x;
+  const rise = -Math.sin(pitch) + Math.cos(pitch) * Math.tan((camera.fov * Math.PI) / 360);
+  if (rise >= -1e-3) return true;
+  return camera.position.y / -rise > camera.far * 0.97;
 }
 
 function setSkyVisible(mesh: Mesh, visible: boolean) {
@@ -446,7 +449,7 @@ function Sky({ scene, radius }: { scene: SceneDefinition; radius: number }) {
   );
   useFrame(({ camera }) => {
     mesh.position.copy(camera.position);
-    setSkyVisible(mesh, skyNeeded(camera as PerspectiveCamera, radius));
+    setSkyVisible(mesh, skyNeeded(camera as PerspectiveCamera));
   });
   return <primitive object={mesh} />;
 }
