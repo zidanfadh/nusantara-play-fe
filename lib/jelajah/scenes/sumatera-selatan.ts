@@ -96,7 +96,8 @@ const decor: DecorDef[] = [
 ];
 
 // Frame: trees on the far river bank and along the east and west edges (outside the walkable area).
-// None on the south side: the camera looks north from there.
+// None on the south side: the camera looks north from there. Since Phase 34 the boundary planting (`surroundings`)
+// closes the south and the sides outside the first view, for the orbit camera.
 const rand = seeded(1601);
 const FRAME_TREES: NatureModel[] = ['tree_palmTall', 'tree_default', 'tree_palmBend', 'tree_oak', 'tree_fat'];
 for (let i = 0; i < 16; i += 1) {
@@ -177,6 +178,16 @@ export const SUMATERA_SELATAN_SCENE: SceneDefinition = {
   houses,
   stands,
   decor,
+  // Phase 34: a hedge and two tree rows all around except the river side, low hills from the east round to the west.
+  surroundings: {
+    boundary: {
+      seed: 1634,
+      shrubs: ['plant_bushLarge', 'plant_bush', 'plant_bushLarge', 'crops_bambooStageA'],
+      trees: ['tree_palmTall', 'tree_default', 'tree_oak', 'tree_palmBend', 'tree_fat'],
+      open: ['north'],
+    },
+    hills: { color: '#A6B07A', sectors: [[55, 305]], every: 22, radius: [60, 76], size: [13, 21] },
+  },
   colors: {
     background: '#EAD3B0',
     grass: '#A3B46A',

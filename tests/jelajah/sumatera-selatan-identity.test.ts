@@ -6,7 +6,8 @@
  *
  * Phase 34 (intentional changes, listed): `village` = the roofs are closed from below (downward soffits under the
  * houses, stands and the pavilion, for the orbit camera); everything else in the mesh is unchanged, proved by
- * `villageWithoutPhase34` = the old `village`. Water, colliders and framing are unchanged.
+ * `villageWithoutPhase34` = the old `village`. `scene` = the new `surroundings` data (boundary planting, horizon hills;
+ * nothing of it in the first view). Water, colliders and framing are unchanged.
  */
 import { describe, expect, it } from 'vitest';
 import { spawnFramePoints } from '@/lib/jelajah/engine/camera';
@@ -28,6 +29,7 @@ const BEFORE = {
 /** Phase 34: only these changed, for the reasons above. */
 const PHASE_34 = {
   village: '695e5da393ca18b0',
+  scene: '1dffef696687a10d',
 };
 
 describe('Sumatera Selatan is unchanged by the Phase 22 engine changes', () => {
