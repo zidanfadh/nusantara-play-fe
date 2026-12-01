@@ -9,7 +9,8 @@
  * Phase 34 (intentional changes, listed per province in PHASE_34 with the reason): `village` = the roofs are closed
  * from below (downward soffits under the houses, stands and pavilions; in Sulawesi Selatan also the inside of the
  * boat's bulwarks), for the orbit camera. Everything else in the mesh is unchanged: without those faces it hashes to
- * the Phase 23 value (second test).
+ * the Phase 23 value (second test). `scene` = the new `surroundings` data (boundary planting, horizon hills; nothing of
+ * it in the first view), added per province.
  */
 import { describe, expect, it } from 'vitest';
 import { spawnFramePoints } from '@/lib/jelajah/engine/camera';
@@ -30,7 +31,7 @@ const FINGERPRINTS: Record<string, Record<string, string | null>> = {
 /** Phase 34: the fields that changed, per province (reasons in the header). */
 const PHASE_34: Record<string, Record<string, string | null>> = {
   'kepulauan-riau': { village: '777b6b780784ac7e' },
-  aceh: { village: 'f6146993916d1eea' },
+  aceh: { village: 'f6146993916d1eea', scene: '1fe9a5766a0f6d3e' },
   'jawa-tengah': { village: 'c4df681839cabe88' },
   'sulawesi-selatan': { village: '3fde5b976bce2f91' },
 };
