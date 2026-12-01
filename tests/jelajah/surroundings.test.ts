@@ -178,3 +178,9 @@ describe('mixHex', () => {
     expect(mixHex('#EAD3B0', '#EAD3B0', 0.3)).toBe('#EAD3B0');
   });
 });
+
+describe('every enterable province', () => {
+  it('has surroundings data (a new province adds its boundary, hills and sky too)', () => {
+    expect(WITH_SURROUNDINGS.map((s) => s.slug)).toEqual(SCENES.map((s) => s.slug));
+  });
+});
