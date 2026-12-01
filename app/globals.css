@@ -338,3 +338,17 @@
 @media (forced-colors: active) {
   .nl-batik-band, .nl-batik-texture::before { display: none; }
 }
+
+/*
+ * Phase 35: the site-wide toasts (sonner, richColors) meet WCAG AA. sonner's light rich colours put text at 3.1:1 to
+ * 4.4:1 on their backgrounds (the simulated "+25 XP" success toast 4.26:1); these darker texts reach 6.2:1 to 6.7:1 on
+ * the same backgrounds (tests/ui/toast-contrast.test.ts). The dark sonner theme already passes (6.6:1 and more); the
+ * Toaster has no `theme`, so sonner shows its light theme in both site themes. `html` makes these win over sonner's
+ * own stylesheet, which it injects at runtime.
+ */
+html [data-sonner-toaster][data-sonner-theme='light'] {
+  --success-text: #0b6b2e;
+  --info-text: #0a5bb5;
+  --warning-text: #8a4a00;
+  --error-text: #b3001b;
+}

@@ -149,18 +149,9 @@ export function clampToBounds(x: number, z: number, bounds: RectBounds, radius =
   ];
 }
 
-/**
- * New position after trying to move by (dx, dz): pushed out of every collider (a few passes, so
- * corners between two colliders also resolve) and kept inside the walkable bounds.
- */
-export function resolveMove(
-  from: Vec2,
-  delta: Vec2,
-  colliders: readonly Collider[],
-  bounds: RectBounds,
-  radius = PLAYER_RADIUS,
-): Vec2 {
-  let [x, z] = clampToBounds(from[0] + delta[0], from[1] + delta[1], bounds, radius);
+/** Pushes (x, z) out of every collider (a few passes, so corners between two colliders also resolve), in bounds. */
+function settle(x0: number, z0: number, colliders: readonly Collider[], bounds: RectBounds, radius: number): Vec2 {
+  let [x, z] = clampToBounds(x0, z0, bounds, radius);
   for (let pass = 0; pass < 4; pass += 1) {
     let moved = false;
     for (const col of colliders) {
@@ -175,6 +166,38 @@ export function resolveMove(
     if (!moved) break;
   }
   return [x, z];
+}
+
+/** True when a player of `radius` at (x, z) overlaps no collider. */
+export function isClear(x: number, z: number, colliders: readonly Collider[], radius = PLAYER_RADIUS): boolean {
+  return colliders.every((c) => distanceToCollider(c, x, z) >= radius - 1e-6);
+}
+
+/**
+ * New position after trying to move by (dx, dz): pushed out of every collider and kept inside the walkable bounds.
+ *
+ * Phase 35 (Phase 34 report finding): at the edge of the walkable rectangle the bounds clamp could press the player
+ * back into a collider that touches the edge (a river-bank palm, the boat's stern, a house at the east edge). The
+ * result is now checked: if it still overlaps a collider, the move slides along one axis only, and if that does not
+ * help either, the player stays where they were. So a player who stands clear never ends up inside a collider.
+ */
+export function resolveMove(
+  from: Vec2,
+  delta: Vec2,
+  colliders: readonly Collider[],
+  bounds: RectBounds,
+  radius = PLAYER_RADIUS,
+): Vec2 {
+  const target = settle(from[0] + delta[0], from[1] + delta[1], colliders, bounds, radius);
+  if (isClear(target[0], target[1], colliders, radius)) return target;
+  for (const [x, z] of [
+    [from[0] + delta[0], from[1]],
+    [from[0], from[1] + delta[1]],
+  ] as const) {
+    const slide = settle(x, z, colliders, bounds, radius);
+    if (isClear(slide[0], slide[1], colliders, radius)) return slide;
+  }
+  return isClear(from[0], from[1], colliders, radius) ? [from[0], from[1]] : target;
 }
 
 export function standCollider(stand: { x: number; z: number; rotation: number }): BoxCollider {

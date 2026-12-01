@@ -26,8 +26,9 @@ const deg = (d: number) => (d * Math.PI) / 180;
 const ASPECTS = { phone: 390 / 780, landscape: 844 / 326, desktop: 1440 / 836 } as const;
 
 /**
- * True when the player can really stand at `feet`: clear of every collider. (At the edge of the walkable rectangle the
- * bounds clamp can press `resolveMove`'s result into a collider; such spots are skipped.)
+ * True when the player can really stand at `feet`: clear of every collider. (Grid points inside a collider can stay
+ * inside after `resolveMove` with no movement; such spots are skipped. Since Phase 35 a player who stands clear never
+ * ends up inside a collider: tests/jelajah/bounds-clamp.test.ts.)
  */
 function standable(feet: readonly [number, number], colliders: readonly Collider[]): boolean {
   return colliders.every((c) => distanceToCollider(c, feet[0], feet[1]) >= PLAYER_RADIUS - 1e-6);
