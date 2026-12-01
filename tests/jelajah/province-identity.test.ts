@@ -32,7 +32,7 @@ const FINGERPRINTS: Record<string, Record<string, string | null>> = {
 const PHASE_34: Record<string, Record<string, string | null>> = {
   'kepulauan-riau': { village: '777b6b780784ac7e', scene: '18c1d1732ec0fce9' },
   aceh: { village: 'f6146993916d1eea', scene: '1fe9a5766a0f6d3e' },
-  'jawa-tengah': { village: 'c4df681839cabe88' },
+  'jawa-tengah': { village: 'c4df681839cabe88', scene: 'b3a9274dfd025072' },
   'sulawesi-selatan': { village: '3fde5b976bce2f91' },
 };
 
