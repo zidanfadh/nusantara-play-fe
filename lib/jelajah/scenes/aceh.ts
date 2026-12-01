@@ -80,7 +80,8 @@ const decor: DecorDef[] = [
   { model: 'rock_largeA', x: 0.4, z: -12, rotation: 0.8, scale: 1.0, collide: 0.7 },
 ];
 
-// Frame: palms and trees beyond the walkable area (north and the sides); none on the south (camera) side.
+// Frame: palms and trees beyond the walkable area (north and the sides); none on the south (camera) side. Since
+// Phase 34 the boundary planting (`surroundings`) closes every side outside the first view, for the orbit camera.
 const rand = seeded(1101);
 const FRAME: NatureModel[] = ['tree_palmTall', 'tree_fat', 'tree_palmBend', 'tree_default', 'tree_palmShort'];
 for (let i = 0; i < 16; i += 1) {
@@ -160,6 +161,15 @@ export const ACEH_SCENE: SceneDefinition = {
   stands,
   decor,
   fog: { near: 34, far: 110 },
+  // Phase 34: palms and shrubs all around (the mountains stay beyond the northern row), dry hills from east to west.
+  surroundings: {
+    boundary: {
+      seed: 1134,
+      shrubs: ['plant_bushLarge', 'plant_bush', 'plant_bushLarge'],
+      trees: ['tree_palmTall', 'tree_palmBend', 'tree_fat', 'tree_palmShort', 'tree_default'],
+    },
+    hills: { color: '#B9A67A', sectors: [[60, 300]], every: 22, radius: [70, 90], size: [15, 24] },
+  },
   colors: {
     background: '#EED8B2',
     grass: '#C3B470',

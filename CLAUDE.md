@@ -185,7 +185,8 @@ on a loopback host), shortened texts), `help-hint.ts` (controls hint shown once,
 - **Camera** (`lib/jelajah/engine/camera.ts`, pure, `tests/jelajah/camera.test.ts`): `frameCamera(aspect, spawnFramePoints(scene))`
   picks the field of view from the aspect ratio (62° portrait phone → 44° landscape) and the smallest distance at which the
   player, the two stands nearest to the spawn point (footprint and sign) and every sign top fit inside 92 % of the screen,
-  with the player's chest in the lower third (`PLAYER_SCREEN_Y` -0.4). Fixed 40° pitch, never rotates; `smoothDamp` follow
+  with the player's chest in the lower third (`PLAYER_SCREEN_Y` -0.4). Fixed 40° pitch, never rotates (since Phase 34 this is
+  the DEFAULT view of the orbit camera: "Village camera (Phase 34)"); `smoothDamp` follow
   (no allocations per frame); `introPose` = 1.5 s glide from higher and farther, full tier only, skipped by any input and
   never with reduced motion (`lib/jelajah/use-reduced-motion.ts`). The camera's fov and pose are written inside `useFrame`
   (the React compiler lint forbids mutating hook values elsewhere). Phone 390x844: 62°, 23.5 m (Phase 11: 34.9 m).
@@ -335,6 +336,10 @@ has a synthesized score and sound effects: see "Sound (Phase 21)".
   captions ≤ 70 characters and the timings contiguous (≈48 s), then `pnpm test`: `tests/jelajah/concept-script.test.ts`
   checks timings, beats, length, the brand and the forbidden words (poin, points, hadiah, uang, multiplayer). The brand
   only through `SITE_NAME`.
+- **Scene 8 wordmark** (Phase 34, owner revision): solid cream #FEF3E2, no gradient (`Logotype variant="cream"`), also on the
+  reduced-motion still, with a soft brand-brown halo: 3.44:1 at the backdrop's centre, 2.78:1 where a ray and a kawung
+  line lie over it, 4.31:1 at every glyph edge with the halo (`lib/jelajah/concept/wordmark.ts`,
+  `tests/jelajah/concept-wordmark.test.tsx`). Scene 3, the bumper and the site keep their wordmarks.
 - **Scenes** (`components/jelajah/concept/scenes/`, art in `art/` = `Courtyard`, `MapArt`, `Village`, `MiniBoard`; shared
   `scene-kit.tsx`): 1 halaman, 2 terlupa, 3 nusantara, 4 arsip, 5 jelajah, 6 main, 7 bersama, 8 mulai. Each is a pure
   function of its local-time MotionValue. Three compositions (`lib/jelajah/concept/layout.ts`: portrait, landscape phone =
@@ -459,7 +464,8 @@ serves them to every province after the first).
   "Game segera hadir" board: post in the merged mesh, text = one canvas-textured plane leaning back 0.35 rad,
   `lib/jelajah/engine/game-soon.ts`), `fog` (default 34 to 80 m; the far plane follows it). Building blocks shared
   by those: `lib/jelajah/three/mesh-builder.ts` (moved unchanged out of `village-geometry.ts`), `water-level.ts`.
-- **The camera never shows the horizon** (fixed 40 degree pitch): a landmark meant to be "far away" must stand within
+- **The first view never shows the horizon** (40 degree pitch; since Phase 34 the orbit camera can look lower, and a sky, hills
+  and a boundary are there for it, outside the first view): a landmark meant to be "far away" must stand within
   about 50 to 95 m of the camera (portrait phones see the furthest) and inside the fog's middle range, otherwise it is
   never on screen or fully fogged. Desktop and landscape views see only about 45 m ahead at the spawn point.
 - **Games at pavilions**: `PavilionDef.game` is `JelajahGame` (`'congklak' | 'gasing' | 'egrang'`, `lib/games/links.ts`); labels
@@ -507,6 +513,79 @@ serves them to every province after the first).
   provinces 30 to 34 / 13.6k to 17.4k. Cold load (cache off, full tier): every province page 758 to 772 KB (Sumatera
   Selatan 758 to 770 KB), 2d tier 418 to 452 KB; `/jelajah` 706 KB; the PROT photo loads only when its panel opens.
   Real phones not measured yet: use `?debug=1`.
+
+### Village camera (Phase 34)
+
+Village revision part 1 of 3 (owner): a free 360° camera in every province and scenes that look finished from every
+side. Parts 2 (new rumah adat from `docs/design/Rumah Adat/`) and 3 (a new player character, the art-style PDF in
+`docs/design/`) build on it: **the parameters below are the contract**, houses and the character are replaceable.
+
+- **Orbit camera** (`lib/jelajah/engine/orbit.ts`, pure, `tests/jelajah/orbit.test.ts`), full and lite tiers (2d
+  unchanged): `ORBIT_LIMITS` = pitch 12° to 75° (default `CAMERA_PITCH` 40°), distance 6 to 45 m (default = the Phase 12
+  framed distance; zoom is a multiplier on it), yaw unlimited. `CAMERA_TARGET_HEIGHT` 1.1 m (= `PLAYER_AIM_HEIGHT`, the
+  chest; a taller character changes it here). Yaw 0 + 40° + zoom 1 is EXACTLY the Phase 12 view (`orbitCameraPosition`
+  turns `cameraOffset` by the yaw; tested). Damped (`ORBIT_SMOOTH_TIME` 0.12 s), instant with reduced motion; the entry
+  glide stops at the first orbit input. Movement is relative to the camera (`inputToWorldYaw`); the character turns
+  towards its movement as before. No tap-to-move exists (none before either).
+- **Input** (`orbit-gesture.ts`, `tests/jelajah/orbit-gesture.test.ts`; wired in `VillageScene3D` `useOrbitPointer`):
+  on the canvas only (every button, the joystick and the prompts are DOM overlays above it): mouse left or right drag
+  rotates (no context menu on the canvas), wheel zooms; one finger rotates, two fingers pinch; a press rotates only
+  after `DRAG_THRESHOLD_PX` (mouse 4, touch 8) and a drag swallows its click, so a drag is never a tap. Keys: Q and
+  comma turn left, E and period turn right (`KEY_YAW_SPEED` 100°/s), R resets. **E (owner decision)**: interacts while a
+  "Lihat" / "Main …" prompt is shown, otherwise it turns; a turn started with E stays a turn (repeats never interact).
+  Keys pause while a panel, Paspor or Misi is open. The canvas wrapper is `touch-none`.
+- **UI** (`ProvinceExperience`): "Reset kamera" (`components/jelajah/CameraResetButton.tsx`, 44 px, `aria-label`,
+  `aria-keyshortcuts="R"`, right under "Tampilan"; its compass needle turns with the camera and points north). One-time
+  hint "Geser layar untuk melihat sekeliling" (+ a touch / desktop second line; `lib/jelajah/engine/orbit-hint.ts`,
+  `localStorage['jelajah.orbitHintSeen.v1']`, try/catch) after the controls hint; "Mengerti" or turning the camera
+  closes it. Test hook `window.__nlVillage` (`view`, `setView`, `player`, `teleport`) in development and with `?debug=1`.
+- **Camera collision** (`lib/jelajah/engine/camera-collision.ts`, `tests/jelajah/camera-collision.test.ts`): every
+  solid is a prism with heights (house body = the player collider up to the eaves + roof with `HOUSE_ROOF_OVERHANG`
+  0.9 m; stands and roofed pavilions body + roof; blocking decor with trunk heights from `MODEL_HEIGHT`, measured from
+  `v1/nature.glb`; the sign; the boat's hull, rig and bowsprit; terraces) or a cone (mountains). The camera stops
+  `CAMERA_CLEARANCE` 0.35 m before the first solid on the ray from the chest, rises (`LIFT_STEP` 5° up to 83°) when
+  that is closer than `MIN_CAMERA_DISTANCE` 2.5 m (the head is never clipped), and as a last resort waits beyond the
+  obstacle (above a roof; the silhouette shows the player). In or up is immediate, back out glides (0.3 s). The ray
+  always rises, so the camera never goes below the ground. **Rule**: up to the chest a solid is never wider than the
+  player's collider (wider parts start above it), otherwise the target would be inside it (tested for every standable
+  spot). **New houses (part 2)**: keep `HouseDef` width / depth / floor / wall / roof heights honest, or replace
+  `houseSolids()`; roofs must fit inside the overhang. **New character (part 3)**: change `CAMERA_TARGET_HEIGHT`, check
+  `MIN_CAMERA_DISTANCE` against the head and `PLAYER_RADIUS` against the solids rule.
+- **Camera area** (`surroundings.ts` `cameraArea`): walkable + `CAMERA_AREA_MARGIN` 4 m, grown to hold every first-view
+  camera; walled (`cameraAreaWalls`, 10 m high) on every side with boundary planting, so the camera looks at the boundary
+  from inside the village.
+- **Scenes from every side**: every roof is closed from below (downward soffits, `addSoffit`, colour
+  `soffitColor`; invisible from above), the boat's bulwarks have an inside (`bulwarkColor`). `SceneDefinition.surroundings`
+  (every province, tested): `boundary` (seed, shrub and tree models, `open` sides where water or a landmark is the
+  boundary) → `boundaryDecor()`: a hedge row and two tree rows outside the camera area (outer row `detail`), kept out of
+  water, paths, buildings, landmarks; `hills` (sectors, spacing, radius, size, colour) → `horizonHills()`; `skyZenith`
+  (optional). **Nothing of it may show in the first view** (any of `FIRST_VIEW_ASPECTS`; dropped by the generator,
+  tested independently for 390x844, 844x390, 1440x900). Meshes (`lib/jelajah/three/surroundings.ts`): ONE merged mesh
+  for the ground beyond the scene's ground plane (the same grass / bank / river / sea bands out to `OUTER_GROUND` 320 m)
+  and the hills; the sky dome (vertex colours: the fog colour up to the horizon, lighter towards the zenith, a faint
+  warm glow towards the sun; no fog, no depth write, render order 0.5 so only uncovered pixels are shaded; one look in
+  both site themes, owner decision; drawn only when the top of the view reaches above the horizon or the ground there
+  lies beyond the dome, `skyNeeded()`, so the first view never pays for it). The boundary is static, in 16 sectors
+  around the plaza, one InstancedMesh per sector and model plus one blob mesh per sector, so frustum culling skips
+  every sector out of view (Phase 34 A/B: the first version, in the scene-wide meshes and with the sky always drawn,
+  cost +21 % frame time). Stand signs (sprites, never mirrored) fade out within `SIGN_FADE` 9 to 5 m of
+  the camera (never in the first view); the "Game segera hadir" text is two-sided
+  (`lib/jelajah/three/game-soon-text.ts`, the back turned, not mirrored). Lighting unchanged: the ambient light already
+  lights every back face (no black backsides; checked from every side).
+- **Fingerprints**: `village` changed in all five provinces (the soffits; the mesh without them hashes to the old value,
+  `tests/jelajah/fingerprint-helpers.ts` `withoutSoffits`), `scene` changed in all five (the surroundings data).
+  Water, colliders and framing points are unchanged. The first view is pixel-identical to `main` except the reset
+  button, the edge band at the top of portrait phones in the sea provinces (the world's end showed there; now the
+  sea continues) and animation phase.
+- **Add the next province** (in addition to the Phase 22 checklist): give it `surroundings` (boundary models and
+  `open` sides, hills sectors away from its landmarks); `pnpm test` checks that nothing shows in the first view and
+  that the camera is never inside a solid from any standable spot.
+- **Measured** (Phase 34, production builds, `main` and the branch interleaved in one session, headless Chrome +
+  SwiftShader, CPU 4x, 3 rounds of 4 s standing + 4 s walking at the spawn): frame time full tier -2.0 to +5.6 %
+  (budget +15 %), lite fps -5.3 to -2.1 % (budget -10 %; one Jawa Tengah desktop lite sample of 3.2 fps under machine
+  load, the other two faster than `main`, re-check faster than `main`). First view: +1 to +2 draw calls, +0.5k to +0.8k
+  triangles; orbit views with the boundary in sight at most 63 draw calls / 25.4k triangles (full). `/jelajah/[provinsi]`
+  JS +8.6 KB gzip (budget 10 KB). Real phones not measured yet: use `?debug=1`.
 
 ## Games (Phase 17)
 
@@ -865,10 +944,11 @@ Legacy.png`; `Referensi Peta Indonesia.png`, the 3D low-poly map for the NEXT ph
   hero, section and page titles, large stat figures; never body text, buttons, labels or forms;
   `tests/config/fonts.test.ts`), Geist Mono (`font-mono`). Cinzel Decorative is shipped unsubsetted (its OFL has a
   Reserved Font Name). No `next/font/google`.
-- **Logotype**: `components/brand/Logotype.tsx`, `<Logotype variant="gradient|dark|light|auto" as=... />`, `SITE_NAME`
+- **Logotype**: `components/brand/Logotype.tsx`, `<Logotype variant="gradient|dark|light|cream|auto" as=... />`, `SITE_NAME`
   as live text in Cinzel Decorative. `gradient` = vertical #D4621A (top) → #F4AE52 (bottom), per line
   (`box-decoration-break: clone`), dark backgrounds only, solid amber without `background-clip: text`; `dark` =
-  #2A1A0E on light; `light` = white on black; `auto` (default) = dark in the light theme, gradient in the dark theme.
+  #2A1A0E on light; `light` = white on black; `cream` = solid #FEF3E2 (Phase 34, the concept film's scene 8 only); `auto`
+  (default) = dark in the light theme, gradient in the dark theme.
   Used by both navbars, the landing hero, `AppFooter`, the auth pages, the admin sidebar, the bumper brand scene and
   the concept film (scene 8; scene 3 animates the letters in the same font and gradient). Styles `.nl-logotype*` in
   `globals.css`. Links around it carry `aria-label={SITE_NAME}`.
@@ -1316,6 +1396,16 @@ NP_PROXY_SECRET                # Phase 31, SERVER-ONLY (never NEXT_PUBLIC), read
      not migrated. One upload helper in the frontend (progress, cancel, retry, Indonesian errors). Local S3 = MinIO
      (`npm run storage:up`). The local login e2e scenario 6 was a test race, fixed. Details in the backend CLAUDE.md
      "Uploads (Phase 32)" and the frontend CLAUDE.md "Uploads (Phase 32)".
+   - Village camera (Phase 34, village revision part 1 of 3, owner): in every province the camera orbits the player freely
+     (360° drag on the screen, pinch or wheel to zoom, Q/E and comma/period, R or the "Reset kamera" button; one-time
+     hint "Geser layar untuk melihat sekeliling"), movement follows the camera, the camera never goes into a building or
+     below the ground. E interacts while a "Lihat" / "Main ..." prompt is shown and otherwise turns the camera (owner
+     decision). Every village looks finished from every side: roofs closed from below, a natural boundary of shrubs and
+     trees all around (water or a landmark where it already bounds the village), hills on the horizon, a sky (the same in
+     both site themes, owner decision), a two-sided "Game segera hadir" board; the first view is unchanged. The concept
+     film's final scene shows the wordmark in solid cream #FEF3E2 (with a soft halo for contrast). Parts 2 (new rumah
+     adat) and 3 (a new character) must respect the camera parameters in the frontend CLAUDE.md "Village camera
+     (Phase 34)".
 10. Real rewards, part 1 (Phase 15, backend only): `nusantara-play-be/src/modules/rewards/`. `RewardsService` is the
     ONLY code that changes XP and Points. Every change is one transaction: `pg_advisory_xact_lock` per user, server-built
     idempotency keys (`PROVINCE_ENTER:{userId}:{provinsiKode}`, `PROT_VIEW:{userId}:{protId}`,
@@ -1712,6 +1802,8 @@ Phases must not add lint errors in the files they touch. Counts below are the wh
   the removed `/landing-page` drafts had none).
 - Backend after Phase 33: unchanged, 218 errors, 29 warnings (every new file is clean; touched files unchanged, the
   removed `upload.controller.ts` had none).
+- Frontend after Phase 34: unchanged, 32 errors, 61 warnings (all 34 new and touched source and test files have 0 problems).
+- Backend after Phase 34: unchanged (only CLAUDE.md and the phase report changed).
 - Frontend `pnpm lint`: 44 errors, 87 warnings. Per rule: @typescript-eslint/no-unused-vars 47 (warn), @typescript-eslint/no-explicit-any 39, @next/next/no-img-element 26 (warn), react-hooks/exhaustive-deps 14 (warn), @typescript-eslint/no-empty-object-type 4, react-hooks/set-state-in-effect 1.
 
 ## Decisions log
@@ -2210,6 +2302,13 @@ Phases must not add lint errors in the files they touch. Counts below are the wh
   `client_max_body_size` 110m (was 512m). `docs/deployment-vps.md` deleted (the runbook replaces it). Unused
   `@nestjs/jwt`, `@nestjs/swagger`, `ts-loader`, `@eslint/eslintrc` removed; the frontend has no unused dependency
   (`@supabase/supabase-js` is a required peer of `@supabase/ssr`).
+- 2026-12-01: Village camera (Phase 34, owner decisions): E is context-sensitive (interacts while a prompt is shown,
+  otherwise turns the camera; a turn started with E stays a turn); the village sky looks the same in the light and dark
+  site theme (as the villages always did). The orbit camera has its own area, walled on the planted sides, so the
+  camera never sits inside the boundary planting; nothing generated for the surroundings may show in the first view.
+- 2026-12-01: Scene 8's cream wordmark (Phase 34) carries a soft brand-brown halo: solid cream on the backdrop's
+  lightest spot (a ray over the gradient's centre) is 2.78:1; with the halo every glyph edge is 4.31:1. Removing the halo
+  needs the backdrop darkened instead (open question in the Phase 34 report).
 
 ## Phase workflow
 

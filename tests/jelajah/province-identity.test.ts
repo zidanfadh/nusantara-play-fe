@@ -5,27 +5,19 @@
  * Sulawesi Selatan were recorded AFTER the change (their sign became the egrang track), so any later change to
  * them is deliberate. Same hashes as the Sumatera Selatan test: merged village mesh, water (both tiers),
  * colliders, camera framing points and the scene data itself.
+ *
+ * Phase 34 (intentional changes, listed per province in PHASE_34 with the reason): `village` = the roofs are closed
+ * from below (downward soffits under the houses, stands and pavilions; in Sulawesi Selatan also the inside of the
+ * boat's bulwarks), for the orbit camera. Everything else in the mesh is unchanged: without those faces it hashes to
+ * the Phase 23 value (second test). `scene` = the new `surroundings` data (boundary planting, horizon hills; nothing of
+ * it in the first view), added per province.
  */
-import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import type { BufferGeometry } from 'three';
 import { spawnFramePoints } from '@/lib/jelajah/engine/camera';
 import { sceneColliders } from '@/lib/jelajah/engine/collision';
 import { findScene } from '@/lib/jelajah/scenes';
 import { buildVillageGeometry, buildWaterGeometry } from '@/lib/jelajah/three/village-geometry';
-
-function hashGeometry(g: BufferGeometry | null): string | null {
-  if (!g) return null;
-  const h = createHash('sha256');
-  for (const name of ['position', 'normal', 'color']) {
-    const attr = g.getAttribute(name);
-    h.update(name);
-    h.update(Buffer.from((attr.array as Float32Array).buffer));
-  }
-  return h.digest('hex').slice(0, 16);
-}
-
-const hashJson = (v: unknown) => createHash('sha256').update(JSON.stringify(v)).digest('hex').slice(0, 16);
+import { hashGeometry, hashJson, withoutSoffits } from './fingerprint-helpers';
 
 const FINGERPRINTS: Record<string, Record<string, string | null>> = {
   // Before Phase 23 (unchanged since Phase 22).
@@ -36,7 +28,20 @@ const FINGERPRINTS: Record<string, Record<string, string | null>> = {
   'sulawesi-selatan': { village: 'cdb8a6700dba2f21', waterFull: 'dd627e48b4fccd00', waterLite: 'd5a34cceda81a0b4', colliders: '8b8ace11fa2626ad', framePoints: '30673069de02aa99', scene: '10a744a01106ab22' },
 };
 
+/** Phase 34: the fields that changed, per province (reasons in the header). */
+const PHASE_34: Record<string, Record<string, string | null>> = {
+  'kepulauan-riau': { village: '777b6b780784ac7e', scene: '18c1d1732ec0fce9' },
+  aceh: { village: 'f6146993916d1eea', scene: '1fe9a5766a0f6d3e' },
+  'jawa-tengah': { village: 'c4df681839cabe88', scene: 'b3a9274dfd025072' },
+  'sulawesi-selatan': { village: '3fde5b976bce2f91', scene: '0ca1b434fb5a4cdb' },
+};
+
 describe.each(Object.keys(FINGERPRINTS))('%s fingerprints (Phase 23)', (slug) => {
+  it('Phase 34: without the roof undersides (and the bulwarks) the village mesh is exactly the Phase 23 one', () => {
+    const scene = findScene(slug)!;
+    expect(hashGeometry(withoutSoffits(buildVillageGeometry(scene), scene))).toBe(FINGERPRINTS[slug].village);
+  });
+
   it('same merged village mesh, water, colliders, camera framing and scene data', () => {
     const scene = findScene(slug)!;
     expect({
@@ -46,6 +51,6 @@ describe.each(Object.keys(FINGERPRINTS))('%s fingerprints (Phase 23)', (slug) =>
       colliders: hashJson(sceneColliders(scene, true)),
       framePoints: hashJson(spawnFramePoints(scene)),
       scene: hashJson(scene),
-    }).toEqual(FINGERPRINTS[slug]);
+    }).toEqual({ ...FINGERPRINTS[slug], ...PHASE_34[slug] });
   });
 });

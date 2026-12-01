@@ -4,6 +4,10 @@
  * non-indexed geometry with vertex colours (one draw call); the water is a second geometry.
  *
  * Only imported by components/jelajah/three/* (three.js isolation, see tests/jelajah/three-isolation.test.ts).
+ *
+ * Phase 34 (orbit camera, every side visible): every roof is closed from below by a downward-facing soffit at its
+ * eaves (`addSoffit`), so a low camera never looks into a hollow roof. Faces pointing down are culled from above, so
+ * the default view is unchanged.
  */
 import { BufferGeometry, CircleGeometry, Color, Matrix4, SphereGeometry } from 'three';
 import { EGRANG_TRACK_HALF_WIDTH, HOUSE_STAIRS_DEPTH, JOGLO_PLINTH, OPEN_HALL_FLOOR, OPEN_HALL_STEPS, STAND_ROOF_TOP, STAND_SIZE } from '@/lib/jelajah/engine/collision';
@@ -77,6 +81,21 @@ function addPlazaAndPaths(b: Builder, scene: SceneDefinition) {
     const length = Math.hypot(dx, dz);
     flat(b, (p.from[0] + p.to[0]) / 2, 0.016, (p.from[1] + p.to[1]) / 2, p.width, length, Math.atan2(dx, dz), new Color(c.path));
   }
+}
+
+/**
+ * Phase 34: a flat underside (`w` × `d`, centred on the local origin at height `y`) facing DOWN, closing a roof from
+ * below. Invisible from above (back face), so the views from above are unchanged.
+ */
+export function addSoffit(b: Builder, m: Matrix4, w: number, d: number, y: number, color: Color) {
+  const hw = w / 2;
+  const hd = d / 2;
+  b.quad(m, v(-hw, y, -hd), v(hw, y, -hd), v(hw, y, hd), v(-hw, y, hd), v(0, y + 1, 0), color);
+}
+
+/** Phase 34: the colour of a roof's underside (the roof colour in shade). */
+export function soffitColor(roof: string): Color {
+  return new Color(roof).multiplyScalar(0.62);
 }
 
 function addHouse(b: Builder, h: HouseDef, scene: SceneDefinition) {
@@ -167,6 +186,8 @@ function addLimasRoof(b: Builder, m: Matrix4, h: HouseDef, scene: SceneDefinitio
   // Thin trim along the skirt's top edge (front and back).
   b.box(m, midW, 0.08, 0.08, 0, skirtTop, md, trim);
   b.box(m, midW, 0.08, 0.08, 0, skirtTop, -md, trim);
+  // Phase 34: closed from below at the skirt's lower edge.
+  addSoffit(b, m, skirtW, skirtD, y0 - 0.15, soffitColor(c.houseRoof));
 }
 
 export { STAND_ROOF_TOP };
@@ -197,6 +218,8 @@ function addStand(b: Builder, s: StandDef, scene: SceneDefinition) {
   const gable = new Color(c.standPost);
   b.tri(m, v(ow - 0.25, eaveY, od - 0.3), v(ow - 0.25, eaveY, -od + 0.3), v(ow - 0.25, STAND_ROOF_TOP - 0.1, 0), inside, gable);
   b.tri(m, v(-ow + 0.25, eaveY, od - 0.3), v(-ow + 0.25, eaveY, -od + 0.3), v(-ow + 0.25, STAND_ROOF_TOP - 0.1, 0), inside, gable);
+  // Phase 34: closed from below at the eaves.
+  addSoffit(b, m, ow * 2, od * 2, eaveY, soffitColor(c.standRoof));
 }
 
 /**
@@ -313,6 +336,8 @@ function addOpenPavilion(b: Builder, p: PavilionDef, scene: SceneDefinition) {
     b.tri(m, mid[i], mid[j], apex, highInside, upperRoof);
   }
   b.box(m, 0.22, 0.32, 0.22, 0, y0 + p.roofHeight + 0.06, 0, trim);
+  // Phase 34: a ceiling under the roof (the pavilion is open, so a low camera sees it).
+  addSoffit(b, m, S + 1.9, S + 1.9, y0 - 0.05, soffitColor(c.houseRoof));
 }
 
 /** Ground + plaza + paths + banks + houses + stands (+ centrepiece): one geometry with vertex colours. */
@@ -430,6 +455,8 @@ function addPendopo(b: Builder, p: PavilionDef, scene: SceneDefinition) {
   const trim = new Color(c.houseTrim);
   b.box(m, ridgeHalf * 2 + 0.3, 0.12, 0.12, 0, top + 0.02, 0, trim);
   for (const x of [-ridgeHalf - 0.15, ridgeHalf + 0.15]) b.box(m, 0.1, 0.4, 0.1, x, top + 0.2, 0, trim);
+  // Phase 34: a ceiling under the lower roof (the pendopo is open on every side).
+  addSoffit(b, m, S + 2.0, S + 2.0, y0 - 0.1, soffitColor(c.houseRoof));
 }
 
 /** The open hall's roof: the Aceh gable turned so the decorated gable faces the front (and the camera). */

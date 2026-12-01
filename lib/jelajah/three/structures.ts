@@ -56,7 +56,7 @@ function addJetty(b: Builder, s: Extract<StructureDef, { kind: 'jetty' }>, scene
  * A low-poly mound: an island in the sea or a distant mountain seen through the haze. The ring of the base is
  * irregular (deterministic), the top flattened; `crater` adds a darker rim at the summit.
  */
-function addMountain(b: Builder, s: Extract<StructureDef, { kind: 'mountain' }>) {
+export function addMountain(b: Builder, s: Extract<StructureDef, { kind: 'mountain' }>) {
   const segments = 11;
   const color = new Color(s.color);
   const geometry = new CylinderGeometry(s.radius * (s.crater ? 0.09 : 0.22), s.radius, s.height, segments, 2, false);
@@ -114,6 +114,11 @@ function addTerraces(b: Builder, s: Extract<StructureDef, { kind: 'terraces' }>)
   }
 }
 
+/** Phase 34: the inside of the boat's bulwarks (lighter planking than the hull). */
+export function bulwarkColor(hull: string): Color {
+  return new Color(hull).lerp(new Color('#E8C99A'), 0.3).multiplyScalar(0.85);
+}
+
 /**
  * A pinisi-like sailing boat on the sand: a lofted hull through six stations (raised bow and stern), a deck, a stern
  * cabin, two masts with fore-and-aft sails, a bowsprit and a jib. Sails are drawn on both sides.
@@ -126,6 +131,7 @@ function addBoat(b: Builder, s: Extract<StructureDef, { kind: 'boat' }>) {
   const hullDark = new Color(s.hull).multiplyScalar(0.8);
   const deck = new Color(s.hull).lerp(new Color('#E8C99A'), 0.55);
   const sail = new Color(s.sail);
+  const bulwark = bulwarkColor(s.hull);
   // Stations along the hull: x (fraction of L), half beam (fraction of B), sheer height (m).
   const stations: [number, number, number][] = [
     [-0.5, 0.6, 2.3],
@@ -147,6 +153,10 @@ function addBoat(b: Builder, s: Extract<StructureDef, { kind: 'boat' }>) {
       // Topside (sheer to bilge) and the lower hull (bilge to keel).
       b.quad(m, v(Xa, ha, side * ba * B), v(Xb, hb, side * bb * B), v(Xb, bilgeY, side * bb * B * 0.82), v(Xa, bilgeY, side * ba * B * 0.82), inside((Xa + Xb) / 2), hull);
       b.quad(m, v(Xa, bilgeY, side * ba * B * 0.82), v(Xb, bilgeY, side * bb * B * 0.82), v(Xb, keelY, side * bb * B * 0.25), v(Xa, keelY, side * ba * B * 0.25), inside((Xa + Xb) / 2), hullDark);
+    }
+    // Phase 34: the inside of the bulwarks, from the sheer down to the deck (seen from above and from the far side).
+    for (const side of [-1, 1]) {
+      b.quad(m, v(Xa, ha, side * ba * B * 0.95), v(Xb, hb, side * bb * B * 0.95), v(Xb, hb - 0.25, side * bb * B * 0.95), v(Xa, ha - 0.25, side * ba * B * 0.95), v((Xa + Xb) / 2, 1, side * B * 3), bulwark);
     }
     // Deck a little below the sheer.
     b.quad(m, v(Xa, ha - 0.25, -ba * B * 0.95), v(Xb, hb - 0.25, -bb * B * 0.95), v(Xb, hb - 0.25, bb * B * 0.95), v(Xa, hb - 0.25 + (ha - hb), ba * B * 0.95), v((Xa + Xb) / 2, 0, 0), deck);

@@ -5,6 +5,7 @@ import { ArrowRight } from 'lucide-react';
 import { Logotype } from '@/components/brand/Logotype';
 import type { RefObject } from 'react';
 import { BEATS, CONCEPT_SCENES, CONCEPT_TEXT } from '@/lib/jelajah/concept/script';
+import { FINAL_WORDMARK } from '@/lib/jelajah/concept/wordmark';
 import { easeOutBack, easeOutCubic, seg } from '@/lib/jelajah/concept/timeline';
 import { BLEED, LIVE, Stage, useStyle, type SceneProps } from '../scene-kit';
 
@@ -14,6 +15,9 @@ const STILL_T = SCENE.still * SCENE.duration;
 /**
  * Scene 8 "mulai" (44–48 s): the brand mark and the big "Mulai Menjelajah" button (the film continues to
  * the map by itself FINAL_HOLD_MS after this scene ends, unless the viewer interacted).
+ *
+ * Phase 34 (owner revision): the wordmark is solid cream #FEF3E2 with a soft brown halo (lib/jelajah/concept/wordmark.ts,
+ * contrast tested), also on the reduced-motion still (the same element).
  */
 export function MulaiScene({
   lt,
@@ -72,12 +76,12 @@ export function MulaiScene({
         </div>
         <p
           ref={name}
-          style={LIVE}
+          style={{ ...LIVE, textShadow: FINAL_WORDMARK.shadow }}
           className={`${
             layout === 'landscape' ? 'text-3xl' : layout === 'portrait' ? 'text-[2.1rem] leading-tight' : 'text-6xl'
           }`}
         >
-          <Logotype variant="gradient" />
+          <Logotype variant="cream" />
         </p>
         <div ref={button} className="flex flex-col items-center gap-2" style={LIVE}>
           <button

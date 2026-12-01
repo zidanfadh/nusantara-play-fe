@@ -7,6 +7,9 @@
  *
  * Phase 12: the SIMULATED reward HUD (entering +25 XP, opening a PROT panel +10 XP, Paspor stamp) and a
  * one-time banner when the province has no public PROT yet. Rewards never reach the backend.
+ *
+ * Phase 34: the orbit camera's shared state (lib/jelajah/engine/orbit.ts), the "Reset kamera" button and the one-time
+ * "Geser layar untuk melihat sekeliling" hint (full and lite tiers only).
  */
 import { BatikMotif } from '@/components/brand/Batik';
 import dynamic from 'next/dynamic';
@@ -21,6 +24,8 @@ import { gamePavilion } from '@/lib/jelajah/engine/pavilion';
 import { enterProvince, openProt } from '@/lib/jelajah/demo-rewards';
 import { ZERO_INPUT, type InputVector } from '@/lib/jelajah/engine/input';
 import { hasSeenHelp, markHelpSeen } from '@/lib/jelajah/engine/help-hint';
+import { createOrbit, resetOrbit, type OrbitState } from '@/lib/jelajah/engine/orbit';
+import { hasSeenOrbitHint, markOrbitHintSeen, ORBIT_HINT_DETAIL, ORBIT_HINT_TEXT } from '@/lib/jelajah/engine/orbit-hint';
 import { loadSceneProt, type SceneProt } from '@/lib/jelajah/engine/scene-prot';
 import { assignStands } from '@/lib/jelajah/engine/stands';
 import type { SceneDefinition } from '@/lib/jelajah/scenes/types';
@@ -30,6 +35,7 @@ import { useDebugFlag } from '@/lib/jelajah/use-debug-flag';
 import { useDeviceTier } from '@/lib/jelajah/use-device-tier';
 import { useReducedMotion } from '@/lib/jelajah/use-reduced-motion';
 import { useToastClearance } from '@/lib/jelajah/use-toast-clearance';
+import { CameraResetButton } from './CameraResetButton';
 import { GameCard, GamePrompt, GameSoonCard, PAVILION_TITLE } from './GamePrompt';
 import { Joystick } from './Joystick';
 import { grantDemoReward, RewardHud } from './RewardHud';
@@ -132,6 +138,11 @@ export function ProvinceExperience({ scene }: { scene: SceneDefinition }) {
   const [hudOverlay, setHudOverlay] = useState(false);
   const [emptyBannerClosed, setEmptyBannerClosed] = useState(false);
   const joystickRef = useRef<InputVector>(ZERO_INPUT);
+  // Phase 34: the orbit camera (written by the 3D scene's input, read every frame; the reset button resets it).
+  const orbitRef = useRef<OrbitState>(createOrbit());
+  const compassRef = useRef<HTMLElement | null>(null);
+  const [showOrbitHint, setShowOrbitHint] = useState(false);
+  const orbitHintOpen = useRef(false);
   const returnFocus = useRef<HTMLElement | null>(null);
   const sceneRef = useRef<HTMLElement>(null);
   const lihatRef = useRef<HTMLButtonElement>(null);
@@ -168,11 +179,28 @@ export function ProvinceExperience({ scene }: { scene: SceneDefinition }) {
   const onReady = useCallback(() => {
     setReady(true);
     setShowHelp(!hasSeenHelp());
+    const orbitHint = !hasSeenOrbitHint();
+    orbitHintOpen.current = orbitHint;
+    setShowOrbitHint(orbitHint);
   }, []);
   const dismissHelp = () => {
     markHelpSeen();
     setShowHelp(false);
   };
+  const dismissOrbitHint = useCallback(() => {
+    if (!orbitHintOpen.current) return;
+    orbitHintOpen.current = false;
+    markOrbitHintSeen();
+    setShowOrbitHint(false);
+  }, []);
+  // Turning or zooming the camera counts as having seen the hint (called often while dragging: cheap when closed).
+  const onUserOrbit = dismissOrbitHint;
+  const resetCamera = useCallback(() => resetOrbit(orbitRef.current), []);
+  // The reset button's compass: the lucide needle points north-east at rest, turned to point to the world's north.
+  const turnCompass = useCallback((yaw: number) => {
+    const el = compassRef.current;
+    if (el) el.style.transform = `rotate(${(yaw - Math.PI / 4).toFixed(4)}rad)`;
+  }, []);
   const onInteract = useCallback(() => {
     if (nearPavilion && gameHref) router.push(gameHref);
     else if (near !== null) openStand(near);
@@ -310,6 +338,9 @@ export function ProvinceExperience({ scene }: { scene: SceneDefinition }) {
             tier={tier}
             stands={stands}
             joystickRef={joystickRef}
+            orbitRef={orbitRef}
+            onViewYaw={turnCompass}
+            onUserOrbit={onUserOrbit}
             paused={panel !== null || hudOverlay}
             onNearStand={setNear}
             onNearPavilion={setNearPavilion}
@@ -323,6 +354,13 @@ export function ProvinceExperience({ scene }: { scene: SceneDefinition }) {
       ) : null}
 
       {topBar}
+
+      {/* Phase 34: "Reset kamera" under the "Tampilan" menu (right), clear of the HUD (left) and the joystick. */}
+      {ready && is3D && (
+        <div className="pointer-events-none absolute right-3 top-[4.25rem] z-20">
+          <CameraResetButton onReset={resetCamera} iconRef={compassRef} />
+        </div>
+      )}
 
       {/* Simulated reward HUD under the title bar, left; messages below it (clear of the joystick and the panel). */}
       {entered && <div className="pointer-events-none absolute left-3 top-[4.25rem] z-20">{hud}</div>}
@@ -341,6 +379,26 @@ export function ProvinceExperience({ scene }: { scene: SceneDefinition }) {
               type="button"
               onClick={dismissHelp}
               className="mt-2 rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground hover:bg-primary/90 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              Mengerti
+            </button>
+          </div>
+        )}
+        {ready && !showHelp && showOrbitHint && (
+          // Phase 34: once per browser, after the controls hint; dismissed by "Mengerti" or by turning the camera.
+          <div
+            data-orbit-hint
+            className="pointer-events-auto w-full max-w-[24rem] rounded-xl border border-border bg-card/95 px-4 py-3 text-sm text-card-foreground shadow-lg"
+          >
+            <p className="flex items-start gap-2 font-medium">
+              <Hand className="mt-0.5 h-4 w-4 shrink-0 text-primary-text" aria-hidden />
+              {ORBIT_HINT_TEXT}
+            </p>
+            <p className="mt-1 pl-6 text-xs text-muted-foreground">{touch ? ORBIT_HINT_DETAIL.touch : ORBIT_HINT_DETAIL.desktop}</p>
+            <button
+              type="button"
+              onClick={dismissOrbitHint}
+              className="ml-6 mt-2 rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground hover:bg-primary/90 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               Mengerti
             </button>

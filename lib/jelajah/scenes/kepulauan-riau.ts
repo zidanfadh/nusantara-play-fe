@@ -98,7 +98,8 @@ const decor: DecorDef[] = [
   { model: 'fence_simple', x: 16.2, z: 12.2, rotation: 0, scale: 1, collide: { halfW: 1.5, halfD: 0.25 } },
 ];
 
-// Frame: palms and trees along the east and west edges (outside the walkable area).
+// Frame: palms and trees along the east and west edges (outside the walkable area). Since Phase 34 the boundary
+// planting (`surroundings`) closes the land sides outside the first view, for the orbit camera; the sea is the north.
 const rand = seeded(2101);
 const FRAME: NatureModel[] = ['tree_palmTall', 'tree_palmBend', 'tree_default', 'tree_palmShort', 'tree_fat'];
 for (const side of [-1, 1]) {
@@ -169,6 +170,16 @@ export const KEPULAUAN_RIAU_SCENE: SceneDefinition = {
   houses,
   stands,
   decor,
+  // Phase 34: the sea is the boundary to the north; coastal palms and shrubs on the land sides, green hills inland.
+  surroundings: {
+    boundary: {
+      seed: 2134,
+      shrubs: ['plant_bushLarge', 'plant_bush'],
+      trees: ['tree_palmTall', 'tree_palmBend', 'tree_default', 'tree_palmShort'],
+      open: ['north'],
+    },
+    hills: { color: '#8EB283', sectors: [[100, 260]], every: 20, radius: [70, 90], size: [14, 22] },
+  },
   colors: {
     background: '#CFE8F0',
     grass: '#9FC173',

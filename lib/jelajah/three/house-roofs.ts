@@ -12,6 +12,9 @@ import { Color, Matrix4, Vector3 } from 'three';
 import type { HouseDef, HouseStyle, SceneColors } from '@/lib/jelajah/scenes/types';
 import type { Builder } from './mesh-builder';
 
+/** Phase 34: the underside of a roof (the roof colour in shade); same rule as village-geometry.ts soffitColor. */
+const SOFFIT_SHADE = 0.62;
+
 export interface GableOptions {
   /** Direction of the ridge in the house's local frame. */
   axis: 'x' | 'z';
@@ -64,6 +67,9 @@ export function addGableRoof(b: Builder, m: Matrix4, h: HouseDef, c: SceneColors
   for (const s of [-1, 1]) b.tri(m, P(s * A, y0, C), P(s * A, y0, -C), P(s * A, top, 0), P(0, y0, 0), wall);
   // Ridge cap.
   boxAlong(b, m, o.axis, 2 * AE + 0.1, 0.14, 0.18, P(0, top + 0.03, 0), trim);
+  // Phase 34: closed from below at the eaves (faces down: invisible from above).
+  const under = new Color(c.houseRoof).multiplyScalar(SOFFIT_SHADE);
+  b.quad(m, P(-AE, ye, -CE), P(AE, ye, -CE), P(AE, ye, CE), P(-AE, ye, CE), P(0, ye + 1, 0), under);
 
   if (o.gablePanel) {
     for (const s of [-1, 1]) {

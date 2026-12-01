@@ -12,6 +12,15 @@
  * Phase 12: framed follow camera (lib/jelajah/engine/camera.ts) with a short entry glide, a silhouette in
  * the site's primary colour with an edge, and cheap ambient life (water shimmer, palm sway, canoe bob) on
  * the full tier only, never with prefers-reduced-motion.
+ *
+ * Phase 34 (every side visible): roofs closed from below, a boundary planting all around (static, instanced per
+ * sector and model so whole sectors are frustum-culled), the extended ground and distant hills (one merged mesh), a sky dome (one mesh, drawn only where
+ * nothing else is) and a two-sided "Game segera hadir" board. None of it shows in the first view.
+ *
+ * Phase 34: the follow camera orbits the player (lib/jelajah/engine/orbit.ts: yaw 360°, clamped pitch, zoom; drag,
+ * pinch, wheel, Q/E and comma/period, R), movement is relative to the camera's yaw. Yaw 0 + default pitch + zoom 1 is
+ * exactly the Phase 12 view. Camera collision (lib/jelajah/engine/camera-collision.ts): the camera stops in front of
+ * houses, stands and other solids, or rises over them, and never goes below the ground.
  */
 import { Suspense, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
@@ -39,32 +48,53 @@ import {
   SpriteMaterial,
   Vector3,
   type AnimationAction,
+  type BufferGeometry,
   type Group,
+  type Material,
+  type Object3D,
   type PerspectiveCamera,
 } from 'three';
 import { canvasSettings } from '@/lib/jelajah/device-tier';
-import { frameCamera, INTRO_SECONDS, introPose, smoothDamp, spawnFramePoints, type DampState } from '@/lib/jelajah/engine/camera';
+import { frameCamera, INTRO_SECONDS, introView, smoothDamp, spawnFramePoints, type DampState } from '@/lib/jelajah/engine/camera';
 import { resolveMove, sceneColliders, STAND_SIZE } from '@/lib/jelajah/engine/collision';
 import {
   combineInput,
   headingOf,
-  inputToWorld,
   keysToVector,
   MOVEMENT_CODES,
   turnTowards,
   ZERO_INPUT,
   type InputVector,
 } from '@/lib/jelajah/engine/input';
+import {
+  approach,
+  CAMERA_TARGET_HEIGHT,
+  inputToWorldYaw,
+  keyYawOf,
+  orbitCameraPosition,
+  orbitDistance,
+  orbitRayDirection,
+  resetOrbit,
+  RESET_VIEW_CODE,
+  ROTATE_LEFT_CODES,
+  ROTATE_RIGHT_CODES,
+  stepOrbit,
+  type OrbitState,
+} from '@/lib/jelajah/engine/orbit';
+import { OrbitGesture } from '@/lib/jelajah/engine/orbit-gesture';
+import { CAMERA_CLEARANCE, cameraSolids, clearDistance, resolveCamera } from '@/lib/jelajah/engine/camera-collision';
 import type { SceneProt } from '@/lib/jelajah/engine/scene-prot';
 import { nearestTarget } from '@/lib/jelajah/engine/pavilion';
 import type { StandContent } from '@/lib/jelajah/engine/stands';
 import type { DecorDef, NatureModel, SceneDefinition, Vec2 } from '@/lib/jelajah/scenes/types';
-import { SIGN_CENTER_Y, SIGN_HEIGHT, SIGN_WIDTH } from '@/lib/jelajah/engine/sign-text';
+import { SIGN_CENTER_Y, SIGN_FADE, SIGN_HEIGHT, SIGN_WIDTH } from '@/lib/jelajah/engine/sign-text';
 import { GAME_SOON_TITLE } from '@/lib/games/links';
-import { GAME_SOON_BOARD } from '@/lib/jelajah/engine/game-soon';
 import { createBlobTexture, createNoticeTexture, createSignTexture, type SignContent } from '@/lib/jelajah/three/canvas-textures';
 import { bakeModel } from '@/lib/jelajah/three/model-bake';
 import { buildVillageGeometry, buildWaterGeometry } from '@/lib/jelajah/three/village-geometry';
+import { buildSkyGeometry, buildSurroundingsGeometry } from '@/lib/jelajah/three/surroundings';
+import { buildGameSoonText } from '@/lib/jelajah/three/game-soon-text';
+import { boundaryDecor } from '@/lib/jelajah/engine/surroundings';
 import { AutoFallbackProbe, StatsOverlay, StatsProbe, type DebugStats } from './StatsProbe';
 
 const IS_DEV = process.env.NODE_ENV === 'development';
@@ -74,6 +104,8 @@ const WALK_SPEED = 4.2; // m/s at full input
 const TURN_SPEED = 10; // rad/s
 /** Camera follow smoothing (seconds, critically damped). */
 const FOLLOW_SMOOTH_TIME = 0.16;
+/** Phase 34: after an obstacle, the camera glides back out (and down) this smoothly; moving in or up is immediate. */
+const COLLISION_RELEASE_TIME = 0.3;
 /** Hidden-player silhouette: the site's primary colour (light theme --color-primary) and a light edge. */
 const SILHOUETTE_COLOR = '#9E3C24';
 const SILHOUETTE_OPACITY = 0.82;
@@ -87,6 +119,12 @@ export interface VillageScene3DProps {
   stands: readonly StandContent<SceneProt>[];
   /** Joystick input, written by the DOM joystick. */
   joystickRef: MutableRefObject<InputVector>;
+  /** Phase 34: the orbit camera's state, shared with the page (reset button, hint). */
+  orbitRef: MutableRefObject<OrbitState>;
+  /** Phase 34: the camera's yaw changed (the reset button turns its compass icon so the needle keeps pointing north). */
+  onViewYaw?: (yaw: number) => void;
+  /** Phase 34: the user turned or zoomed the camera (drag, pinch, wheel or rotation keys). */
+  onUserOrbit?: () => void;
   /** True while a panel is open: movement keys are ignored. */
   paused: boolean;
   onNearStand: (index: number | null) => void;
@@ -113,6 +151,30 @@ function markInstancesDirty(mesh: InstancedMesh) {
   mesh.instanceMatrix.needsUpdate = true;
 }
 
+/**
+ * Phase 34: the sky is only needed when the top of the view reaches above the horizon, or the ground there lies
+ * beyond the far plane. Otherwise the ground covers every pixel (beyond the fog's end it has exactly the dome's
+ * horizon colour), and drawing the dome would only cost time: a full-screen pass, measured at -10 % fps on phones.
+ */
+function skyNeeded(camera: PerspectiveCamera): boolean {
+  // The camera's Euler is (-pitch, yaw, 0) in 'YXZ' order. A ray through the top edge of the view (corners included)
+  // rises by `rise` per unit of depth; where it meets the ground its depth is height / -rise, the same along the edge.
+  const pitch = -camera.rotation.x;
+  const rise = -Math.sin(pitch) + Math.cos(pitch) * Math.tan((camera.fov * Math.PI) / 360);
+  if (rise >= -1e-3) return true;
+  return camera.position.y / -rise > camera.far * 0.97;
+}
+
+function setSkyVisible(mesh: Mesh, visible: boolean) {
+  if (mesh.visible !== visible) mesh.visible = visible;
+}
+
+/** Phase 34: a sign's opacity (hidden when fully transparent). */
+function fadeSprite(sprite: Sprite, opacity: number) {
+  if (sprite.material.opacity !== opacity) sprite.material.opacity = opacity;
+  sprite.visible = opacity > 0;
+}
+
 /** Instances whose transform is animated (palms sway, the canoe bobs). Plain numbers, set up once. */
 interface AnimatedInstances {
   mesh: InstancedMesh;
@@ -125,6 +187,7 @@ function World({ scene, tier, animate }: { scene: SceneDefinition; tier: 'full' 
   const { scene: nature } = useGLTF(scene.assets.nature, false, true);
 
   const village = useMemo(() => buildVillageGeometry(scene), [scene]);
+  const surroundings = useMemo(() => buildSurroundingsGeometry(scene), [scene]);
   const water = useMemo(() => buildWaterGeometry(scene, tier === 'full'), [scene, tier]);
   const material = useMemo(() => new MeshLambertMaterial({ vertexColors: true }), []);
   const decor = useMemo(() => scene.decor.filter((d) => tier === 'full' || !d.detail), [scene, tier]);
@@ -238,9 +301,10 @@ function World({ scene, tier, animate }: { scene: SceneDefinition; tier: 'full' 
   useEffect(
     () => () => {
       village.dispose();
+      surroundings.dispose();
       water?.dispose();
     },
-    [village, water],
+    [village, surroundings, water],
   );
   useEffect(
     () => () => {
@@ -262,6 +326,7 @@ function World({ scene, tier, animate }: { scene: SceneDefinition; tier: 'full' 
   return (
     <>
       <mesh geometry={village} material={material} />
+      <mesh geometry={surroundings} material={material} />
       {water && (
         <mesh ref={waterRef} geometry={water}>
           <meshLambertMaterial vertexColors />
@@ -271,8 +336,122 @@ function World({ scene, tier, animate }: { scene: SceneDefinition; tier: 'full' 
         <primitive key={mesh.name} object={mesh} />
       ))}
       <primitive object={blobs} />
+      <Boundary scene={scene} tier={tier} nature={nature} material={material} />
     </>
   );
+}
+
+/** Phase 34: the boundary planting is split into this many sectors around the plaza (frustum culling per sector). */
+const BOUNDARY_SECTORS = 16;
+
+/**
+ * Phase 34: the boundary planting (lib/jelajah/engine/surroundings.ts `boundaryDecor`), static (no sway), in
+ * BOUNDARY_SECTORS sectors around the plaza: one InstancedMesh per sector and model plus one blob-shadow InstancedMesh
+ * per sector, each with its own bounding sphere, so three.js frustum culling skips every sector out of view (in the
+ * first view all of them). The lite tier leaves out the outer row (`detail`).
+ */
+function Boundary({ scene, tier, nature, material }: { scene: SceneDefinition; tier: 'full' | 'lite'; nature: Object3D; material: Material }) {
+  const items = useMemo(() => boundaryDecor(scene).filter((d) => tier === 'full' || !d.detail), [scene, tier]);
+  const built = useMemo(() => {
+    const geometries = new Map<NatureModel, BufferGeometry>();
+    const groups = new Map<string, DecorDef[]>();
+    const sectorOf = (d: DecorDef) => {
+      const a = Math.atan2(d.x - scene.plaza.x, -(d.z - scene.plaza.z)) + 2 * Math.PI;
+      return Math.floor((a % (2 * Math.PI)) / ((2 * Math.PI) / BOUNDARY_SECTORS));
+    };
+    for (const d of items) {
+      const key = `${sectorOf(d)}|${d.model}`;
+      groups.set(key, [...(groups.get(key) ?? []), d]);
+    }
+    const meshes: InstancedMesh[] = [];
+    const m = new Matrix4();
+    const q = new Quaternion();
+    const up = new Vector3(0, 1, 0);
+    for (const [key, group] of groups) {
+      const model = group[0].model;
+      let geometry = geometries.get(model);
+      if (!geometry) {
+        const node = nature.getObjectByName(model);
+        if (!node) continue;
+        geometry = bakeModel(node, scene.colors.materials);
+        geometries.set(model, geometry);
+      }
+      const mesh = new InstancedMesh(geometry, material, group.length);
+      group.forEach((d, i) => {
+        const sc = scene.modelScale * (d.scale ?? 1);
+        q.setFromAxisAngle(up, d.rotation ?? 0);
+        mesh.setMatrixAt(i, m.compose(new Vector3(d.x, d.y ?? 0, d.z), q, new Vector3(sc, sc, sc)));
+      });
+      mesh.computeBoundingSphere();
+      mesh.name = `boundary-${key}`;
+      meshes.push(mesh);
+    }
+    // Blob shadows under the trees and the large shrubs, one InstancedMesh per sector.
+    const blobGeometry = new PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+    const blobMaterial = new MeshBasicMaterial({ color: '#3b2a1a', alphaMap: createBlobTexture(), transparent: true, opacity: 0.32, depthWrite: false });
+    const bySector = new Map<number, DecorDef[]>();
+    for (const d of items) {
+      if (!/^tree_|bamboo|bushLarge/.test(d.model)) continue;
+      const k = sectorOf(d);
+      bySector.set(k, [...(bySector.get(k) ?? []), d]);
+    }
+    for (const [k, group] of bySector) {
+      const mesh = new InstancedMesh(blobGeometry, blobMaterial, group.length);
+      group.forEach((d, i) => {
+        const r = (d.model.startsWith('tree_') ? 1.6 : 1.1) * (d.scale ?? 1) * 1.8;
+        q.setFromAxisAngle(up, d.rotation ?? 0);
+        mesh.setMatrixAt(i, m.compose(new Vector3(d.x, 0.045, d.z), q, new Vector3(r, 1, r)));
+      });
+      mesh.renderOrder = 1;
+      mesh.computeBoundingSphere();
+      mesh.name = `boundary-blobs-${k}`;
+      meshes.push(mesh);
+    }
+    return { meshes, geometries, blobGeometry, blobMaterial };
+  }, [items, nature, material, scene]);
+  useEffect(
+    () => () => {
+      for (const g of built.geometries.values()) g.dispose();
+      built.blobGeometry.dispose();
+      built.blobMaterial.alphaMap?.dispose();
+      built.blobMaterial.dispose();
+    },
+    [built],
+  );
+  return (
+    <>
+      {built.meshes.map((mesh) => (
+        <primitive key={mesh.name} object={mesh} />
+      ))}
+    </>
+  );
+}
+
+/**
+ * Phase 34: the sky dome, centred on the camera every frame, radius inside the far plane and beyond the fog's far end
+ * (so fully fogged ground meets the dome's horizon colour without a seam). Unlit vertex colours, no fog, no depth
+ * write, drawn after the opaque scene (render order 0.5), so only the pixels nothing else covers are shaded.
+ */
+function Sky({ scene, radius }: { scene: SceneDefinition; radius: number }) {
+  const mesh = useMemo(() => {
+    const m = new Mesh(buildSkyGeometry(scene, radius), new MeshBasicMaterial({ vertexColors: true, side: BackSide, fog: false, depthWrite: false }));
+    m.renderOrder = 0.5;
+    m.frustumCulled = false;
+    m.name = 'sky';
+    return m;
+  }, [scene, radius]);
+  useEffect(
+    () => () => {
+      mesh.geometry.dispose();
+      (mesh.material as MeshBasicMaterial).dispose();
+    },
+    [mesh],
+  );
+  useFrame(({ camera }) => {
+    mesh.position.copy(camera.position);
+    setSkyVisible(mesh, skyNeeded(camera as PerspectiveCamera));
+  });
+  return <primitive object={mesh} />;
 }
 
 /**
@@ -283,21 +462,15 @@ function GameSoonBoard({ scene }: { scene: SceneDefinition }) {
   const g = scene.gameSoon;
   const mesh = useMemo(() => {
     if (!g) return null;
-    const { width, height, centerY, tilt } = GAME_SOON_BOARD;
     const material = new MeshBasicMaterial({ map: createNoticeTexture(GAME_SOON_TITLE), toneMapped: false });
-    const plane = new Mesh(new PlaneGeometry(width, height), material);
-    // Same frame as the board in the merged mesh: post position, turned by `rotation`, leaned back by `tilt`,
-    // a few millimetres in front of the board's face.
-    plane.position.set(g.x, centerY, g.z);
-    plane.rotation.set(tilt, g.rotation, 0, 'YXZ');
-    plane.translateZ(0.002);
-    return plane;
+    return buildGameSoonText(g, material);
   }, [g]);
   useEffect(
     () => () => {
       if (!mesh) return;
-      mesh.geometry.dispose();
-      const mat = mesh.material as MeshBasicMaterial;
+      const plane = mesh.children[0] as Mesh;
+      plane.geometry.dispose();
+      const mat = plane.material as MeshBasicMaterial;
       mat.map?.dispose();
       mat.dispose();
     },
@@ -329,6 +502,13 @@ function Signs({ scene, stands }: { scene: SceneDefinition; stands: readonly Sta
     },
     [sprites],
   );
+  useFrame(({ camera }) => {
+    for (const s of sprites) {
+      const d = camera.position.distanceTo(s.position);
+      const opacity = Math.min(1, Math.max(0, (d - SIGN_FADE.gone) / (SIGN_FADE.full - SIGN_FADE.gone)));
+      fadeSprite(s, opacity);
+    }
+  });
   return (
     <>
       {sprites.map((s, i) => (
@@ -338,28 +518,136 @@ function Signs({ scene, stands }: { scene: SceneDefinition; stands: readonly Sta
   );
 }
 
+/**
+ * Phase 34: pointer and wheel input on the canvas → the orbit (lib/jelajah/engine/orbit-gesture.ts). The canvas is the
+ * "empty space": the joystick, prompts and buttons are DOM overlays above it, so their pointers never get here. A drag
+ * swallows the click that ends it; the right button rotates too (no context menu on the canvas).
+ */
+function useOrbitPointer(
+  orbitRef: MutableRefObject<OrbitState>,
+  baseDistance: number,
+  onUserOrbit: (() => void) | undefined,
+) {
+  const gl = useThree((s) => s.gl);
+  const latest = useRef({ baseDistance, onUserOrbit });
+  useEffect(() => {
+    latest.current = { baseDistance, onUserOrbit };
+  });
+  useEffect(() => {
+    const el = gl.domElement;
+    const gesture = new OrbitGesture(orbitRef.current, {
+      height: () => el.clientHeight,
+      baseDistance: () => latest.current.baseDistance,
+      onUserOrbit: () => latest.current.onUserOrbit?.(),
+    });
+    let swallowClick = false;
+    const toPointer = (e: PointerEvent) => ({ id: e.pointerId, x: e.clientX, y: e.clientY, button: e.button, pointerType: e.pointerType });
+    const down = (e: PointerEvent) => {
+      swallowClick = false;
+      if (!gesture.down(toPointer(e))) return;
+      try {
+        el.setPointerCapture(e.pointerId);
+      } catch {
+        // the pointer is already gone
+      }
+    };
+    const move = (e: PointerEvent) => gesture.move(toPointer(e));
+    const up = (e: PointerEvent) => {
+      if (gesture.up(e.pointerId)) swallowClick = true;
+    };
+    const click = (e: MouseEvent) => {
+      if (!swallowClick) return;
+      swallowClick = false;
+      e.stopPropagation();
+      e.preventDefault();
+    };
+    const wheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1;
+      gesture.wheel(e.deltaY * unit);
+    };
+    const menu = (e: Event) => e.preventDefault();
+    el.addEventListener('pointerdown', down);
+    el.addEventListener('pointermove', move);
+    el.addEventListener('pointerup', up);
+    el.addEventListener('pointercancel', up);
+    el.addEventListener('lostpointercapture', up);
+    el.addEventListener('click', click, true);
+    el.addEventListener('wheel', wheel, { passive: false });
+    el.addEventListener('contextmenu', menu);
+    return () => {
+      el.removeEventListener('pointerdown', down);
+      el.removeEventListener('pointermove', move);
+      el.removeEventListener('pointerup', up);
+      el.removeEventListener('pointercancel', up);
+      el.removeEventListener('lostpointercapture', up);
+      el.removeEventListener('click', click, true);
+      el.removeEventListener('wheel', wheel);
+      el.removeEventListener('contextmenu', menu);
+    };
+  }, [gl, orbitRef]);
+}
+
 function isEditable(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
   return target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName);
 }
 
-/** The player: model + animations, movement with colliders, fixed-pitch follow camera, proximity. */
+/**
+ * Phase 34 test hook (development and `?debug=1` only, like `window.__nlConcept`): screenshots and recordings set the
+ * camera view and the player's position directly.
+ */
+export interface VillageDebugHook {
+  view: () => { yaw: number; pitch: number; zoom: number; distance: number };
+  setView: (view: { yaw?: number; pitch?: number; zoom?: number }) => void;
+  player: () => { x: number; z: number };
+  teleport: (x: number, z: number) => void;
+}
+
+declare global {
+  interface Window {
+    __nlVillage?: VillageDebugHook;
+  }
+}
+
+/** The player: model + animations, movement with colliders, orbit follow camera (Phase 34), proximity. */
 function Player({
   scene,
   tier,
   joystickRef,
+  orbitRef,
+  onViewYaw,
+  onUserOrbit,
   paused,
   onNearStand,
   onNearPavilion,
   onInteract,
   reducedMotion,
-}: Pick<VillageScene3DProps, 'scene' | 'tier' | 'joystickRef' | 'paused' | 'onNearStand' | 'onNearPavilion' | 'onInteract' | 'reducedMotion'>) {
+  debug,
+}: Pick<
+  VillageScene3DProps,
+  | 'scene'
+  | 'tier'
+  | 'joystickRef'
+  | 'orbitRef'
+  | 'onViewYaw'
+  | 'onUserOrbit'
+  | 'paused'
+  | 'onNearStand'
+  | 'onNearPavilion'
+  | 'onInteract'
+  | 'reducedMotion'
+  | 'debug'
+>) {
   const gltf = useGLTF(scene.assets.player, false, true);
   const group = useRef<Group>(null);
   const blob = useRef<Group>(null);
   const { actions } = useAnimations(gltf.animations, group);
   const size = useThree((s) => s.size);
   const colliders = useMemo(() => sceneColliders(scene, tier === 'full'), [scene, tier]);
+  const solids = useMemo(() => cameraSolids(scene, tier === 'full'), [scene, tier]);
+  /** Phase 34: the pitch and distance the collision allowed last frame (null = not yet). */
+  const collision = useRef<{ pitch: number; distance: number } | null>(null);
   const state = useRef({
     pos: [scene.spawn.x, scene.spawn.z] as Vec2,
     heading: scene.spawn.rotation,
@@ -369,9 +657,11 @@ function Player({
     snapped: false,
   });
   const keys = useRef(new Set<string>());
-  const latest = useRef({ paused, onNearStand, onNearPavilion, onInteract });
+  /** Phase 34: held camera rotation keys (Q/E, comma/period). */
+  const rotateKeys = useRef(new Set<string>());
+  const latest = useRef({ paused, onNearStand, onNearPavilion, onInteract, onUserOrbit, onViewYaw });
   useEffect(() => {
-    latest.current = { paused, onNearStand, onNearPavilion, onInteract };
+    latest.current = { paused, onNearStand, onNearPavilion, onInteract, onUserOrbit, onViewYaw };
   });
   const blobTexture = useMemo(() => createBlobTexture(), []);
   useEffect(() => () => blobTexture.dispose(), [blobTexture]);
@@ -451,6 +741,7 @@ function Player({
 
   useEffect(() => {
     const pressed = keys.current;
+    const rotating = rotateKeys.current;
     const onDown = (e: KeyboardEvent) => {
       if (isEditable(e.target) || e.metaKey || e.ctrlKey || e.altKey) return;
       if (MOVEMENT_CODES.has(e.code)) {
@@ -459,16 +750,36 @@ function Player({
         if (e.code.startsWith('Arrow')) e.preventDefault(); // no page scroll while walking
         return;
       }
+      if (latest.current.paused) return;
+      const nearTarget = state.current.near !== null || state.current.nearPavilion;
       const onCanvas = e.target === document.body || e.target instanceof HTMLCanvasElement;
-      if (!latest.current.paused && (e.code === 'KeyE' || (e.code === 'Enter' && onCanvas))) {
-        if (state.current.near !== null || state.current.nearPavilion) {
-          e.preventDefault();
-          latest.current.onInteract();
-        }
+      // E (owner decision, Phase 34): interacts while a "Lihat" / "Main ..." prompt is shown, otherwise it turns the
+      // camera like Q. A turn started with E stays a turn (key repeats never interact).
+      if (e.code === 'KeyE' && !e.repeat && nearTarget && !rotating.has('KeyE')) {
+        e.preventDefault();
+        latest.current.onInteract();
+        return;
       }
+      if (e.code === 'Enter' && onCanvas && nearTarget) {
+        e.preventDefault();
+        latest.current.onInteract();
+        return;
+      }
+      if (ROTATE_LEFT_CODES.has(e.code) || ROTATE_RIGHT_CODES.has(e.code)) {
+        if (!e.repeat && !rotating.has(e.code)) latest.current.onUserOrbit?.();
+        rotating.add(e.code);
+        return;
+      }
+      if (e.code === RESET_VIEW_CODE && !e.repeat) resetOrbit(orbitRef.current);
     };
-    const onUp = (e: KeyboardEvent) => pressed.delete(e.code);
-    const clear = () => pressed.clear();
+    const onUp = (e: KeyboardEvent) => {
+      pressed.delete(e.code);
+      rotating.delete(e.code);
+    };
+    const clear = () => {
+      pressed.clear();
+      rotating.clear();
+    };
     window.addEventListener('keydown', onDown);
     window.addEventListener('keyup', onUp);
     window.addEventListener('blur', clear);
@@ -477,10 +788,12 @@ function Player({
       window.removeEventListener('keyup', onUp);
       window.removeEventListener('blur', clear);
     };
-  }, []);
+  }, [orbitRef]);
 
   useEffect(() => {
-    if (paused) keys.current.clear();
+    if (!paused) return;
+    keys.current.clear();
+    rotateKeys.current.clear();
   }, [paused]);
 
   // Framing: the player in the lower third, the two nearest stands and every sign on screen at the spawn
@@ -490,6 +803,28 @@ function Player({
     () => frameCamera(size.width / Math.max(1, size.height), framePoints),
     [size.width, size.height, framePoints],
   );
+  useOrbitPointer(orbitRef, frame.distance, onUserOrbit);
+
+  useEffect(() => {
+    if (!IS_DEV && !debug) return;
+    const o = orbitRef.current;
+    window.__nlVillage = {
+      view: () => ({ ...o.current, distance: orbitDistance(frame.distance, o.current.zoom) }),
+      setView: (v) => {
+        o.target = { ...o.target, ...v };
+        o.current = { ...o.target };
+        o.touched = true;
+      },
+      player: () => ({ x: state.current.pos[0], z: state.current.pos[1] }),
+      teleport: (x, z) => {
+        state.current.pos = resolveMove([x, z], [0, 0], colliders, scene.walkable);
+        state.current.snapped = false;
+      },
+    };
+    return () => {
+      delete window.__nlVillage;
+    };
+  }, [debug, orbitRef, frame.distance, colliders, scene.walkable]);
 
   // Entry glide from a higher view (full tier only, never with reduced motion); any input skips it.
   const intro = useRef({ active: tier === 'full' && !reducedMotion, elapsed: 0 });
@@ -505,6 +840,8 @@ function Player({
     };
   }, []);
   const follow = useRef<{ x: DampState; z: DampState }>({ x: { value: 0, velocity: 0 }, z: { value: 0, velocity: 0 } });
+  /** Last yaw reported to the page, so the compass icon is only touched when the yaw changes. */
+  const reportedYaw = useRef<number | null>(null);
 
   const setAction = (moving: boolean, strength: number) => {
     const walk = actions.walk as AnimationAction | null | undefined;
@@ -526,11 +863,17 @@ function Player({
       cam.updateProjectionMatrix();
     }
     const s = state.current;
+    // Phase 34: the orbit (held rotation keys, then damping towards the view the input asks for).
+    const orbit = orbitRef.current;
+    orbit.keyYaw = latest.current.paused ? 0 : keyYawOf(rotateKeys.current);
+    stepOrbit(orbit, dt, reducedMotion);
+    const view = orbit.current;
     const input = latest.current.paused ? ZERO_INPUT : combineInput(keysToVector(keys.current), joystickRef.current);
     const strength = Math.hypot(input.x, input.y);
     const moving = strength > 0.02;
     if (moving) {
-      const [dx, dz] = inputToWorld(input);
+      // Relative to the camera: "forward" is where the camera looks.
+      const [dx, dz] = inputToWorldYaw(input, view.yaw);
       const step = WALK_SPEED * strength * dt;
       s.pos = resolveMove(s.pos, [(dx / strength) * step, (dz / strength) * step], colliders, scene.walkable);
       s.heading = turnTowards(s.heading, headingOf(dx, dz), TURN_SPEED * dt);
@@ -544,8 +887,8 @@ function Player({
     }
     blob.current?.position.set(s.pos[0], 0.05, s.pos[1]);
 
-    // Camera: a critically damped focus point (no jitter at low frame rates) at a constant offset,
-    // constant pitch, no rotation around the vertical axis. No allocations per frame.
+    // Camera: a critically damped focus point (no jitter at low frame rates), orbited by the view's yaw, pitch and
+    // distance (Phase 34).
     const f = follow.current;
     if (!s.snapped) {
       f.x.value = s.pos[0];
@@ -555,21 +898,44 @@ function Player({
       smoothDamp(f.x, s.pos[0], FOLLOW_SMOOTH_TIME, dt);
       smoothDamp(f.z, s.pos[1], FOLLOW_SMOOTH_TIME, dt);
     }
-    let pitch = frame.pitch;
-    let off = frame.offset;
+    let pitch = view.pitch;
+    let distance = orbitDistance(frame.distance, view.zoom);
     const i = intro.current;
     if (i.active) {
-      if (moving) i.active = false;
+      if (moving || orbit.touched) i.active = false;
       else {
         i.elapsed += dt;
-        const pose = introPose(frame, i.elapsed);
+        const pose = introView(frame, i.elapsed);
         pitch = pose.pitch;
-        off = pose.offset;
+        distance = pose.distance;
         if (pose.done) i.active = false;
       }
     }
-    cam.position.set(f.x.value + off.x, off.y, f.z.value + off.z);
-    cam.rotation.set(-pitch, 0, 0);
+    // Camera collision: in front of the first solid on the ray from the chest, or higher when that is too close.
+    // Moving in or up is immediate (never inside a wall), moving back out or down glides; the eased pose is checked
+    // again so it never enters a solid either.
+    const feet = [f.x.value, f.z.value] as const;
+    const rayDir = (pp: number) => orbitRayDirection(view.yaw, pp, distance, frame.fov);
+    const allowed = resolveCamera(feet, pitch, distance, solids, rayDir);
+    const last = collision.current;
+    let camPitch = allowed.pitch;
+    let camDistance = allowed.distance;
+    if (last && !reducedMotion) {
+      if (allowed.pitch < last.pitch) camPitch = approach(last.pitch, allowed.pitch, COLLISION_RELEASE_TIME, dt);
+      if (allowed.distance > last.distance) camDistance = approach(last.distance, allowed.distance, COLLISION_RELEASE_TIME, dt);
+      if (camPitch !== allowed.pitch) {
+        const origin = { x: feet[0], y: CAMERA_TARGET_HEIGHT, z: feet[1] };
+        camDistance = Math.min(camDistance, Math.max(clearDistance(origin, rayDir(camPitch), camDistance, solids, CAMERA_CLEARANCE), allowed.distance));
+      }
+    }
+    collision.current = { pitch: camPitch, distance: camDistance };
+    const p = orbitCameraPosition(feet, view.yaw, camPitch, camDistance, frame.fov);
+    cam.position.set(p.x, p.y, p.z);
+    cam.rotation.set(-camPitch, view.yaw, 0, 'YXZ');
+    if (reportedYaw.current !== view.yaw) {
+      reportedYaw.current = view.yaw;
+      latest.current.onViewYaw?.(view.yaw);
+    }
 
     const target = nearestTarget(s.pos, scene);
     if (target.stand !== s.near) {
@@ -652,7 +1018,7 @@ export default function VillageScene3D(props: VillageScene3DProps) {
   );
 
   return (
-    <div className="absolute inset-0">
+    <div className="absolute inset-0 touch-none">
       <Canvas
         key={tier}
         dpr={settings.dpr}
@@ -667,6 +1033,7 @@ export default function VillageScene3D(props: VillageScene3DProps) {
         <ambientLight color={scene.colors.ambient} intensity={1.45} />
         <directionalLight color={scene.colors.sun} position={[-22, 20, 14]} intensity={1.3} />
         <Suspense fallback={null}>
+          <Sky scene={scene} radius={cameraFar * 0.9} />
           <World scene={scene} tier={tier} animate={tier === 'full' && !props.reducedMotion} />
           <Signs scene={scene} stands={props.stands} />
           <GameSoonBoard scene={scene} />
@@ -674,11 +1041,15 @@ export default function VillageScene3D(props: VillageScene3DProps) {
             scene={scene}
             tier={tier}
             joystickRef={props.joystickRef}
+            orbitRef={props.orbitRef}
+            onViewYaw={props.onViewYaw}
+            onUserOrbit={props.onUserOrbit}
             paused={props.paused}
             onNearStand={props.onNearStand}
             onNearPavilion={props.onNearPavilion}
             onInteract={props.onInteract}
             reducedMotion={props.reducedMotion}
+            debug={props.debug}
           />
           <ReadySignal onReady={handleReady} />
           {onAutoFallback && (

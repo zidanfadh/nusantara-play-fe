@@ -2,8 +2,9 @@
  * Follow-camera framing of the province scene (Phase 12). Pure math, no three.js, unit-tested in
  * tests/jelajah/camera.test.ts.
  *
- * The camera never rotates around the vertical axis and keeps a fixed pitch. It looks north (-z) and is
- * placed so that the player stands in the lower third of the screen (looking ahead). The distance is the
+ * This frames the DEFAULT view: no rotation around the vertical axis, the fixed 40° pitch, looking north (-z), placed
+ * so that the player stands in the lower third of the screen (looking ahead). Since Phase 34 the orbit camera
+ * (orbit.ts) turns, tilts and zooms this framing; yaw 0 + this pitch + zoom 1 is exactly the frame computed here. The distance is the
  * smallest one at which a set of "frame points" (relative to the player at the spawn point: the two
  * nearest stands, every stand sign) fits on screen, so phones get a closer camera and a wider field of
  * view instead of a far camera with an empty lower half.
@@ -155,12 +156,21 @@ export function easeOutCubic(t: number): number {
   return 1 - (1 - c) ** 3;
 }
 
-/** Camera pose during the intro glide at `elapsed` seconds; at INTRO_SECONDS it equals the frame. */
-export function introPose(frame: CameraFrame, elapsed: number): { pitch: number; offset: Vec3; done: boolean } {
+/** Pitch and distance of the intro glide at `elapsed` seconds (Phase 34: the orbit camera turns them by its yaw). */
+export function introView(frame: CameraFrame, elapsed: number): { pitch: number; distance: number; done: boolean } {
   const e = easeOutCubic(elapsed / INTRO_SECONDS);
   const done = elapsed >= INTRO_SECONDS;
-  const pitch = frame.pitch + INTRO_EXTRA_PITCH * (1 - e);
-  const distance = frame.distance * (1 + (INTRO_DISTANCE_FACTOR - 1) * (1 - e));
+  if (done) return { pitch: frame.pitch, distance: frame.distance, done };
+  return {
+    pitch: frame.pitch + INTRO_EXTRA_PITCH * (1 - e),
+    distance: frame.distance * (1 + (INTRO_DISTANCE_FACTOR - 1) * (1 - e)),
+    done,
+  };
+}
+
+/** Camera pose during the intro glide at `elapsed` seconds; at INTRO_SECONDS it equals the frame. */
+export function introPose(frame: CameraFrame, elapsed: number): { pitch: number; offset: Vec3; done: boolean } {
+  const { pitch, distance, done } = introView(frame, elapsed);
   return { pitch, offset: done ? frame.offset : cameraOffset(distance, pitch, frame.fov), done };
 }
 

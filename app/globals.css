@@ -281,6 +281,8 @@
 }
 .nl-logotype-dark { color: var(--nl-brand-brown); }
 .nl-logotype-light { color: #FFFFFF; }
+/* Phase 34: solid cream, no gradient (the concept film's final scene). */
+.nl-logotype-cream { color: var(--nl-brand-cream); }
 .nl-logotype-gradient,
 .dark .nl-logotype-auto { color: var(--nl-brand-amber); }
 .nl-logotype-auto { color: var(--nl-brand-brown); }

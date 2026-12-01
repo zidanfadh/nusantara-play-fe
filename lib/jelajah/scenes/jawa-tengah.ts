@@ -90,7 +90,8 @@ decor.push(
   { model: 'fence_simple', x: 3.6, z: -11.6, rotation: 0, scale: 1, collide: { halfW: 1.5, halfD: 0.25 } },
 );
 
-// Frame: trees and bamboo beyond the walkable area on the sides; trees on the terraces' edges.
+// Frame: trees and bamboo beyond the walkable area on the sides; trees on the terraces' edges. Since Phase 34 the
+// boundary planting (`surroundings`) closes the south and the sides outside the first view, for the orbit camera.
 const rand = seeded(3301);
 const FRAME: NatureModel[] = ['tree_oak', 'crops_bambooStageA', 'tree_default', 'tree_fat', 'crops_bambooStageA'];
 for (const side of [-1, 1]) {
@@ -176,6 +177,17 @@ export const JAWA_TENGAH_SCENE: SceneDefinition = {
   stands,
   decor,
   fog: { near: 38, far: 130 },
+  // Phase 34: the terraces and the volcano are the boundary to the north; bamboo and leafy trees on the other sides,
+  // blue-green hills to the south.
+  surroundings: {
+    boundary: {
+      seed: 3334,
+      shrubs: ['crops_bambooStageA', 'plant_bushLarge', 'plant_bush'],
+      trees: ['tree_oak', 'tree_default', 'tree_fat', 'tree_oak'],
+      open: ['north'],
+    },
+    hills: { color: '#8FA690', sectors: [[70, 290]], every: 20, radius: [75, 95], size: [16, 26] },
+  },
   colors: {
     background: '#E2E8D8',
     grass: '#8FB45C',
