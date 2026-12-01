@@ -1,7 +1,8 @@
 /**
  * Movement input (Phase 11): on-screen joystick on touch devices, WASD and arrow keys on desktop.
- * An input vector is { x: right, y: forward } with length <= 1. The camera never rotates and looks
- * north, so "forward" is world -z. Pure, unit-tested.
+ * An input vector is { x: right, y: forward } with length <= 1. `inputToWorld` maps it for the default camera
+ * (looking north: "forward" is world -z); since Phase 34 the scene uses `inputToWorldYaw` (orbit.ts), which turns it by
+ * the camera's yaw. Pure, unit-tested.
  */
 import type { Vec2 } from '@/lib/jelajah/scenes/types';
 

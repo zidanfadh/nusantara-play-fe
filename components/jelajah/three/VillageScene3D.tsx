@@ -12,6 +12,10 @@
  * Phase 12: framed follow camera (lib/jelajah/engine/camera.ts) with a short entry glide, a silhouette in
  * the site's primary colour with an edge, and cheap ambient life (water shimmer, palm sway, canoe bob) on
  * the full tier only, never with prefers-reduced-motion.
+ *
+ * Phase 34: the follow camera orbits the player (lib/jelajah/engine/orbit.ts: yaw 360°, clamped pitch, zoom; drag,
+ * pinch, wheel, Q/E and comma/period, R), movement is relative to the camera's yaw. Yaw 0 + default pitch + zoom 1 is
+ * exactly the Phase 12 view.
  */
 import { Suspense, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
@@ -43,18 +47,30 @@ import {
   type PerspectiveCamera,
 } from 'three';
 import { canvasSettings } from '@/lib/jelajah/device-tier';
-import { frameCamera, INTRO_SECONDS, introPose, smoothDamp, spawnFramePoints, type DampState } from '@/lib/jelajah/engine/camera';
+import { frameCamera, INTRO_SECONDS, introView, smoothDamp, spawnFramePoints, type DampState } from '@/lib/jelajah/engine/camera';
 import { resolveMove, sceneColliders, STAND_SIZE } from '@/lib/jelajah/engine/collision';
 import {
   combineInput,
   headingOf,
-  inputToWorld,
   keysToVector,
   MOVEMENT_CODES,
   turnTowards,
   ZERO_INPUT,
   type InputVector,
 } from '@/lib/jelajah/engine/input';
+import {
+  inputToWorldYaw,
+  keyYawOf,
+  orbitCameraPosition,
+  orbitDistance,
+  resetOrbit,
+  RESET_VIEW_CODE,
+  ROTATE_LEFT_CODES,
+  ROTATE_RIGHT_CODES,
+  stepOrbit,
+  type OrbitState,
+} from '@/lib/jelajah/engine/orbit';
+import { OrbitGesture } from '@/lib/jelajah/engine/orbit-gesture';
 import type { SceneProt } from '@/lib/jelajah/engine/scene-prot';
 import { nearestTarget } from '@/lib/jelajah/engine/pavilion';
 import type { StandContent } from '@/lib/jelajah/engine/stands';
@@ -87,6 +103,12 @@ export interface VillageScene3DProps {
   stands: readonly StandContent<SceneProt>[];
   /** Joystick input, written by the DOM joystick. */
   joystickRef: MutableRefObject<InputVector>;
+  /** Phase 34: the orbit camera's state, shared with the page (reset button, hint). */
+  orbitRef: MutableRefObject<OrbitState>;
+  /** Phase 34: the camera's yaw changed (the reset button turns its compass icon so the needle keeps pointing north). */
+  onViewYaw?: (yaw: number) => void;
+  /** Phase 34: the user turned or zoomed the camera (drag, pinch, wheel or rotation keys). */
+  onUserOrbit?: () => void;
   /** True while a panel is open: movement keys are ignored. */
   paused: boolean;
   onNearStand: (index: number | null) => void;
@@ -338,22 +360,127 @@ function Signs({ scene, stands }: { scene: SceneDefinition; stands: readonly Sta
   );
 }
 
+/**
+ * Phase 34: pointer and wheel input on the canvas → the orbit (lib/jelajah/engine/orbit-gesture.ts). The canvas is the
+ * "empty space": the joystick, prompts and buttons are DOM overlays above it, so their pointers never get here. A drag
+ * swallows the click that ends it; the right button rotates too (no context menu on the canvas).
+ */
+function useOrbitPointer(
+  orbitRef: MutableRefObject<OrbitState>,
+  baseDistance: number,
+  onUserOrbit: (() => void) | undefined,
+) {
+  const gl = useThree((s) => s.gl);
+  const latest = useRef({ baseDistance, onUserOrbit });
+  useEffect(() => {
+    latest.current = { baseDistance, onUserOrbit };
+  });
+  useEffect(() => {
+    const el = gl.domElement;
+    const gesture = new OrbitGesture(orbitRef.current, {
+      height: () => el.clientHeight,
+      baseDistance: () => latest.current.baseDistance,
+      onUserOrbit: () => latest.current.onUserOrbit?.(),
+    });
+    let swallowClick = false;
+    const toPointer = (e: PointerEvent) => ({ id: e.pointerId, x: e.clientX, y: e.clientY, button: e.button, pointerType: e.pointerType });
+    const down = (e: PointerEvent) => {
+      swallowClick = false;
+      if (!gesture.down(toPointer(e))) return;
+      try {
+        el.setPointerCapture(e.pointerId);
+      } catch {
+        // the pointer is already gone
+      }
+    };
+    const move = (e: PointerEvent) => gesture.move(toPointer(e));
+    const up = (e: PointerEvent) => {
+      if (gesture.up(e.pointerId)) swallowClick = true;
+    };
+    const click = (e: MouseEvent) => {
+      if (!swallowClick) return;
+      swallowClick = false;
+      e.stopPropagation();
+      e.preventDefault();
+    };
+    const wheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1;
+      gesture.wheel(e.deltaY * unit);
+    };
+    const menu = (e: Event) => e.preventDefault();
+    el.addEventListener('pointerdown', down);
+    el.addEventListener('pointermove', move);
+    el.addEventListener('pointerup', up);
+    el.addEventListener('pointercancel', up);
+    el.addEventListener('lostpointercapture', up);
+    el.addEventListener('click', click, true);
+    el.addEventListener('wheel', wheel, { passive: false });
+    el.addEventListener('contextmenu', menu);
+    return () => {
+      el.removeEventListener('pointerdown', down);
+      el.removeEventListener('pointermove', move);
+      el.removeEventListener('pointerup', up);
+      el.removeEventListener('pointercancel', up);
+      el.removeEventListener('lostpointercapture', up);
+      el.removeEventListener('click', click, true);
+      el.removeEventListener('wheel', wheel);
+      el.removeEventListener('contextmenu', menu);
+    };
+  }, [gl, orbitRef]);
+}
+
 function isEditable(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
   return target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName);
 }
 
-/** The player: model + animations, movement with colliders, fixed-pitch follow camera, proximity. */
+/**
+ * Phase 34 test hook (development and `?debug=1` only, like `window.__nlConcept`): screenshots and recordings set the
+ * camera view and the player's position directly.
+ */
+export interface VillageDebugHook {
+  view: () => { yaw: number; pitch: number; zoom: number; distance: number };
+  setView: (view: { yaw?: number; pitch?: number; zoom?: number }) => void;
+  player: () => { x: number; z: number };
+  teleport: (x: number, z: number) => void;
+}
+
+declare global {
+  interface Window {
+    __nlVillage?: VillageDebugHook;
+  }
+}
+
+/** The player: model + animations, movement with colliders, orbit follow camera (Phase 34), proximity. */
 function Player({
   scene,
   tier,
   joystickRef,
+  orbitRef,
+  onViewYaw,
+  onUserOrbit,
   paused,
   onNearStand,
   onNearPavilion,
   onInteract,
   reducedMotion,
-}: Pick<VillageScene3DProps, 'scene' | 'tier' | 'joystickRef' | 'paused' | 'onNearStand' | 'onNearPavilion' | 'onInteract' | 'reducedMotion'>) {
+  debug,
+}: Pick<
+  VillageScene3DProps,
+  | 'scene'
+  | 'tier'
+  | 'joystickRef'
+  | 'orbitRef'
+  | 'onViewYaw'
+  | 'onUserOrbit'
+  | 'paused'
+  | 'onNearStand'
+  | 'onNearPavilion'
+  | 'onInteract'
+  | 'reducedMotion'
+  | 'debug'
+>) {
   const gltf = useGLTF(scene.assets.player, false, true);
   const group = useRef<Group>(null);
   const blob = useRef<Group>(null);
@@ -369,9 +496,11 @@ function Player({
     snapped: false,
   });
   const keys = useRef(new Set<string>());
-  const latest = useRef({ paused, onNearStand, onNearPavilion, onInteract });
+  /** Phase 34: held camera rotation keys (Q/E, comma/period). */
+  const rotateKeys = useRef(new Set<string>());
+  const latest = useRef({ paused, onNearStand, onNearPavilion, onInteract, onUserOrbit, onViewYaw });
   useEffect(() => {
-    latest.current = { paused, onNearStand, onNearPavilion, onInteract };
+    latest.current = { paused, onNearStand, onNearPavilion, onInteract, onUserOrbit, onViewYaw };
   });
   const blobTexture = useMemo(() => createBlobTexture(), []);
   useEffect(() => () => blobTexture.dispose(), [blobTexture]);
@@ -451,6 +580,7 @@ function Player({
 
   useEffect(() => {
     const pressed = keys.current;
+    const rotating = rotateKeys.current;
     const onDown = (e: KeyboardEvent) => {
       if (isEditable(e.target) || e.metaKey || e.ctrlKey || e.altKey) return;
       if (MOVEMENT_CODES.has(e.code)) {
@@ -459,16 +589,36 @@ function Player({
         if (e.code.startsWith('Arrow')) e.preventDefault(); // no page scroll while walking
         return;
       }
+      if (latest.current.paused) return;
+      const nearTarget = state.current.near !== null || state.current.nearPavilion;
       const onCanvas = e.target === document.body || e.target instanceof HTMLCanvasElement;
-      if (!latest.current.paused && (e.code === 'KeyE' || (e.code === 'Enter' && onCanvas))) {
-        if (state.current.near !== null || state.current.nearPavilion) {
-          e.preventDefault();
-          latest.current.onInteract();
-        }
+      // E (owner decision, Phase 34): interacts while a "Lihat" / "Main ..." prompt is shown, otherwise it turns the
+      // camera like Q. A turn started with E stays a turn (key repeats never interact).
+      if (e.code === 'KeyE' && !e.repeat && nearTarget && !rotating.has('KeyE')) {
+        e.preventDefault();
+        latest.current.onInteract();
+        return;
       }
+      if (e.code === 'Enter' && onCanvas && nearTarget) {
+        e.preventDefault();
+        latest.current.onInteract();
+        return;
+      }
+      if (ROTATE_LEFT_CODES.has(e.code) || ROTATE_RIGHT_CODES.has(e.code)) {
+        if (!e.repeat && !rotating.has(e.code)) latest.current.onUserOrbit?.();
+        rotating.add(e.code);
+        return;
+      }
+      if (e.code === RESET_VIEW_CODE && !e.repeat) resetOrbit(orbitRef.current);
     };
-    const onUp = (e: KeyboardEvent) => pressed.delete(e.code);
-    const clear = () => pressed.clear();
+    const onUp = (e: KeyboardEvent) => {
+      pressed.delete(e.code);
+      rotating.delete(e.code);
+    };
+    const clear = () => {
+      pressed.clear();
+      rotating.clear();
+    };
     window.addEventListener('keydown', onDown);
     window.addEventListener('keyup', onUp);
     window.addEventListener('blur', clear);
@@ -477,10 +627,12 @@ function Player({
       window.removeEventListener('keyup', onUp);
       window.removeEventListener('blur', clear);
     };
-  }, []);
+  }, [orbitRef]);
 
   useEffect(() => {
-    if (paused) keys.current.clear();
+    if (!paused) return;
+    keys.current.clear();
+    rotateKeys.current.clear();
   }, [paused]);
 
   // Framing: the player in the lower third, the two nearest stands and every sign on screen at the spawn
@@ -490,6 +642,28 @@ function Player({
     () => frameCamera(size.width / Math.max(1, size.height), framePoints),
     [size.width, size.height, framePoints],
   );
+  useOrbitPointer(orbitRef, frame.distance, onUserOrbit);
+
+  useEffect(() => {
+    if (!IS_DEV && !debug) return;
+    const o = orbitRef.current;
+    window.__nlVillage = {
+      view: () => ({ ...o.current, distance: orbitDistance(frame.distance, o.current.zoom) }),
+      setView: (v) => {
+        o.target = { ...o.target, ...v };
+        o.current = { ...o.target };
+        o.touched = true;
+      },
+      player: () => ({ x: state.current.pos[0], z: state.current.pos[1] }),
+      teleport: (x, z) => {
+        state.current.pos = resolveMove([x, z], [0, 0], colliders, scene.walkable);
+        state.current.snapped = false;
+      },
+    };
+    return () => {
+      delete window.__nlVillage;
+    };
+  }, [debug, orbitRef, frame.distance, colliders, scene.walkable]);
 
   // Entry glide from a higher view (full tier only, never with reduced motion); any input skips it.
   const intro = useRef({ active: tier === 'full' && !reducedMotion, elapsed: 0 });
@@ -505,6 +679,8 @@ function Player({
     };
   }, []);
   const follow = useRef<{ x: DampState; z: DampState }>({ x: { value: 0, velocity: 0 }, z: { value: 0, velocity: 0 } });
+  /** Last yaw reported to the page, so the compass icon is only touched when the yaw changes. */
+  const reportedYaw = useRef<number | null>(null);
 
   const setAction = (moving: boolean, strength: number) => {
     const walk = actions.walk as AnimationAction | null | undefined;
@@ -526,11 +702,17 @@ function Player({
       cam.updateProjectionMatrix();
     }
     const s = state.current;
+    // Phase 34: the orbit (held rotation keys, then damping towards the view the input asks for).
+    const orbit = orbitRef.current;
+    orbit.keyYaw = latest.current.paused ? 0 : keyYawOf(rotateKeys.current);
+    stepOrbit(orbit, dt, reducedMotion);
+    const view = orbit.current;
     const input = latest.current.paused ? ZERO_INPUT : combineInput(keysToVector(keys.current), joystickRef.current);
     const strength = Math.hypot(input.x, input.y);
     const moving = strength > 0.02;
     if (moving) {
-      const [dx, dz] = inputToWorld(input);
+      // Relative to the camera: "forward" is where the camera looks.
+      const [dx, dz] = inputToWorldYaw(input, view.yaw);
       const step = WALK_SPEED * strength * dt;
       s.pos = resolveMove(s.pos, [(dx / strength) * step, (dz / strength) * step], colliders, scene.walkable);
       s.heading = turnTowards(s.heading, headingOf(dx, dz), TURN_SPEED * dt);
@@ -544,8 +726,8 @@ function Player({
     }
     blob.current?.position.set(s.pos[0], 0.05, s.pos[1]);
 
-    // Camera: a critically damped focus point (no jitter at low frame rates) at a constant offset,
-    // constant pitch, no rotation around the vertical axis. No allocations per frame.
+    // Camera: a critically damped focus point (no jitter at low frame rates), orbited by the view's yaw, pitch and
+    // distance (Phase 34).
     const f = follow.current;
     if (!s.snapped) {
       f.x.value = s.pos[0];
@@ -555,21 +737,26 @@ function Player({
       smoothDamp(f.x, s.pos[0], FOLLOW_SMOOTH_TIME, dt);
       smoothDamp(f.z, s.pos[1], FOLLOW_SMOOTH_TIME, dt);
     }
-    let pitch = frame.pitch;
-    let off = frame.offset;
+    let pitch = view.pitch;
+    let distance = orbitDistance(frame.distance, view.zoom);
     const i = intro.current;
     if (i.active) {
-      if (moving) i.active = false;
+      if (moving || orbit.touched) i.active = false;
       else {
         i.elapsed += dt;
-        const pose = introPose(frame, i.elapsed);
+        const pose = introView(frame, i.elapsed);
         pitch = pose.pitch;
-        off = pose.offset;
+        distance = pose.distance;
         if (pose.done) i.active = false;
       }
     }
-    cam.position.set(f.x.value + off.x, off.y, f.z.value + off.z);
-    cam.rotation.set(-pitch, 0, 0);
+    const p = orbitCameraPosition([f.x.value, f.z.value], view.yaw, pitch, distance, frame.fov);
+    cam.position.set(p.x, p.y, p.z);
+    cam.rotation.set(-pitch, view.yaw, 0, 'YXZ');
+    if (reportedYaw.current !== view.yaw) {
+      reportedYaw.current = view.yaw;
+      latest.current.onViewYaw?.(view.yaw);
+    }
 
     const target = nearestTarget(s.pos, scene);
     if (target.stand !== s.near) {
@@ -652,7 +839,7 @@ export default function VillageScene3D(props: VillageScene3DProps) {
   );
 
   return (
-    <div className="absolute inset-0">
+    <div className="absolute inset-0 touch-none">
       <Canvas
         key={tier}
         dpr={settings.dpr}
@@ -674,11 +861,15 @@ export default function VillageScene3D(props: VillageScene3DProps) {
             scene={scene}
             tier={tier}
             joystickRef={props.joystickRef}
+            orbitRef={props.orbitRef}
+            onViewYaw={props.onViewYaw}
+            onUserOrbit={props.onUserOrbit}
             paused={props.paused}
             onNearStand={props.onNearStand}
             onNearPavilion={props.onNearPavilion}
             onInteract={props.onInteract}
             reducedMotion={props.reducedMotion}
+            debug={props.debug}
           />
           <ReadySignal onReady={handleReady} />
           {onAutoFallback && (
