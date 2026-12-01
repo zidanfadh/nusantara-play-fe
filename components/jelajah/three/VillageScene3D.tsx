@@ -13,8 +13,8 @@
  * the site's primary colour with an edge, and cheap ambient life (water shimmer, palm sway, canoe bob) on
  * the full tier only, never with prefers-reduced-motion.
  *
- * Phase 34 (every side visible): roofs closed from below, a boundary planting all around (instanced into the existing
- * per-model meshes), the extended ground and distant hills (one merged mesh), a sky dome (one mesh, drawn only where
+ * Phase 34 (every side visible): roofs closed from below, a boundary planting all around (static, instanced per
+ * sector and model so whole sectors are frustum-culled), the extended ground and distant hills (one merged mesh), a sky dome (one mesh, drawn only where
  * nothing else is) and a two-sided "Game segera hadir" board. None of it shows in the first view.
  *
  * Phase 34: the follow camera orbits the player (lib/jelajah/engine/orbit.ts: yaw 360°, clamped pitch, zoom; drag,
@@ -48,7 +48,10 @@ import {
   SpriteMaterial,
   Vector3,
   type AnimationAction,
+  type BufferGeometry,
   type Group,
+  type Material,
+  type Object3D,
   type PerspectiveCamera,
 } from 'three';
 import { canvasSettings } from '@/lib/jelajah/device-tier';
@@ -148,6 +151,21 @@ function markInstancesDirty(mesh: InstancedMesh) {
   mesh.instanceMatrix.needsUpdate = true;
 }
 
+/**
+ * Phase 34: the sky is only needed when the top of the view reaches above the horizon, or the ground there lies
+ * beyond the dome (otherwise the fogged ground covers every pixel and drawing the dome would only cost time).
+ */
+function skyNeeded(camera: PerspectiveCamera, radius: number): boolean {
+  // The camera's Euler is (-pitch, yaw, 0) in 'YXZ' order, so rotation.x is the elevation of the view's centre.
+  const top = camera.rotation.x + (camera.fov * Math.PI) / 360;
+  if (top >= -0.01) return true;
+  return camera.position.y / Math.sin(-top) > radius * 0.95;
+}
+
+function setSkyVisible(mesh: Mesh, visible: boolean) {
+  if (mesh.visible !== visible) mesh.visible = visible;
+}
+
 /** Phase 34: a sign's opacity (hidden when fully transparent). */
 function fadeSprite(sprite: Sprite, opacity: number) {
   if (sprite.material.opacity !== opacity) sprite.material.opacity = opacity;
@@ -169,10 +187,7 @@ function World({ scene, tier, animate }: { scene: SceneDefinition; tier: 'full' 
   const surroundings = useMemo(() => buildSurroundingsGeometry(scene), [scene]);
   const water = useMemo(() => buildWaterGeometry(scene, tier === 'full'), [scene, tier]);
   const material = useMemo(() => new MeshLambertMaterial({ vertexColors: true }), []);
-  // Phase 34: the boundary planting joins the scene's decor (same instanced meshes, so no extra draw call per model
-  // already in the scene); the lite tier leaves out the outer tree row like every `detail` item.
-  const boundary = useMemo(() => boundaryDecor(scene), [scene]);
-  const decor = useMemo(() => [...scene.decor, ...boundary].filter((d) => tier === 'full' || !d.detail), [scene, boundary, tier]);
+  const decor = useMemo(() => scene.decor.filter((d) => tier === 'full' || !d.detail), [scene, tier]);
   const waterRef = useRef<Mesh>(null);
 
   const { meshes: instanced, animated } = useMemo(() => {
@@ -318,6 +333,93 @@ function World({ scene, tier, animate }: { scene: SceneDefinition; tier: 'full' 
         <primitive key={mesh.name} object={mesh} />
       ))}
       <primitive object={blobs} />
+      <Boundary scene={scene} tier={tier} nature={nature} material={material} />
+    </>
+  );
+}
+
+/** Phase 34: the boundary planting is split into this many sectors around the plaza (frustum culling per sector). */
+const BOUNDARY_SECTORS = 16;
+
+/**
+ * Phase 34: the boundary planting (lib/jelajah/engine/surroundings.ts `boundaryDecor`), static (no sway), in
+ * BOUNDARY_SECTORS sectors around the plaza: one InstancedMesh per sector and model plus one blob-shadow InstancedMesh
+ * per sector, each with its own bounding sphere, so three.js frustum culling skips every sector out of view (in the
+ * first view all of them). The lite tier leaves out the outer row (`detail`).
+ */
+function Boundary({ scene, tier, nature, material }: { scene: SceneDefinition; tier: 'full' | 'lite'; nature: Object3D; material: Material }) {
+  const items = useMemo(() => boundaryDecor(scene).filter((d) => tier === 'full' || !d.detail), [scene, tier]);
+  const built = useMemo(() => {
+    const geometries = new Map<NatureModel, BufferGeometry>();
+    const groups = new Map<string, DecorDef[]>();
+    const sectorOf = (d: DecorDef) => {
+      const a = Math.atan2(d.x - scene.plaza.x, -(d.z - scene.plaza.z)) + 2 * Math.PI;
+      return Math.floor((a % (2 * Math.PI)) / ((2 * Math.PI) / BOUNDARY_SECTORS));
+    };
+    for (const d of items) {
+      const key = `${sectorOf(d)}|${d.model}`;
+      groups.set(key, [...(groups.get(key) ?? []), d]);
+    }
+    const meshes: InstancedMesh[] = [];
+    const m = new Matrix4();
+    const q = new Quaternion();
+    const up = new Vector3(0, 1, 0);
+    for (const [key, group] of groups) {
+      const model = group[0].model;
+      let geometry = geometries.get(model);
+      if (!geometry) {
+        const node = nature.getObjectByName(model);
+        if (!node) continue;
+        geometry = bakeModel(node, scene.colors.materials);
+        geometries.set(model, geometry);
+      }
+      const mesh = new InstancedMesh(geometry, material, group.length);
+      group.forEach((d, i) => {
+        const sc = scene.modelScale * (d.scale ?? 1);
+        q.setFromAxisAngle(up, d.rotation ?? 0);
+        mesh.setMatrixAt(i, m.compose(new Vector3(d.x, d.y ?? 0, d.z), q, new Vector3(sc, sc, sc)));
+      });
+      mesh.computeBoundingSphere();
+      mesh.name = `boundary-${key}`;
+      meshes.push(mesh);
+    }
+    // Blob shadows under the trees and the large shrubs, one InstancedMesh per sector.
+    const blobGeometry = new PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+    const blobMaterial = new MeshBasicMaterial({ color: '#3b2a1a', alphaMap: createBlobTexture(), transparent: true, opacity: 0.32, depthWrite: false });
+    const bySector = new Map<number, DecorDef[]>();
+    for (const d of items) {
+      if (!/^tree_|bamboo|bushLarge/.test(d.model)) continue;
+      const k = sectorOf(d);
+      bySector.set(k, [...(bySector.get(k) ?? []), d]);
+    }
+    for (const [k, group] of bySector) {
+      const mesh = new InstancedMesh(blobGeometry, blobMaterial, group.length);
+      group.forEach((d, i) => {
+        const r = (d.model.startsWith('tree_') ? 1.6 : 1.1) * (d.scale ?? 1) * 1.8;
+        q.setFromAxisAngle(up, d.rotation ?? 0);
+        mesh.setMatrixAt(i, m.compose(new Vector3(d.x, 0.045, d.z), q, new Vector3(r, 1, r)));
+      });
+      mesh.renderOrder = 1;
+      mesh.computeBoundingSphere();
+      mesh.name = `boundary-blobs-${k}`;
+      meshes.push(mesh);
+    }
+    return { meshes, geometries, blobGeometry, blobMaterial };
+  }, [items, nature, material, scene]);
+  useEffect(
+    () => () => {
+      for (const g of built.geometries.values()) g.dispose();
+      built.blobGeometry.dispose();
+      built.blobMaterial.alphaMap?.dispose();
+      built.blobMaterial.dispose();
+    },
+    [built],
+  );
+  return (
+    <>
+      {built.meshes.map((mesh) => (
+        <primitive key={mesh.name} object={mesh} />
+      ))}
     </>
   );
 }
@@ -344,6 +446,7 @@ function Sky({ scene, radius }: { scene: SceneDefinition; radius: number }) {
   );
   useFrame(({ camera }) => {
     mesh.position.copy(camera.position);
+    setSkyVisible(mesh, skyNeeded(camera as PerspectiveCamera, radius));
   });
   return <primitive object={mesh} />;
 }
