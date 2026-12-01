@@ -1,0 +1,153 @@
+/**
+ * Phase 34: camera collision (lib/jelajah/engine/camera-collision.ts). The camera never ends up inside a building or
+ * any other solid, never below the ground and never so close that it clips the character's head, in every province,
+ * from any player position, yaw, pitch and zoom; the default view at the spawn point is not changed by it.
+ */
+import { describe, expect, it } from 'vitest';
+import { frameCamera, spawnFramePoints } from '@/lib/jelajah/engine/camera';
+import {
+  CAMERA_CLEARANCE,
+  cameraSolids,
+  clearDistance,
+  houseSolids,
+  insideSolid,
+  MAX_LIFT_PITCH,
+  MIN_CAMERA_DISTANCE,
+  resolveCamera,
+  type Solid,
+} from '@/lib/jelajah/engine/camera-collision';
+import { resolveMove, sceneColliders } from '@/lib/jelajah/engine/collision';
+import { CAMERA_TARGET_HEIGHT, orbitCameraPosition, orbitDistance, orbitRayDirection, ORBIT_LIMITS } from '@/lib/jelajah/engine/orbit';
+import { SCENES } from '@/lib/jelajah/scenes';
+import type { HouseDef } from '@/lib/jelajah/scenes/types';
+
+const deg = (d: number) => (d * Math.PI) / 180;
+const ASPECTS = { phone: 390 / 780, landscape: 844 / 326, desktop: 1440 / 836 } as const;
+
+function cameraAt(feet: readonly [number, number], yaw: number, pitch: number, distance: number, fov: number, solids: readonly Solid[]) {
+  const r = resolveCamera(feet, pitch, distance, solids, (p) => orbitRayDirection(yaw, p, distance, fov));
+  return { ...r, position: orbitCameraPosition(feet, yaw, r.pitch, r.distance, fov) };
+}
+
+describe('solids', () => {
+  const house: HouseDef = { x: 0, z: 0, rotation: 0, width: 6, depth: 5, floorHeight: 1.7, wallHeight: 2.3, roofHeight: 3.4 };
+
+  it('a house is its body up to the eaves and its roof with the overhang up to the ridge', () => {
+    const [body, roof] = houseSolids(house, { kind: 'box', x: 0, z: 0.8, halfW: 3, halfD: 3.3, rotation: 0 });
+    expect(body.yMax).toBe(4);
+    expect(roof.yMin).toBeLessThan(4);
+    expect(roof.yMax).toBeGreaterThanOrEqual(4 + 3.4);
+    expect(roof.shape.kind === 'box' && roof.shape.halfW).toBeGreaterThan(3.5);
+  });
+
+  it.each(SCENES.map((s) => [s.slug, s] as const))('%s: every player collider has a solid; houses have two', (_slug, scene) => {
+    const solids = cameraSolids(scene, true);
+    const colliders = sceneColliders(scene, true);
+    // Houses and roofed pavilions: body + roof; every other collider one solid (decor, stands, the sign, the boat,
+    // the arena, the egrang track); mountains and terraces add solids without colliders.
+    const extra = (scene.structures ?? []).filter((s) => s.kind === 'mountain' || s.kind === 'terraces').length;
+    const roofed = [scene.centrepiece, scene.gamePavilion].filter((p) => p && p.style !== 'arena' && p.style !== 'egrang').length;
+    expect(solids.length).toBe(colliders.length + scene.houses.length + roofed + extra);
+    const lite = cameraSolids(scene, false);
+    expect(lite.length).toBeLessThanOrEqual(solids.length);
+  });
+});
+
+describe('clearDistance', () => {
+  const wall: Solid = { kind: 'prism', shape: { kind: 'box', x: 0, z: -5, halfW: 3, halfD: 0.5, rotation: 0 }, yMin: 0, yMax: 4 };
+  const origin = { x: 0, y: CAMERA_TARGET_HEIGHT, z: 0 };
+
+  it('stops in front of a wall on the ray, with the clearance', () => {
+    const d = clearDistance(origin, { x: 0, y: 0, z: -1 }, 20, [wall]);
+    expect(d).toBeCloseTo(4.5 - CAMERA_CLEARANCE, 9);
+  });
+
+  it('passes over a wall the rising ray clears, and beside it', () => {
+    const up = { x: 0, y: Math.sin(deg(60)), z: -Math.cos(deg(60)) };
+    expect(clearDistance(origin, up, 20, [wall])).toBe(20);
+    expect(clearDistance(origin, { x: 1, y: 0, z: 0 }, 20, [wall])).toBe(20);
+  });
+
+  it('a turned box is hit where its turned faces are', () => {
+    const turned: Solid = { kind: 'prism', shape: { kind: 'box', x: 5, z: 0, halfW: 1, halfD: 1, rotation: Math.PI / 4 }, yMin: 0, yMax: 4 };
+    expect(clearDistance(origin, { x: 1, y: 0, z: 0 }, 20, [turned], 0)).toBeCloseTo(5 - Math.SQRT2, 9);
+  });
+
+  it('a cone (distant mountain) is hit on its slope, not above it', () => {
+    const cone: Solid = { kind: 'cone', x: 0, z: -30, radius: 10, y0: 0, y1: 10 };
+    expect(clearDistance(origin, { x: 0, y: 0, z: -1 }, 40, [cone])).toBeLessThan(21);
+    const steep = { x: 0, y: Math.sin(deg(45)), z: -Math.cos(deg(45)) };
+    expect(clearDistance(origin, steep, 25, [cone])).toBe(25);
+  });
+
+  it('a solid around the target itself is ignored (nothing the camera can do about it)', () => {
+    const around: Solid = { kind: 'prism', shape: { kind: 'circle', x: 0, z: 0, r: 2 }, yMin: 0, yMax: 4 };
+    expect(clearDistance(origin, { x: 0, y: 0.5, z: 0.866 }, 10, [around])).toBe(10);
+  });
+});
+
+describe.each(SCENES.map((s) => [s.slug, s] as const))('%s', (_slug, scene) => {
+  for (const tier of ['full', 'lite'] as const) {
+    const solids = cameraSolids(scene, tier === 'full');
+    const colliders = sceneColliders(scene, tier === 'full');
+
+    it(`${tier}: the default view at the spawn point is not changed by the collision (every viewport)`, () => {
+      for (const aspect of Object.values(ASPECTS)) {
+        const frame = frameCamera(aspect, spawnFramePoints(scene));
+        const r = resolveCamera([scene.spawn.x, scene.spawn.z], frame.pitch, frame.distance, solids, (p) =>
+          orbitRayDirection(0, p, frame.distance, frame.fov),
+        );
+        expect(r).toEqual({ pitch: frame.pitch, distance: frame.distance });
+      }
+    });
+
+    it(`${tier}: from any walkable position, yaw, pitch and zoom the camera is outside every solid, above the ground and clear of the head`, () => {
+      const frame = frameCamera(ASPECTS.phone, spawnFramePoints(scene));
+      const { minX, maxX, minZ, maxZ } = scene.walkable;
+      let checked = 0;
+      for (let x = minX + 0.4; x <= maxX; x += 2) {
+        for (let z = minZ + 0.4; z <= maxZ; z += 2) {
+          // Where the player can really stand (pushed out of colliders like when walking).
+          const feet = resolveMove([x, z], [0, 0], colliders, scene.walkable);
+          for (let yawDeg = 0; yawDeg < 360; yawDeg += 45) {
+            for (const pitch of [ORBIT_LIMITS.minPitch, ORBIT_LIMITS.defaultPitch, ORBIT_LIMITS.maxPitch]) {
+              for (const zoom of [0.01, 1, 100]) {
+                const distance = orbitDistance(frame.distance, zoom);
+                const cam = cameraAt(feet, deg(yawDeg), pitch, distance, frame.fov, solids);
+                expect(insideSolid(cam.position, solids, 0)).toBe(false);
+                expect(cam.position.y).toBeGreaterThan(CAMERA_TARGET_HEIGHT);
+                expect(cam.distance).toBeGreaterThanOrEqual(MIN_CAMERA_DISTANCE - 1e-9);
+                expect(cam.distance).toBeLessThanOrEqual(ORBIT_LIMITS.maxDistance + 10);
+                expect(cam.pitch).toBeGreaterThanOrEqual(pitch);
+                expect(cam.pitch).toBeLessThanOrEqual(Math.max(pitch, MAX_LIFT_PITCH) + 1e-9);
+                checked += 1;
+              }
+            }
+          }
+        }
+      }
+      expect(checked).toBeGreaterThan(1000);
+    });
+  }
+
+  it('standing with the back to a house wall, the camera moves in front of the wall or rises over the roof', () => {
+    const solids = cameraSolids(scene, true);
+    const colliders = sceneColliders(scene, true);
+    const frame = frameCamera(ASPECTS.desktop, spawnFramePoints(scene));
+    let tested = 0;
+    for (const h of scene.houses) {
+      // Just outside the back wall (local -z), the camera looking at the wall's back = towards the house. Only houses
+      // whose back the player can reach (not the stilt houses in the sea).
+      const back = h.depth / 2 + 0.36;
+      const wanted = [h.x - Math.sin(h.rotation) * back, h.z - Math.cos(h.rotation) * back] as const;
+      const feet = resolveMove(wanted, [0, 0], colliders, scene.walkable);
+      if (Math.hypot(feet[0] - wanted[0], feet[1] - wanted[1]) > 0.3) continue;
+      tested += 1;
+      const yaw = h.rotation; // the camera offset points along (sin yaw, cos yaw): towards the house
+      const cam = cameraAt(feet, yaw, deg(25), frame.distance, frame.fov, solids);
+      expect(insideSolid(cam.position, solids, 0)).toBe(false);
+      expect(cam.pitch > deg(25) || cam.distance < frame.distance).toBe(true);
+    }
+    if (scene.slug !== 'kepulauan-riau') expect(tested).toBeGreaterThan(0);
+  });
+});

@@ -15,7 +15,8 @@
  *
  * Phase 34: the follow camera orbits the player (lib/jelajah/engine/orbit.ts: yaw 360°, clamped pitch, zoom; drag,
  * pinch, wheel, Q/E and comma/period, R), movement is relative to the camera's yaw. Yaw 0 + default pitch + zoom 1 is
- * exactly the Phase 12 view.
+ * exactly the Phase 12 view. Camera collision (lib/jelajah/engine/camera-collision.ts): the camera stops in front of
+ * houses, stands and other solids, or rises over them, and never goes below the ground.
  */
 import { Suspense, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
@@ -59,10 +60,13 @@ import {
   type InputVector,
 } from '@/lib/jelajah/engine/input';
 import {
+  approach,
+  CAMERA_TARGET_HEIGHT,
   inputToWorldYaw,
   keyYawOf,
   orbitCameraPosition,
   orbitDistance,
+  orbitRayDirection,
   resetOrbit,
   RESET_VIEW_CODE,
   ROTATE_LEFT_CODES,
@@ -71,6 +75,7 @@ import {
   type OrbitState,
 } from '@/lib/jelajah/engine/orbit';
 import { OrbitGesture } from '@/lib/jelajah/engine/orbit-gesture';
+import { CAMERA_CLEARANCE, cameraSolids, clearDistance, resolveCamera } from '@/lib/jelajah/engine/camera-collision';
 import type { SceneProt } from '@/lib/jelajah/engine/scene-prot';
 import { nearestTarget } from '@/lib/jelajah/engine/pavilion';
 import type { StandContent } from '@/lib/jelajah/engine/stands';
@@ -90,6 +95,8 @@ const WALK_SPEED = 4.2; // m/s at full input
 const TURN_SPEED = 10; // rad/s
 /** Camera follow smoothing (seconds, critically damped). */
 const FOLLOW_SMOOTH_TIME = 0.16;
+/** Phase 34: after an obstacle, the camera glides back out (and down) this smoothly; moving in or up is immediate. */
+const COLLISION_RELEASE_TIME = 0.3;
 /** Hidden-player silhouette: the site's primary colour (light theme --color-primary) and a light edge. */
 const SILHOUETTE_COLOR = '#9E3C24';
 const SILHOUETTE_OPACITY = 0.82;
@@ -487,6 +494,9 @@ function Player({
   const { actions } = useAnimations(gltf.animations, group);
   const size = useThree((s) => s.size);
   const colliders = useMemo(() => sceneColliders(scene, tier === 'full'), [scene, tier]);
+  const solids = useMemo(() => cameraSolids(scene, tier === 'full'), [scene, tier]);
+  /** Phase 34: the pitch and distance the collision allowed last frame (null = not yet). */
+  const collision = useRef<{ pitch: number; distance: number } | null>(null);
   const state = useRef({
     pos: [scene.spawn.x, scene.spawn.z] as Vec2,
     heading: scene.spawn.rotation,
@@ -750,9 +760,27 @@ function Player({
         if (pose.done) i.active = false;
       }
     }
-    const p = orbitCameraPosition([f.x.value, f.z.value], view.yaw, pitch, distance, frame.fov);
+    // Camera collision: in front of the first solid on the ray from the chest, or higher when that is too close.
+    // Moving in or up is immediate (never inside a wall), moving back out or down glides; the eased pose is checked
+    // again so it never enters a solid either.
+    const feet = [f.x.value, f.z.value] as const;
+    const rayDir = (pp: number) => orbitRayDirection(view.yaw, pp, distance, frame.fov);
+    const allowed = resolveCamera(feet, pitch, distance, solids, rayDir);
+    const last = collision.current;
+    let camPitch = allowed.pitch;
+    let camDistance = allowed.distance;
+    if (last && !reducedMotion) {
+      if (allowed.pitch < last.pitch) camPitch = approach(last.pitch, allowed.pitch, COLLISION_RELEASE_TIME, dt);
+      if (allowed.distance > last.distance) camDistance = approach(last.distance, allowed.distance, COLLISION_RELEASE_TIME, dt);
+      if (camPitch !== allowed.pitch) {
+        const origin = { x: feet[0], y: CAMERA_TARGET_HEIGHT, z: feet[1] };
+        camDistance = Math.min(camDistance, Math.max(clearDistance(origin, rayDir(camPitch), camDistance, solids, CAMERA_CLEARANCE), allowed.distance));
+      }
+    }
+    collision.current = { pitch: camPitch, distance: camDistance };
+    const p = orbitCameraPosition(feet, view.yaw, camPitch, camDistance, frame.fov);
     cam.position.set(p.x, p.y, p.z);
-    cam.rotation.set(-pitch, view.yaw, 0, 'YXZ');
+    cam.rotation.set(-camPitch, view.yaw, 0, 'YXZ');
     if (reportedYaw.current !== view.yaw) {
       reportedYaw.current = view.yaw;
       latest.current.onViewYaw?.(view.yaw);
