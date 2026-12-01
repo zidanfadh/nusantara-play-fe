@@ -47,7 +47,11 @@ export function addKrongBade(ctx: HouseContext) {
   };
   const ph = wh - 0.42;
   for (const z of posts(2 * hd)) for (const s of [-1, 1]) b.box(m, 0.06, ph, 0.12, s * (hw + 0.03), fh + ph / 2, z, c.wood);
-  for (const x of posts(2 * hw)) for (const s of [-1, 1]) b.box(m, 0.12, wh, 0.06, x, fh + wh / 2, s * (hd + 0.03), c.wood);
+  for (const x of posts(2 * hw)) {
+    // The corner posts stop under the slope like the side posts (the roof meets the wall plane at the corners).
+    const h = Math.abs(x) > hw - 0.3 ? ph : wh;
+    for (const s of [-1, 1]) b.box(m, 0.12, h, 0.06, x, fh + h / 2, s * (hd + 0.03), c.wood);
+  }
 
   // The baluster strip between the mid band and the top band (front and both sides; the back plain).
   const stripY = mid + 0.06;

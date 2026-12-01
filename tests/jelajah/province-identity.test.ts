@@ -70,7 +70,7 @@ const MOVED: Record<string, readonly Moved[]> = {
 /** Phase 35: the fields that changed, per province (reasons in the header and the comments). */
 const PHASE_35: Record<string, Record<string, string | null>> = {
   // Krong Bade houses (rumah utama + 2 variants) with their ladders; detail decor kept out of the longer houses.
-  aceh: { village: '272754f708bbf46e', colliders: '6f86f8e700ca2be8', scene: 'ac91426a0e8deb37' },
+  aceh: { village: 'a7d6f28e11963137', colliders: '6f86f8e700ca2be8', scene: 'ac91426a0e8deb37' },
   // Joglo houses (rumah utama + 2 variants) with their stairs; a bamboo grove and a pot moved aside (MOVED below).
   'jawa-tengah': { village: '46d6c3e4f55a12dd', colliders: '3e9dd9f0c26c8dde', scene: 'e85808af0c4d6252' },
   // Belah Bubung houses (rumah utama on land + 4 variants, three of them on stilts in the sea) with their stairs; a
