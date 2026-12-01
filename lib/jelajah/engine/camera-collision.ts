@@ -17,17 +17,19 @@
  * colliders); wider parts (roof overhangs, a board, a bowsprit) start above the chest. Otherwise the orbit target would
  * be inside a solid and the camera could not avoid it (tested for every standable position).
  *
- * NEXT PHASES: houses get their shapes from `houseSolids` (footprint + roof overhang + heights from HouseDef), so new
- * house models only need to keep HouseDef's sizes honest or replace that one function. Tree canopies are left out on
+ * NEXT PHASES: houses get their shapes from `houseSolids` (footprint + roof overhang + heights from HouseDef; since
+ * Phase 35 the rumah adat styles take their footprint and roof span from lib/jelajah/rumah-adat), so new house models
+ * only need to keep HouseDef's sizes and their spec honest. Tree canopies are left out on
  * purpose (the silhouette shows the player behind them); trunks and other blocking decor are in.
  */
 import type { DecorDef, HouseDef, NatureModel, PavilionDef, SceneDefinition, StructureDef } from '@/lib/jelajah/scenes/types';
 import { CAMERA_TARGET_HEIGHT, ORBIT_LIMITS } from './orbit';
 import type { Vec3 } from './camera';
+import { houseRoofSpan, isRumahAdat } from '@/lib/jelajah/rumah-adat';
 import {
   boatSize,
   distanceToCollider,
-  HOUSE_STAIRS_DEPTH,
+  houseColliders,
   OPEN_HALL_FLOOR,
   pavilionCollider,
   standCollider,
@@ -145,18 +147,34 @@ function grow(shape: Collider, by: number): Collider {
   return shape.kind === 'circle' ? { ...shape, r: shape.r + by } : { ...shape, halfW: shape.halfW + by, halfD: shape.halfD + by };
 }
 
-/** A house: the body (walls and stairs, like the player collider) and the roof with its overhang. */
-export function houseSolids(h: HouseDef, body: BoxCollider): PrismSolid[] {
+/**
+ * A house: the body (its player colliders: walls, and for the rumah adat styles one box per stair) up to the eaves, and
+ * the roof with its overhang. Phase 35: the rumah adat styles take the roof's extent from their spec (lowest eave,
+ * ridge ornament, reach: `houseRoofSpan`); stairs are solids up to the floor plus their railing. The older styles are
+ * unchanged (roof HOUSE_ROOF_OVERHANG beyond the walls, from 0.5 m below the eaves).
+ */
+export function houseSolids(h: HouseDef): PrismSolid[] {
   const eave = h.floorHeight + h.wallHeight;
-  const roof: BoxCollider = {
-    kind: 'box',
-    x: h.x,
-    z: h.z,
-    halfW: h.width / 2 + HOUSE_ROOF_OVERHANG,
-    halfD: h.depth / 2 + HOUSE_ROOF_OVERHANG,
-    rotation: h.rotation,
-  };
-  return [prism(body, -(h.stiltDepth ?? 0), eave), prism(roof, eave - 0.5, eave + h.roofHeight + 0.6)];
+  const bottom = -(h.stiltDepth ?? 0);
+  const [body, ...stairs] = houseColliders(h);
+  if (!isRumahAdat(h.style)) {
+    const roof: BoxCollider = {
+      kind: 'box',
+      x: h.x,
+      z: h.z,
+      halfW: h.width / 2 + HOUSE_ROOF_OVERHANG,
+      halfD: h.depth / 2 + HOUSE_ROOF_OVERHANG,
+      rotation: h.rotation,
+    };
+    return [prism(body, bottom, eave), prism(roof, eave - 0.5, eave + h.roofHeight + 0.6)];
+  }
+  const span = houseRoofSpan(h);
+  const roof: BoxCollider = { ...body, halfW: body.halfW + span.reach, halfD: body.halfD + span.reach };
+  return [
+    prism(body, bottom, eave),
+    ...stairs.map((s) => prism(s, 0, h.floorHeight + 1.1)),
+    prism(roof, span.bottom, span.top),
+  ];
 }
 
 /**
@@ -228,18 +246,7 @@ function decorSolid(d: DecorDef, modelScale: number): PrismSolid | null {
  */
 export function cameraSolids(scene: SceneDefinition, includeDetail = true): Solid[] {
   const out: Solid[] = [];
-  for (const h of scene.houses) {
-    const shift = HOUSE_STAIRS_DEPTH / 2; // as in sceneColliders: the stairs block too
-    const body: BoxCollider = {
-      kind: 'box',
-      x: h.x + Math.sin(h.rotation) * shift,
-      z: h.z + Math.cos(h.rotation) * shift,
-      halfW: h.width / 2,
-      halfD: h.depth / 2 + shift,
-      rotation: h.rotation,
-    };
-    out.push(...houseSolids(h, body));
-  }
+  for (const h of scene.houses) out.push(...houseSolids(h));
   for (const s of scene.stands) {
     // The stand as the player's collider, and its roof with the overhang above the eaves (2.5 m).
     out.push(prism(standCollider(s), 0, STAND_ROOF_TOP + 0.15));

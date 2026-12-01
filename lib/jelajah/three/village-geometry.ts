@@ -18,6 +18,8 @@ import { Builder, flat, placement, v } from './mesh-builder';
 import { WATER_Y } from './water-level';
 import { addGableRoof, GABLE_STYLES } from './house-roofs';
 import { addStructures } from './structures';
+import { isRumahAdat } from '@/lib/jelajah/rumah-adat';
+import { addRumahAdat } from './rumah-adat';
 
 /** Water surface height (ground = 0). */
 export { WATER_Y };
@@ -98,7 +100,12 @@ export function soffitColor(roof: string): Color {
   return new Color(roof).multiplyScalar(0.62);
 }
 
-function addHouse(b: Builder, h: HouseDef, scene: SceneDefinition) {
+function addHouse(b: Builder, h: HouseDef, scene: SceneDefinition, lite: boolean) {
+  // Phase 35: the rumah adat styles have their own builders (lib/jelajah/three/rumah-adat/).
+  if (isRumahAdat(h.style)) {
+    addRumahAdat(b, h, lite);
+    return;
+  }
   const c = scene.colors;
   const m = placement(h.x, h.z, h.rotation);
   const post = new Color(c.housePost);
@@ -340,11 +347,16 @@ function addOpenPavilion(b: Builder, p: PavilionDef, scene: SceneDefinition) {
   addSoffit(b, m, S + 1.9, S + 1.9, y0 - 0.05, soffitColor(c.houseRoof));
 }
 
-/** Ground + plaza + paths + banks + houses + stands (+ centrepiece): one geometry with vertex colours. */
-export function buildVillageGeometry(scene: SceneDefinition): BufferGeometry {
+/**
+ * Ground + plaza + paths + banks + houses + stands (+ centrepiece): one geometry with vertex colours.
+ * Phase 35: `lite` = the lite tier's houses (the rumah adat styles with fewer ornament pieces, same silhouettes; the
+ * older styles and everything else are the same on both tiers).
+ */
+export function buildVillageGeometry(scene: SceneDefinition, opts: { lite?: boolean } = {}): BufferGeometry {
   const b = new Builder();
+  const lite = opts.lite ?? false;
   addGround(b, scene);
-  for (const h of scene.houses) addHouse(b, h, scene);
+  for (const h of scene.houses) addHouse(b, h, scene, lite);
   for (const s of scene.stands) addStand(b, s, scene);
   if (scene.centrepiece) addPavilion(b, scene.centrepiece, scene);
   if (scene.gameSoon) addGameSoonPost(b, scene.gameSoon, scene);

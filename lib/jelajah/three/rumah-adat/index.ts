@@ -1,0 +1,21 @@
+/**
+ * Rumah adat builders (Phase 35): one module per style, registered here. `addRumahAdat` appends a house to the
+ * village mesh builder at the detail level of the house (rumah utama or variant) and the tier (full or lite).
+ * Only imported by lib/jelajah/three/* (three.js isolation).
+ */
+import type { RumahAdatStyle } from '@/lib/jelajah/rumah-adat';
+import type { HouseDef } from '@/lib/jelajah/scenes/types';
+import type { Builder } from '../mesh-builder';
+import { houseContext, type HouseContext } from './common';
+import { addKrongBade } from './krong-bade';
+
+const BUILDERS: Partial<Record<RumahAdatStyle, (ctx: HouseContext) => void>> = {
+  'krong-bade': addKrongBade,
+};
+
+export function addRumahAdat(b: Builder, h: HouseDef, lite: boolean) {
+  const style = h.style as RumahAdatStyle;
+  const build = BUILDERS[style];
+  if (!build) throw new Error(`no builder for the house style ${style}`);
+  build(houseContext(b, h, lite));
+}

@@ -173,7 +173,8 @@ describe('Aceh', () => {
     expect(scene.provinsiKode).toBe('11');
     expect(scene.waterStyle).toBe('none');
     expect(buildWaterGeometry(scene, true)).toBeNull();
-    expect(scene.houses.every((h) => h.style === 'aceh' && h.floorHeight >= 2 && h.width > h.depth)).toBe(true);
+    // Phase 35: Krong Bade after the reference: the entrance gable faces the plaza, the long body runs away from it.
+    expect(scene.houses.every((h) => h.style === 'krong-bade' && h.floorHeight >= 2 && h.depth > h.width)).toBe(true);
     expect(scene.decor.filter((d) => d.model.startsWith('tree_palm') && d.collide).length).toBeGreaterThanOrEqual(8);
   });
 

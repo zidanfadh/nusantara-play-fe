@@ -3,7 +3,8 @@
  * on the ground plane, a rectangular walkable area, and push-out resolution (which also gives sliding
  * along walls). Pure functions, unit-tested.
  */
-import type { PavilionDef, RectBounds, SceneDefinition, StructureDef, Vec2 } from '@/lib/jelajah/scenes/types';
+import { isRumahAdat, rumahAdatFootprint } from '@/lib/jelajah/rumah-adat';
+import type { HouseDef, PavilionDef, RectBounds, SceneDefinition, StructureDef, Vec2 } from '@/lib/jelajah/scenes/types';
 import { gameSoonCollider } from './game-soon';
 
 export interface CircleCollider {
@@ -187,21 +188,30 @@ export function standCollider(stand: { x: number; z: number; rotation: number })
   };
 }
 
-/** Every collider of a scene: houses (incl. stairs), stands and the decor items that block. */
-export function sceneColliders(scene: SceneDefinition, includeDetail = true): Collider[] {
-  const out: Collider[] = [];
-  for (const h of scene.houses) {
-    // Box centre shifted forward by half the stairs depth, so the stairs block too.
-    const shift = HOUSE_STAIRS_DEPTH / 2;
-    out.push({
+/**
+ * The colliders of one house. The older procedural styles: one box, its centre shifted forward by half the stairs
+ * depth so the stairs block too (unchanged since Phase 11). Phase 35 rumah adat styles: the body plus one box per
+ * stair (lib/jelajah/rumah-adat `rumahAdatFootprint`; stairs are solid, the engine has no heights).
+ */
+export function houseColliders(h: HouseDef): BoxCollider[] {
+  if (isRumahAdat(h.style)) return rumahAdatFootprint(h);
+  const shift = HOUSE_STAIRS_DEPTH / 2;
+  return [
+    {
       kind: 'box',
       x: h.x + Math.sin(h.rotation) * shift,
       z: h.z + Math.cos(h.rotation) * shift,
       halfW: h.width / 2,
       halfD: h.depth / 2 + shift,
       rotation: h.rotation,
-    });
-  }
+    },
+  ];
+}
+
+/** Every collider of a scene: houses (incl. stairs), stands and the decor items that block. */
+export function sceneColliders(scene: SceneDefinition, includeDetail = true): Collider[] {
+  const out: Collider[] = [];
+  for (const h of scene.houses) out.push(...houseColliders(h));
   for (const s of scene.stands) out.push(standCollider(s));
   if (scene.centrepiece) out.push(pavilionCollider(scene.centrepiece));
   for (const d of scene.decor) {

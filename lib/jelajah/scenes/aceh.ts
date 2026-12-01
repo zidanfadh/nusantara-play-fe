@@ -3,6 +3,9 @@
  * gables and a carved band under the eaves (a loose low-poly hint), around a packed-earth plaza with a raised open
  * hall in the middle; many coconut palms, low hills in the warm haze. No water.
  *
+ * Phase 35: the houses are Krong Bade after the design team's reference (lib/jelajah/rumah-adat/krong-bade.ts): the
+ * rumah utama in the north-west slot, two smaller variants; each entrance gable faces the plaza.
+ *
  * Aceh has a published PROT but no playable game yet: a "Game segera hadir" sign stands next to stand 1.
  *
  * Only `import type` here (see types.ts). No cultural facts: visible text comes from PROT data or neutral UI text.
@@ -36,24 +39,26 @@ function seeded(seed: number) {
   };
 }
 
-function longHouse(x: number, z: number, width = 8.4, depth = 4.6): HouseDef {
+/** Phase 35: a Krong Bade, the entrance gable towards the plaza and the long body (depth) running away from it. */
+function krongBade(x: number, z: number, main: boolean, width: number, depth: number): HouseDef {
   return {
     x,
     z,
     rotation: facing(x, z, PLAZA.x, PLAZA.z),
     width,
     depth,
-    floorHeight: 2.3,
-    wallHeight: 2.2,
-    roofHeight: 2.9,
-    style: 'aceh',
+    floorHeight: main ? 2.4 : 2.2,
+    wallHeight: main ? 2.4 : 2.2,
+    roofHeight: main ? 3.8 : 3.2,
+    style: 'krong-bade',
+    ...(main ? { main: true } : {}),
   };
 }
 
 // Order = assignment order of the PROT (sorted by name): SE (nearest to the spawn), SW, NE.
 const stands: StandDef[] = [140, 220, 40].map(ringStand);
 
-const houses: HouseDef[] = [longHouse(-15.5, -3.5), longHouse(15.5, -5), longHouse(-15, 11.5, 7.6, 4.4)];
+const houses: HouseDef[] = [krongBade(-16.4, -3.6, true, 6.4, 10), krongBade(16.2, -5, false, 5.2, 8), krongBade(-15.6, 12, false, 5, 7.6)];
 
 const decor: DecorDef[] = [
   // Coconut palms: around the plaza and the houses (block the player).
@@ -114,7 +119,7 @@ for (let tries = 0; placed < 70 && tries < 600; tries += 1) {
   const z = -12 + rand() * 31;
   if (Math.hypot(x - PLAZA.x, z - PLAZA.z) < STAND_RING + 2.2) continue;
   if (Math.abs(x) < 2 && z > 7) continue;
-  if (houses.some((h) => Math.hypot(x - h.x, z - h.z) < 5.5)) continue;
+  if (houses.some((h) => Math.hypot(x - h.x, z - h.z) < Math.max(5.5, Math.max(h.width, h.depth) / 2 + 1.8))) continue;
   decor.push({
     model: DETAILS[placed % DETAILS.length],
     x: round(x),

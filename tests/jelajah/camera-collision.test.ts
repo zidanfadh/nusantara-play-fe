@@ -42,7 +42,7 @@ describe('solids', () => {
   const house: HouseDef = { x: 0, z: 0, rotation: 0, width: 6, depth: 5, floorHeight: 1.7, wallHeight: 2.3, roofHeight: 3.4 };
 
   it('a house is its body up to the eaves and its roof with the overhang up to the ridge', () => {
-    const [body, roof] = houseSolids(house, { kind: 'box', x: 0, z: 0.8, halfW: 3, halfD: 3.3, rotation: 0 });
+    const [body, roof] = houseSolids(house);
     expect(body.yMax).toBe(4);
     expect(roof.yMin).toBeLessThan(4);
     expect(roof.yMax).toBeGreaterThanOrEqual(4 + 3.4);

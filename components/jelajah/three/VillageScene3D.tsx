@@ -186,7 +186,8 @@ interface AnimatedInstances {
 function World({ scene, tier, animate }: { scene: SceneDefinition; tier: 'full' | 'lite'; animate: boolean }) {
   const { scene: nature } = useGLTF(scene.assets.nature, false, true);
 
-  const village = useMemo(() => buildVillageGeometry(scene), [scene]);
+  // Phase 35: the lite tier builds the rumah adat houses with fewer ornament pieces (same silhouettes).
+  const village = useMemo(() => buildVillageGeometry(scene, { lite: tier === 'lite' }), [scene, tier]);
   const surroundings = useMemo(() => buildSurroundingsGeometry(scene), [scene]);
   const water = useMemo(() => buildWaterGeometry(scene, tier === 'full'), [scene, tier]);
   const material = useMemo(() => new MeshLambertMaterial({ vertexColors: true }), []);

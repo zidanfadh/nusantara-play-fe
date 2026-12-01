@@ -11,10 +11,18 @@
  * boat's bulwarks), for the orbit camera. Everything else in the mesh is unchanged: without those faces it hashes to
  * the Phase 23 value (second test). `scene` = the new `surroundings` data (boundary planting, horizon hills; nothing of
  * it in the first view), added per province.
+ *
+ * Phase 35 (intentional changes, per province in PHASE_35 with the reason): the houses of Aceh, Kepulauan Riau and
+ * Jawa Tengah became rumah adat after the design team's references (`village`, `colliders`: the houses and their
+ * stairs; `scene`: the house data and decor moved aside), and every village got a gate (`village`, `colliders`,
+ * `scene`). For those provinces the Phase 34 soffit check no longer applies (the houses were replaced); instead the
+ * village mesh and the colliders built WITHOUT the houses and the gate hash exactly to the values recorded on `main`
+ * (8702be2) in WITHOUT_HOUSES, so nothing else in the village moved.
  */
 import { describe, expect, it } from 'vitest';
 import { spawnFramePoints } from '@/lib/jelajah/engine/camera';
 import { sceneColliders } from '@/lib/jelajah/engine/collision';
+import type { SceneDefinition } from '@/lib/jelajah/scenes/types';
 import { findScene } from '@/lib/jelajah/scenes';
 import { buildVillageGeometry, buildWaterGeometry } from '@/lib/jelajah/three/village-geometry';
 import { hashGeometry, hashJson, withoutSoffits } from './fingerprint-helpers';
@@ -36,11 +44,34 @@ const PHASE_34: Record<string, Record<string, string | null>> = {
   'sulawesi-selatan': { village: '3fde5b976bce2f91', scene: '0ca1b434fb5a4cdb' },
 };
 
+/** Phase 35: recorded on `main` (8702be2) with `houses: []` (and no gate). */
+const WITHOUT_HOUSES: Record<string, { village: string; colliders: string }> = {
+  'kepulauan-riau': { village: '7a50db4dea627490', colliders: 'aac9a95bb1e9c97b' },
+  aceh: { village: '847f171fe34f8dc8', colliders: 'd27b6b88f0be152d' },
+  'jawa-tengah': { village: '10785a36763ab074', colliders: '8a88156d7cc2868c' },
+  'sulawesi-selatan': { village: 'f07e0e61ec91086f', colliders: 'cb5eade4d33dc39c' },
+};
+
+/** Phase 35: the fields that changed, per province (reasons in the header and the comments). */
+const PHASE_35: Record<string, Record<string, string | null>> = {
+  // Krong Bade houses (rumah utama + 2 variants) with their ladders; detail decor kept out of the longer houses.
+  aceh: { village: 'db7a872391a42b43', colliders: 'c460f1f411ef09de', scene: 'cad0d67fb3525e14' },
+};
+
+const bare = (scene: SceneDefinition): SceneDefinition => ({ ...scene, houses: [], gate: undefined });
+
 describe.each(Object.keys(FINGERPRINTS))('%s fingerprints (Phase 23)', (slug) => {
-  it('Phase 34: without the roof undersides (and the bulwarks) the village mesh is exactly the Phase 23 one', () => {
-    const scene = findScene(slug)!;
-    expect(hashGeometry(withoutSoffits(buildVillageGeometry(scene), scene))).toBe(FINGERPRINTS[slug].village);
-  });
+  if (PHASE_35[slug]) {
+    it('Phase 35: without the houses and the gate, the village mesh and the colliders are exactly those on main', () => {
+      const scene = bare(findScene(slug)!);
+      expect({ village: hashGeometry(buildVillageGeometry(scene)), colliders: hashJson(sceneColliders(scene, true)) }).toEqual(WITHOUT_HOUSES[slug]);
+    });
+  } else {
+    it('Phase 34: without the roof undersides (and the bulwarks) the village mesh is exactly the Phase 23 one', () => {
+      const scene = findScene(slug)!;
+      expect(hashGeometry(withoutSoffits(buildVillageGeometry(scene), scene))).toBe(FINGERPRINTS[slug].village);
+    });
+  }
 
   it('same merged village mesh, water, colliders, camera framing and scene data', () => {
     const scene = findScene(slug)!;
@@ -51,6 +82,6 @@ describe.each(Object.keys(FINGERPRINTS))('%s fingerprints (Phase 23)', (slug) =>
       colliders: hashJson(sceneColliders(scene, true)),
       framePoints: hashJson(spawnFramePoints(scene)),
       scene: hashJson(scene),
-    }).toEqual({ ...FINGERPRINTS[slug], ...PHASE_34[slug] });
+    }).toEqual({ ...FINGERPRINTS[slug], ...PHASE_34[slug], ...PHASE_35[slug] });
   });
 });
