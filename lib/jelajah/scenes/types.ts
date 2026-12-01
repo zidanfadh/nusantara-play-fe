@@ -13,6 +13,7 @@
  * so the Sumatera Selatan data and its 3D output stay exactly the same (tests/jelajah/sumatera-selatan-identity.test.ts).
  */
 import type { GameVariant, JelajahGame } from '@/lib/games/links';
+import type { RumahAdatStyle } from '@/lib/jelajah/rumah-adat/types';
 
 /** Nature Kit model names available in the scene assets (see scripts/optimize-jelajah-assets.mjs). */
 export type NatureModel =
@@ -57,8 +58,12 @@ export interface RectBounds {
 /**
  * Roof and detail style of a procedural house (Phase 22). `limas` = the Phase 11 two-tier hip roof (default). The UI
  * never names a style; the styles are loose, low-poly hints ("terinspirasi"), not reconstructions.
+ *
+ * Phase 35: the rumah adat styles (`RumahAdatStyle`: krong-bade, rumah-limas, joglo, belah-bubung) are built after the
+ * design team's reference renders (lib/jelajah/rumah-adat/); the Phase 22 styles stay for Sulawesi Selatan (bugis) and
+ * any scene without a reference.
  */
-export type HouseStyle = 'limas' | 'malay' | 'aceh' | 'bugis';
+export type HouseStyle = 'limas' | 'malay' | 'aceh' | 'bugis' | RumahAdatStyle;
 
 /** Raised house (rumah panggung), built procedurally. Described in the UI only as "terinspirasi rumah limas". */
 export interface HouseDef {
@@ -78,6 +83,24 @@ export interface HouseDef {
   stiltDepth?: number;
   /** Phase 22: stairs up to the door (default true). */
   stairs?: boolean;
+  /**
+   * Phase 35 (rumah adat styles only): the village's rumah utama, built closely after the reference with every
+   * ornament; the other houses of the style are smaller variants with fewer ornaments.
+   */
+  main?: boolean;
+}
+
+/**
+ * Phase 35: the village gate (gapura) where the entrance path leaves the village, in the style of the village's houses
+ * (`bugis` = the Phase 22 Sulawesi Selatan gable). Local +z faces into the village; the path runs between the pillars.
+ */
+export interface GateDef {
+  x: number;
+  z: number;
+  rotation: number;
+  style: RumahAdatStyle | 'bugis';
+  /** Clear opening between the pillars (default GATE_OPENING, lib/jelajah/rumah-adat). */
+  opening?: number;
 }
 
 /** A PROT stand (procedural wooden pavilion). Size is fixed by the engine (STAND_SIZE). */
@@ -285,5 +308,7 @@ export interface SceneDefinition {
   fog?: { near: number; far: number };
   /** Phase 34: boundary planting, horizon hills and the sky (see SurroundingsDef). */
   surroundings?: SurroundingsDef;
+  /** Phase 35: the village gate at the entrance (outside the first view). */
+  gate?: GateDef;
   colors: SceneColors;
 }

@@ -32,8 +32,11 @@ export interface GableOptions {
   eaveBand: boolean;
 }
 
+/** The Phase 22 gable styles (Phase 35's rumah adat styles have their own builders in ./rumah-adat/). */
+export type GableStyle = Extract<HouseStyle, 'malay' | 'aceh' | 'bugis'>;
+
 /** One preset per gable style. */
-export const GABLE_STYLES: Readonly<Record<Exclude<HouseStyle, 'limas'>, GableOptions>> = {
+export const GABLE_STYLES: Readonly<Record<GableStyle, GableOptions>> = {
   // Kepulauan Riau: a gable along the house with crossed ridge ends.
   malay: { axis: 'x', overhang: 0.6, endOverhang: 0.3, crossedEnds: 1.2, gablePanel: false, tiers: 0, eaveBand: false },
   // Aceh: a long, steep gable with decorated gable panels and a carved band under the eaves.
