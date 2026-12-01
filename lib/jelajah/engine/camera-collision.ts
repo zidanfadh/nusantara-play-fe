@@ -22,10 +22,10 @@
  * only need to keep HouseDef's sizes and their spec honest. Tree canopies are left out on
  * purpose (the silhouette shows the player behind them); trunks and other blocking decor are in.
  */
-import type { DecorDef, HouseDef, NatureModel, PavilionDef, SceneDefinition, StructureDef } from '@/lib/jelajah/scenes/types';
+import type { DecorDef, GateDef, HouseDef, NatureModel, PavilionDef, SceneDefinition, StructureDef } from '@/lib/jelajah/scenes/types';
 import { CAMERA_TARGET_HEIGHT, ORBIT_LIMITS } from './orbit';
 import type { Vec3 } from './camera';
-import { houseRoofSpan, isRumahAdat } from '@/lib/jelajah/rumah-adat';
+import { gateFootprint, gatePillarX, GATE_CLEAR_HEIGHT, GATE_HEIGHT, GATE_PILLAR, GATE_ROOF_REACH, houseRoofSpan, isRumahAdat } from '@/lib/jelajah/rumah-adat';
 import {
   boatSize,
   distanceToCollider,
@@ -269,8 +269,18 @@ export function cameraSolids(scene: SceneDefinition, includeDetail = true): Soli
     out.push(prism(board, GAME_SOON_BOARD.centerY - GAME_SOON_BOARD.height / 2 - 0.2, top));
   }
   for (const s of scene.structures ?? []) out.push(...structureSolids(s));
+  if (scene.gate) out.push(...gateSolids(scene.gate));
   out.push(...cameraAreaWalls(scene));
   return out;
+}
+
+/**
+ * Phase 35: the village gate: its pillars (the colliders) up to the lintel, and the lintel with its roof above the
+ * player's head, reaching GATE_ROOF_REACH beyond the pillars.
+ */
+export function gateSolids(g: GateDef): PrismSolid[] {
+  const top: BoxCollider = { kind: 'box', x: g.x, z: g.z, halfW: gatePillarX(g) + GATE_PILLAR / 2 + GATE_ROOF_REACH, halfD: GATE_PILLAR / 2 + GATE_ROOF_REACH, rotation: g.rotation };
+  return [...gateFootprint(g).map((p) => prism(p, 0, GATE_CLEAR_HEIGHT)), prism(top, GATE_CLEAR_HEIGHT - 0.2, GATE_HEIGHT[g.style] + 0.3)];
 }
 
 /** Parameter interval [t0, t1] where the horizontal ray (o + d t) is inside a circle or a turned box; null if never. */

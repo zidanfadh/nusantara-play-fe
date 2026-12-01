@@ -167,6 +167,9 @@ export const ACEH_SCENE: SceneDefinition = {
   decor,
   fog: { near: 34, far: 110 },
   // Phase 34: palms and shrubs all around (the mountains stay beyond the northern row), dry hills from east to west.
+  // Phase 35: the village gate in the style of the houses, where the entrance path leaves the village through the southern
+  // boundary (behind the first-view camera: it shows when the camera turns round).
+  gate: { x: 0, z: 33.6, rotation: Math.PI, style: 'krong-bade' },
   surroundings: {
     boundary: {
       seed: 1134,

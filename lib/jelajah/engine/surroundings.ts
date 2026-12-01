@@ -24,6 +24,8 @@ export const BOUNDARY_ROWS = { hedge: 1.6, trees: [4.6, 10.5] } as const;
 export const BOUNDARY_SPACING = { hedge: 2.6, trees: 4.8 } as const;
 /** Keep-out distances (metres): from other decor, from paths (beyond their half width), from houses and stands. */
 export const BOUNDARY_CLEARANCE = { decor: 2.2, path: 1.6, building: 2.5 } as const;
+/** Phase 35: no boundary plant within this distance of the village gate's centre (its roof spans about ±3.4 m). */
+export const GATE_KEEP_CLEAR = 4.6;
 
 /**
  * Viewport shapes (width / height of the canvas) whose first view must stay unchanged: portrait phones, a tablet,
@@ -116,6 +118,8 @@ function freeSpot(scene: SceneDefinition, x: number, z: number, placed: readonly
   for (const p of scene.paths) if (distanceToSegment(x, z, p.from, p.to) < p.width / 2 + BOUNDARY_CLEARANCE.path) return false;
   for (const h of scene.houses) if (Math.hypot(x - h.x, z - h.z) < Math.max(h.width, h.depth) / 2 + BOUNDARY_CLEARANCE.building) return false;
   for (const s of scene.stands) if (Math.hypot(x - s.x, z - s.z) < 2 + BOUNDARY_CLEARANCE.building) return false;
+  // Phase 35: the village gate stands in the hedge line; plants keep clear of its roof.
+  if (scene.gate && Math.hypot(x - scene.gate.x, z - scene.gate.z) < GATE_KEEP_CLEAR) return false;
   for (const s of scene.structures ?? []) if (structureBlocks(s, x, z)) return false;
   for (const d of [...scene.decor, ...placed]) if (Math.hypot(x - d.x, z - d.z) < BOUNDARY_CLEARANCE.decor) return false;
   return true;

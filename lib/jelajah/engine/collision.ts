@@ -3,7 +3,7 @@
  * on the ground plane, a rectangular walkable area, and push-out resolution (which also gives sliding
  * along walls). Pure functions, unit-tested.
  */
-import { isRumahAdat, rumahAdatFootprint } from '@/lib/jelajah/rumah-adat';
+import { gateFootprint, isRumahAdat, rumahAdatFootprint } from '@/lib/jelajah/rumah-adat';
 import type { HouseDef, PavilionDef, RectBounds, SceneDefinition, StructureDef, Vec2 } from '@/lib/jelajah/scenes/types';
 import { gameSoonCollider } from './game-soon';
 
@@ -224,6 +224,8 @@ export function sceneColliders(scene: SceneDefinition, includeDetail = true): Co
   for (const s of scene.structures ?? []) out.push(...structureColliders(s));
   // Phase 23 (appended last, so scenes without it keep the same list).
   if (scene.gamePavilion) out.push(pavilionCollider(scene.gamePavilion));
+  // Phase 35 (appended last): the gate's two pillars (outside the walkable area; for completeness).
+  if (scene.gate) out.push(...gateFootprint(scene.gate));
   return out;
 }
 

@@ -178,6 +178,9 @@ export const KEPULAUAN_RIAU_SCENE: SceneDefinition = {
   stands,
   decor,
   // Phase 34: the sea is the boundary to the north; coastal palms and shrubs on the land sides, green hills inland.
+  // Phase 35: the village gate in the style of the houses, where the entrance path leaves the village through the southern
+  // boundary (behind the first-view camera: it shows when the camera turns round).
+  gate: { x: 0, z: 36.5, rotation: Math.PI, style: 'belah-bubung' },
   surroundings: {
     boundary: {
       seed: 2134,

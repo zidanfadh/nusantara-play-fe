@@ -70,28 +70,32 @@ const MOVED: Record<string, readonly Moved[]> = {
 /** Phase 35: the fields that changed, per province (reasons in the header and the comments). */
 const PHASE_35: Record<string, Record<string, string | null>> = {
   // Krong Bade houses (rumah utama + 2 variants) with their ladders; detail decor kept out of the longer houses.
-  aceh: { village: 'db7a872391a42b43', colliders: 'c460f1f411ef09de', scene: 'cad0d67fb3525e14' },
+  aceh: { village: '272754f708bbf46e', colliders: '6f86f8e700ca2be8', scene: 'ac91426a0e8deb37' },
   // Joglo houses (rumah utama + 2 variants) with their stairs; a bamboo grove and a pot moved aside (MOVED below).
-  'jawa-tengah': { village: 'c20a53249df484d1', colliders: '56a3679ffff8ce23', scene: 'db1180565ba7fa6e' },
+  'jawa-tengah': { village: '46d6c3e4f55a12dd', colliders: '3e9dd9f0c26c8dde', scene: 'e85808af0c4d6252' },
   // Belah Bubung houses (rumah utama on land + 4 variants, three of them on stilts in the sea) with their stairs; a
-  // bush and a pot moved aside (MOVED below).
-  'kepulauan-riau': { village: '7ab4d578e0377357', colliders: '53df47dd97a297aa', scene: '0fd736331e841626' },
+  // bush and a pot moved aside (MOVED below). Every entry here also includes the village gate.
+  'kepulauan-riau': { village: 'f60ed4012c532995', colliders: '4cd0194e3c24f33f', scene: '478d50b2a0659a1f' },
+  // Only the village gate (its houses keep the Phase 22 style: no reference image yet).
+  'sulawesi-selatan': { village: 'eee85ff420527cf5', colliders: '39043e6d9ef0fa3e', scene: '2b7c66a0d5278710' },
 };
 
 
+/** Phase 35: provinces whose houses became rumah adat (Sulawesi Selatan only got its gate). */
+const HOUSES_CHANGED = ['aceh', 'jawa-tengah', 'kepulauan-riau'];
+
 describe.each(Object.keys(FINGERPRINTS))('%s fingerprints (Phase 23)', (slug) => {
-  if (PHASE_35[slug]) {
-    it('Phase 35: without the houses and the gate (moved decor put back), the village mesh, colliders and blocking decor are those on main', () => {
-      const scene = withoutHouses(findScene(slug)!, MOVED[slug]);
-      expect({
-        village: hashGeometry(buildVillageGeometry(scene)),
-        colliders: hashJson(sceneColliders(scene, true)),
-        blockingDecor: hashJson(scene.decor.filter((d) => d.collide !== undefined)),
-      }).toEqual(WITHOUT_HOUSES[slug]);
-    });
-  } else {
-    it('Phase 34: without the roof undersides (and the bulwarks) the village mesh is exactly the Phase 23 one', () => {
-      const scene = findScene(slug)!;
+  it('Phase 35: without the houses and the gate (moved decor put back), the village mesh, colliders and blocking decor are those on main', () => {
+    const scene = withoutHouses(findScene(slug)!, MOVED[slug]);
+    expect({
+      village: hashGeometry(buildVillageGeometry(scene)),
+      colliders: hashJson(sceneColliders(scene, true)),
+      blockingDecor: hashJson(scene.decor.filter((d) => d.collide !== undefined)),
+    }).toEqual(WITHOUT_HOUSES[slug]);
+  });
+  if (!HOUSES_CHANGED.includes(slug)) {
+    it('Phase 34: without the roof undersides (and the bulwarks) and the Phase 35 gate, the village mesh is exactly the Phase 23 one', () => {
+      const scene = { ...findScene(slug)!, gate: undefined };
       expect(hashGeometry(withoutSoffits(buildVillageGeometry(scene), scene))).toBe(FINGERPRINTS[slug].village);
     });
   }

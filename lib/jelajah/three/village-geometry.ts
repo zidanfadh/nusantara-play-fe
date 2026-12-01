@@ -20,6 +20,7 @@ import { addGableRoof, GABLE_STYLES } from './house-roofs';
 import { addStructures } from './structures';
 import { isRumahAdat } from '@/lib/jelajah/rumah-adat';
 import { addRumahAdat } from './rumah-adat';
+import { addGate } from './rumah-adat/gate';
 
 /** Water surface height (ground = 0). */
 export { WATER_Y };
@@ -350,7 +351,7 @@ function addOpenPavilion(b: Builder, p: PavilionDef, scene: SceneDefinition) {
 /**
  * Ground + plaza + paths + banks + houses + stands (+ centrepiece): one geometry with vertex colours.
  * Phase 35: `lite` = the lite tier's houses (the rumah adat styles with fewer ornament pieces, same silhouettes; the
- * older styles and everything else are the same on both tiers).
+ * older styles and everything else are the same on both tiers); the village gate is appended last.
  */
 export function buildVillageGeometry(scene: SceneDefinition, opts: { lite?: boolean } = {}): BufferGeometry {
   const b = new Builder();
@@ -363,6 +364,8 @@ export function buildVillageGeometry(scene: SceneDefinition, opts: { lite?: bool
   addStructures(b, scene);
   // Phase 23 (appended last, so scenes without it keep the same mesh).
   if (scene.gamePavilion) addPavilion(b, scene.gamePavilion, scene);
+  // Phase 35 (appended last, so a scene without a gate keeps the same mesh): the village gate.
+  if (scene.gate) addGate(b, scene.gate, scene, lite);
   return b.build();
 }
 

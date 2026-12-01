@@ -186,6 +186,9 @@ export const JAWA_TENGAH_SCENE: SceneDefinition = {
   fog: { near: 38, far: 130 },
   // Phase 34: the terraces and the volcano are the boundary to the north; bamboo and leafy trees on the other sides,
   // blue-green hills to the south.
+  // Phase 35: the village gate in the style of the houses, where the entrance path leaves the village through the southern
+  // boundary (behind the first-view camera: it shows when the camera turns round).
+  gate: { x: 0, z: 35.1, rotation: Math.PI, style: 'joglo' },
   surroundings: {
     boundary: {
       seed: 3334,

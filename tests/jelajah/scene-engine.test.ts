@@ -108,7 +108,9 @@ describe('colliders and bounds', () => {
     expect(centrepiece).toBe(1);
     // Phase 35: a rumah adat house blocks with its body and one box per stair.
     const houseBoxes = scene.houses.flatMap((h) => houseColliders(h)).length;
-    expect(all).toHaveLength(houseBoxes + scene.stands.length + centrepiece + blocking);
+    // Phase 35: the gate's two pillars.
+    const gate = scene.gate ? 2 : 0;
+    expect(all).toHaveLength(houseBoxes + scene.stands.length + centrepiece + blocking + gate);
     expect(sceneColliders(scene, false).length).toBeLessThanOrEqual(all.length);
   });
 

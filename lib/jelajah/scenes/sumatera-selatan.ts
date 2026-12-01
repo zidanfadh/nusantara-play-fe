@@ -188,6 +188,9 @@ export const SUMATERA_SELATAN_SCENE: SceneDefinition = {
   stands,
   decor,
   // Phase 34: a hedge and two tree rows all around except the river side, low hills from the east round to the west.
+  // Phase 35: the village gate in the style of the houses, where the entrance path leaves the village through the southern
+  // boundary (behind the first-view camera: it shows when the camera turns round).
+  gate: { x: 0, z: 32.5, rotation: Math.PI, style: 'rumah-limas' },
   surroundings: {
     boundary: {
       seed: 1634,

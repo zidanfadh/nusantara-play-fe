@@ -87,7 +87,8 @@ describe('"Game segera hadir" sign', () => {
 
   it('its post blocks the player; the collider is appended after the Phase 11 ones', () => {
     const cols = sceneColliders(scene);
-    expect(cols[cols.length - 1]).toEqual(gameSoonCollider(sign));
+    // (Phase 35: the gate's two pillars come after it.)
+    expect(cols[cols.length - 1 - (scene.gate ? 2 : 0)]).toEqual(gameSoonCollider(sign));
     expect(distanceToCollider(gameSoonCollider(sign), sign.x, sign.z + 0.2)).toBe(0);
   });
 

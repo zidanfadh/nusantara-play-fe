@@ -58,7 +58,8 @@ describe('solids', () => {
     const structures = scene.structures ?? [];
     const extra = structures.filter((s) => s.kind === 'mountain' || s.kind === 'terraces').length + 2 * structures.filter((s) => s.kind === 'boat').length;
     const roofed = [scene.centrepiece, scene.gamePavilion].filter((p) => p && p.style !== 'arena' && p.style !== 'egrang').length;
-    const doubled = scene.houses.length + scene.stands.length + roofed + (scene.gameSoon ? 1 : 0);
+    // Phase 35: the gate adds its roof above the two pillar solids.
+    const doubled = scene.houses.length + scene.stands.length + roofed + (scene.gameSoon ? 1 : 0) + (scene.gate ? 1 : 0);
     expect(solids.length).toBe(colliders.length + doubled + extra + cameraAreaWalls(scene).length);
     const lite = cameraSolids(scene, false);
     expect(lite.length).toBeLessThanOrEqual(solids.length);

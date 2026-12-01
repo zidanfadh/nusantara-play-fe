@@ -23,25 +23,84 @@ interface ProvinceScene2DProps {
 
 /** Raised house with a roof drawn for the scene's house style. */
 function House({ x, y, roof }: { x: number; y: number; roof: IllustrationLook['roof'] }) {
+  // Phase 35: the Joglo stands on a masonry plinth instead of stilts.
+  const plinth = roof === 'joglo';
   return (
     <g transform={`translate(${x} ${y})`} className="fill-primary">
-      {[-34, -12, 12, 34].map((px) => (
-        <rect key={px} x={px - 3} y={-6} width={6} height={26} className="fill-foreground/60" />
-      ))}
-      <rect x={-46} y={-14} width={92} height={10} className="fill-foreground/70" />
+      {plinth ? (
+        <>
+          <rect x={-48} y={-14} width={96} height={34} className="fill-accent/40" />
+          <rect x={-48} y={-14} width={96} height={4} className="fill-foreground/70" />
+        </>
+      ) : (
+        [-34, -12, 12, 34].map((px) => <rect key={px} x={px - 3} y={-6} width={6} height={26} className="fill-foreground/60" />)
+      )}
+      {!plinth && <rect x={-46} y={-14} width={92} height={10} className="fill-foreground/70" />}
       <rect x={-40} y={-50} width={80} height={38} className="fill-primary/70" />
       {roof === 'limas' && <path d="M -60 -46 L 60 -46 L 22 -96 L -22 -96 Z" className="fill-primary" />}
-      {roof !== 'limas' && <GableRoof roof={roof} />}
+      {roof !== 'limas' && isRumahAdatRoof(roof) && <RumahAdatRoof roof={roof} />}
+      {roof !== 'limas' && !isRumahAdatRoof(roof) && <GableRoof roof={roof} />}
       <rect x={-8} y={-40} width={16} height={28} className="fill-foreground/60" />
     </g>
   );
+}
+
+type RumahAdatRoofStyle = 'krong-bade' | 'rumah-limas' | 'joglo' | 'belah-bubung';
+const RUMAH_ADAT_ROOFS: readonly string[] = ['krong-bade', 'rumah-limas', 'joglo', 'belah-bubung'];
+function isRumahAdatRoof(roof: IllustrationLook['roof']): roof is RumahAdatRoofStyle {
+  return RUMAH_ADAT_ROOFS.includes(roof);
+}
+
+/**
+ * Phase 35: the silhouettes of the rumah adat built after the design team's references: Krong Bade's tall front gable
+ * with its carved panel, Rumah Limas' skirt and steep upper roof with horns and buds, the Joglo's low hip roof under the
+ * steep brunjung with its crown, Belah Bubung's twin gables with crossed finials.
+ */
+function RumahAdatRoof({ roof }: { roof: RumahAdatRoofStyle }) {
+  switch (roof) {
+    case 'krong-bade':
+      return (
+        <>
+          <path d="M -62 -36 L 0 -114 L 62 -36 Z" className="fill-primary" />
+          <path d="M -38 -48 L 0 -96 L 38 -48 Z" className="fill-accent" />
+          <path d="M -20 -54 L 0 -80 L 20 -54 Z" className="fill-foreground/60" />
+        </>
+      );
+    case 'rumah-limas':
+      return (
+        <>
+          <path d="M -70 -38 L 70 -38 L 48 -56 L -48 -56 Z" className="fill-primary" />
+          <path d="M -44 -56 L 44 -56 L 24 -104 L -24 -104 Z" className="fill-primary" />
+          <path d="M -24 -104 Q -36 -106 -34 -122 M 24 -104 Q 36 -106 34 -122 M -70 -38 Q -78 -40 -78 -50 M 70 -38 Q 78 -40 78 -50" className="stroke-accent" strokeWidth={4} fill="none" />
+          {[-12, 0, 12].map((bx) => (
+            <circle key={bx} cx={bx} cy={-110} r={bx === 0 ? 5 : 4} className="fill-accent" />
+          ))}
+        </>
+      );
+    case 'joglo':
+      return (
+        <>
+          <path d="M -72 -40 L 72 -40 L 30 -56 L -30 -56 Z" className="fill-primary" />
+          <path d="M -30 -56 L 30 -56 L 9 -110 L -9 -110 Z" className="fill-primary" />
+          <path d="M -30 -56 L -9 -110 M 30 -56 L 9 -110 M -72 -40 L 72 -40" className="stroke-accent" strokeWidth={3} />
+          <rect x={-8} y={-118} width={16} height={8} className="fill-accent" />
+        </>
+      );
+    case 'belah-bubung':
+      return (
+        <>
+          <path d="M -62 -42 L -31 -98 L 0 -42 Z M 0 -42 L 31 -98 L 62 -42 Z" className="fill-primary" />
+          <path d="M -40 -112 L -22 -90 M -22 -112 L -40 -90 M 22 -112 L 40 -90 M 40 -112 L 22 -90" className="stroke-accent" strokeWidth={4} />
+        </>
+      );
+  }
 }
 
 /**
  * Phase 22 gable roofs: crossed ridge ends (malay), a steep gable with a decorated panel (aceh), a front gable with
  * stacked tiers and long crossed timbers (bugis).
  */
-function GableRoof({ roof }: { roof: Exclude<IllustrationLook['roof'], 'limas'> }) {
+function GableRoof({ roof }: { roof: Exclude<IllustrationLook['roof'], 'limas' | RumahAdatRoofStyle> }) {
   switch (roof) {
     case 'malay':
       return (

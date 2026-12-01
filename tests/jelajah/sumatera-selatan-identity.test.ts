@@ -11,7 +11,7 @@
  *
  * Phase 35 (intentional changes, listed in PHASE_35): the houses became Rumah Limas after the design team's reference
  * (`village`, `colliders`: the houses and their stairs; `scene`: the house data), and four decor items moved aside for
- * the larger rumah utama (MOVED). The Phase 34 soffit check no longer applies
+ * the larger rumah utama (MOVED); the village gate (`village`, `colliders`, `scene`). The Phase 34 soffit check no longer applies
  * (the houses were replaced); instead, without the houses and the gate, the village mesh equals the one on `main`
  * (8702be2), and with the moved decor put back, so do the colliders and the decor list.
  */
@@ -40,9 +40,9 @@ const PHASE_34 = {
 
 /** Phase 35: the full fingerprints after the change (reasons above). */
 const PHASE_35 = {
-  village: '0e0b12df3baafade',
-  colliders: 'ad5e017599855ecd',
-  scene: '4a2869eabf47657e',
+  village: 'c5b54ecf2b934d0c',
+  colliders: 'b06f729e66be9088',
+  scene: '658bfc25005aacab',
 };
 
 /**
