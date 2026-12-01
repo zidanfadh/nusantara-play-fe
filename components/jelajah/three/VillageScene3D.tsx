@@ -13,6 +13,10 @@
  * the site's primary colour with an edge, and cheap ambient life (water shimmer, palm sway, canoe bob) on
  * the full tier only, never with prefers-reduced-motion.
  *
+ * Phase 34 (every side visible): roofs closed from below, a boundary planting all around (instanced into the existing
+ * per-model meshes), the extended ground and distant hills (one merged mesh), a sky dome (one mesh, drawn only where
+ * nothing else is) and a two-sided "Game segera hadir" board. None of it shows in the first view.
+ *
  * Phase 34: the follow camera orbits the player (lib/jelajah/engine/orbit.ts: yaw 360°, clamped pitch, zoom; drag,
  * pinch, wheel, Q/E and comma/period, R), movement is relative to the camera's yaw. Yaw 0 + default pitch + zoom 1 is
  * exactly the Phase 12 view. Camera collision (lib/jelajah/engine/camera-collision.ts): the camera stops in front of
@@ -80,12 +84,14 @@ import type { SceneProt } from '@/lib/jelajah/engine/scene-prot';
 import { nearestTarget } from '@/lib/jelajah/engine/pavilion';
 import type { StandContent } from '@/lib/jelajah/engine/stands';
 import type { DecorDef, NatureModel, SceneDefinition, Vec2 } from '@/lib/jelajah/scenes/types';
-import { SIGN_CENTER_Y, SIGN_HEIGHT, SIGN_WIDTH } from '@/lib/jelajah/engine/sign-text';
+import { SIGN_CENTER_Y, SIGN_FADE, SIGN_HEIGHT, SIGN_WIDTH } from '@/lib/jelajah/engine/sign-text';
 import { GAME_SOON_TITLE } from '@/lib/games/links';
-import { GAME_SOON_BOARD } from '@/lib/jelajah/engine/game-soon';
 import { createBlobTexture, createNoticeTexture, createSignTexture, type SignContent } from '@/lib/jelajah/three/canvas-textures';
 import { bakeModel } from '@/lib/jelajah/three/model-bake';
 import { buildVillageGeometry, buildWaterGeometry } from '@/lib/jelajah/three/village-geometry';
+import { buildSkyGeometry, buildSurroundingsGeometry } from '@/lib/jelajah/three/surroundings';
+import { buildGameSoonText } from '@/lib/jelajah/three/game-soon-text';
+import { boundaryDecor } from '@/lib/jelajah/engine/surroundings';
 import { AutoFallbackProbe, StatsOverlay, StatsProbe, type DebugStats } from './StatsProbe';
 
 const IS_DEV = process.env.NODE_ENV === 'development';
@@ -142,6 +148,12 @@ function markInstancesDirty(mesh: InstancedMesh) {
   mesh.instanceMatrix.needsUpdate = true;
 }
 
+/** Phase 34: a sign's opacity (hidden when fully transparent). */
+function fadeSprite(sprite: Sprite, opacity: number) {
+  if (sprite.material.opacity !== opacity) sprite.material.opacity = opacity;
+  sprite.visible = opacity > 0;
+}
+
 /** Instances whose transform is animated (palms sway, the canoe bobs). Plain numbers, set up once. */
 interface AnimatedInstances {
   mesh: InstancedMesh;
@@ -154,9 +166,13 @@ function World({ scene, tier, animate }: { scene: SceneDefinition; tier: 'full' 
   const { scene: nature } = useGLTF(scene.assets.nature, false, true);
 
   const village = useMemo(() => buildVillageGeometry(scene), [scene]);
+  const surroundings = useMemo(() => buildSurroundingsGeometry(scene), [scene]);
   const water = useMemo(() => buildWaterGeometry(scene, tier === 'full'), [scene, tier]);
   const material = useMemo(() => new MeshLambertMaterial({ vertexColors: true }), []);
-  const decor = useMemo(() => scene.decor.filter((d) => tier === 'full' || !d.detail), [scene, tier]);
+  // Phase 34: the boundary planting joins the scene's decor (same instanced meshes, so no extra draw call per model
+  // already in the scene); the lite tier leaves out the outer tree row like every `detail` item.
+  const boundary = useMemo(() => boundaryDecor(scene), [scene]);
+  const decor = useMemo(() => [...scene.decor, ...boundary].filter((d) => tier === 'full' || !d.detail), [scene, boundary, tier]);
   const waterRef = useRef<Mesh>(null);
 
   const { meshes: instanced, animated } = useMemo(() => {
@@ -267,9 +283,10 @@ function World({ scene, tier, animate }: { scene: SceneDefinition; tier: 'full' 
   useEffect(
     () => () => {
       village.dispose();
+      surroundings.dispose();
       water?.dispose();
     },
-    [village, water],
+    [village, surroundings, water],
   );
   useEffect(
     () => () => {
@@ -291,6 +308,7 @@ function World({ scene, tier, animate }: { scene: SceneDefinition; tier: 'full' 
   return (
     <>
       <mesh geometry={village} material={material} />
+      <mesh geometry={surroundings} material={material} />
       {water && (
         <mesh ref={waterRef} geometry={water}>
           <meshLambertMaterial vertexColors />
@@ -305,6 +323,32 @@ function World({ scene, tier, animate }: { scene: SceneDefinition; tier: 'full' 
 }
 
 /**
+ * Phase 34: the sky dome, centred on the camera every frame, radius inside the far plane and beyond the fog's far end
+ * (so fully fogged ground meets the dome's horizon colour without a seam). Unlit vertex colours, no fog, no depth
+ * write, drawn after the opaque scene (render order 0.5), so only the pixels nothing else covers are shaded.
+ */
+function Sky({ scene, radius }: { scene: SceneDefinition; radius: number }) {
+  const mesh = useMemo(() => {
+    const m = new Mesh(buildSkyGeometry(scene, radius), new MeshBasicMaterial({ vertexColors: true, side: BackSide, fog: false, depthWrite: false }));
+    m.renderOrder = 0.5;
+    m.frustumCulled = false;
+    m.name = 'sky';
+    return m;
+  }, [scene, radius]);
+  useEffect(
+    () => () => {
+      mesh.geometry.dispose();
+      (mesh.material as MeshBasicMaterial).dispose();
+    },
+    [mesh],
+  );
+  useFrame(({ camera }) => {
+    mesh.position.copy(camera.position);
+  });
+  return <primitive object={mesh} />;
+}
+
+/**
  * Phase 22: the text of the "Game segera hadir" board, one plane in front of the board (the post and the board's back
  * are in the merged village mesh). Facing the board's rotation, not the camera: it is a sign in the scene.
  */
@@ -312,21 +356,15 @@ function GameSoonBoard({ scene }: { scene: SceneDefinition }) {
   const g = scene.gameSoon;
   const mesh = useMemo(() => {
     if (!g) return null;
-    const { width, height, centerY, tilt } = GAME_SOON_BOARD;
     const material = new MeshBasicMaterial({ map: createNoticeTexture(GAME_SOON_TITLE), toneMapped: false });
-    const plane = new Mesh(new PlaneGeometry(width, height), material);
-    // Same frame as the board in the merged mesh: post position, turned by `rotation`, leaned back by `tilt`,
-    // a few millimetres in front of the board's face.
-    plane.position.set(g.x, centerY, g.z);
-    plane.rotation.set(tilt, g.rotation, 0, 'YXZ');
-    plane.translateZ(0.002);
-    return plane;
+    return buildGameSoonText(g, material);
   }, [g]);
   useEffect(
     () => () => {
       if (!mesh) return;
-      mesh.geometry.dispose();
-      const mat = mesh.material as MeshBasicMaterial;
+      const plane = mesh.children[0] as Mesh;
+      plane.geometry.dispose();
+      const mat = plane.material as MeshBasicMaterial;
       mat.map?.dispose();
       mat.dispose();
     },
@@ -358,6 +396,13 @@ function Signs({ scene, stands }: { scene: SceneDefinition; stands: readonly Sta
     },
     [sprites],
   );
+  useFrame(({ camera }) => {
+    for (const s of sprites) {
+      const d = camera.position.distanceTo(s.position);
+      const opacity = Math.min(1, Math.max(0, (d - SIGN_FADE.gone) / (SIGN_FADE.full - SIGN_FADE.gone)));
+      fadeSprite(s, opacity);
+    }
+  });
   return (
     <>
       {sprites.map((s, i) => (
@@ -882,6 +927,7 @@ export default function VillageScene3D(props: VillageScene3DProps) {
         <ambientLight color={scene.colors.ambient} intensity={1.45} />
         <directionalLight color={scene.colors.sun} position={[-22, 20, 14]} intensity={1.3} />
         <Suspense fallback={null}>
+          <Sky scene={scene} radius={cameraFar * 0.9} />
           <World scene={scene} tier={tier} animate={tier === 'full' && !props.reducedMotion} />
           <Signs scene={scene} stands={props.stands} />
           <GameSoonBoard scene={scene} />

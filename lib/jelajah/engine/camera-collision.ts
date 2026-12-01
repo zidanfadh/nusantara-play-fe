@@ -10,6 +10,13 @@
  *
  * The ray always rises (pitch >= 12° plus the framing angle), so the camera can never go below the ground.
  *
+ * The camera's own area (surroundings.ts `cameraArea`) is walled in on the sides with boundary planting, so the camera
+ * stays inside the village and looks at the hedge and the trees from inside, never from within them.
+ *
+ * RULE: up to the player's chest a solid is never wider than the player's collider (the player stands right beside
+ * colliders); wider parts (roof overhangs, a board, a bowsprit) start above the chest. Otherwise the orbit target would
+ * be inside a solid and the camera could not avoid it (tested for every standable position).
+ *
  * NEXT PHASES: houses get their shapes from `houseSolids` (footprint + roof overhang + heights from HouseDef), so new
  * house models only need to keep HouseDef's sizes honest or replace that one function. Tree canopies are left out on
  * purpose (the silhouette shows the player behind them); trunks and other blocking decor are in.
@@ -30,7 +37,30 @@ import {
   type CircleCollider,
   type Collider,
 } from './collision';
-import { GAME_SOON_BOARD } from './game-soon';
+import { GAME_SOON_BOARD, gameSoonCollider } from './game-soon';
+import { cameraArea } from './surroundings';
+
+/** Height of the camera area's walls (metres): above the boundary trees the camera may pass (a view from above). */
+export const CAMERA_WALL_HEIGHT = 10;
+const WALL_THICKNESS = 4;
+const WALL_REACH = 400;
+
+/** Walls just outside the camera area on every planted side (no wall where water or a landmark is the boundary). */
+export function cameraAreaWalls(scene: SceneDefinition): PrismSolid[] {
+  const s = scene.surroundings;
+  if (!s) return [];
+  const open = new Set(s.boundary.open ?? []);
+  const a = cameraArea(scene);
+  const t = WALL_THICKNESS / 2;
+  const box = (x: number, z: number, halfW: number, halfD: number): PrismSolid =>
+    prism({ kind: 'box', x, z, halfW, halfD, rotation: 0 }, -1, CAMERA_WALL_HEIGHT);
+  const out: PrismSolid[] = [];
+  if (!open.has('north')) out.push(box(0, a.minZ - t, WALL_REACH, t));
+  if (!open.has('south')) out.push(box(0, a.maxZ + t, WALL_REACH, t));
+  if (!open.has('west')) out.push(box(a.minX - t, 0, t, WALL_REACH));
+  if (!open.has('east')) out.push(box(a.maxX + t, 0, t, WALL_REACH));
+  return out;
+}
 
 /** Free space kept between the camera and any solid (metres). */
 export const CAMERA_CLEARANCE = 0.35;
@@ -160,8 +190,22 @@ function structureSolids(s: StructureDef): Solid[] {
       return [prism(box, 0, s.steps * s.stepHeight + 0.2)];
     }
     case 'boat': {
+      // The hull, the rig (both masts and their sails from 2 m up to the mast tops, about 10 m, along the hull from
+      // -0.32 L to +0.2 L) and the bowsprit with the jib's foot (see structures.ts addBoat).
       const { halfLength, halfBeam } = boatSize(s.length);
-      return [prism({ kind: 'box', x: s.x, z: s.z, halfW: halfLength + 0.6, halfD: halfBeam + 0.3, rotation: s.rotation }, 0, 3.4)];
+      const L = s.length;
+      const c = Math.cos(s.rotation);
+      const n = Math.sin(s.rotation);
+      const at = (lx: number) => ({ x: s.x + lx * c, z: s.z - lx * n });
+      const rig = at(-0.06 * L);
+      const sprit = at(L / 2 + 1.3);
+      return [
+        // The hull exactly as the player's collider (the player can stand right beside it).
+        prism({ kind: 'box', x: s.x, z: s.z, halfW: halfLength, halfD: halfBeam + 0.2, rotation: s.rotation }, 0, 3.4),
+        prism({ kind: 'box', x: rig.x, z: rig.z, halfW: 0.26 * L + 0.3, halfD: 0.5, rotation: s.rotation }, 2, 10.3),
+        // The bowsprit and the jib's foot stand above the sand (the player walks under them).
+        prism({ kind: 'box', x: sprit.x, z: sprit.z, halfW: 1.5, halfD: 0.4, rotation: s.rotation }, 2.2, 3.9),
+      ];
     }
     case 'jetty':
       return [];
@@ -196,7 +240,11 @@ export function cameraSolids(scene: SceneDefinition, includeDetail = true): Soli
     };
     out.push(...houseSolids(h, body));
   }
-  for (const s of scene.stands) out.push(prism(grow(standCollider(s), 0.45), 0, STAND_ROOF_TOP + 0.15));
+  for (const s of scene.stands) {
+    // The stand as the player's collider, and its roof with the overhang above the eaves (2.5 m).
+    out.push(prism(standCollider(s), 0, STAND_ROOF_TOP + 0.15));
+    out.push(prism(grow(standCollider(s), 0.45), 2.3, STAND_ROOF_TOP + 0.15));
+  }
   if (scene.centrepiece) out.push(...pavilionSolids(scene.centrepiece));
   if (scene.gamePavilion) out.push(...pavilionSolids(scene.gamePavilion));
   for (const d of scene.decor) {
@@ -205,11 +253,15 @@ export function cameraSolids(scene: SceneDefinition, includeDetail = true): Soli
     if (s) out.push(s);
   }
   if (scene.gameSoon) {
+    // The post (the player's collider) and the board above the player's chest.
     const g = scene.gameSoon;
     const board: BoxCollider = { kind: 'box', x: g.x, z: g.z, halfW: GAME_SOON_BOARD.width / 2 + 0.2, halfD: 0.45, rotation: g.rotation };
-    out.push(prism(board, 0, GAME_SOON_BOARD.centerY + GAME_SOON_BOARD.height / 2 + 0.3));
+    const top = GAME_SOON_BOARD.centerY + GAME_SOON_BOARD.height / 2 + 0.3;
+    out.push(prism(gameSoonCollider(g), 0, top));
+    out.push(prism(board, GAME_SOON_BOARD.centerY - GAME_SOON_BOARD.height / 2 - 0.2, top));
   }
   for (const s of scene.structures ?? []) out.push(...structureSolids(s));
+  out.push(...cameraAreaWalls(scene));
   return out;
 }
 

@@ -96,3 +96,9 @@ export function fitSignText(
   }
   return last as FittedSignText;
 }
+
+/**
+ * Phase 34: a sign fades out when the orbit camera comes this close (metres; fully gone at `gone`, fully there from
+ * `full`), so a sign right in front of the camera never covers the screen. In the first view every sign is farther.
+ */
+export const SIGN_FADE = { gone: 5, full: 9 } as const;

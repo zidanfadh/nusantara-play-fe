@@ -7,6 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { frameCamera, spawnFramePoints } from '@/lib/jelajah/engine/camera';
 import {
   CAMERA_CLEARANCE,
+  cameraAreaWalls,
   cameraSolids,
   clearDistance,
   houseSolids,
@@ -16,13 +17,21 @@ import {
   resolveCamera,
   type Solid,
 } from '@/lib/jelajah/engine/camera-collision';
-import { resolveMove, sceneColliders } from '@/lib/jelajah/engine/collision';
+import { distanceToCollider, PLAYER_RADIUS, resolveMove, sceneColliders, type Collider } from '@/lib/jelajah/engine/collision';
 import { CAMERA_TARGET_HEIGHT, orbitCameraPosition, orbitDistance, orbitRayDirection, ORBIT_LIMITS } from '@/lib/jelajah/engine/orbit';
 import { SCENES } from '@/lib/jelajah/scenes';
 import type { HouseDef } from '@/lib/jelajah/scenes/types';
 
 const deg = (d: number) => (d * Math.PI) / 180;
 const ASPECTS = { phone: 390 / 780, landscape: 844 / 326, desktop: 1440 / 836 } as const;
+
+/**
+ * True when the player can really stand at `feet`: clear of every collider. (At the edge of the walkable rectangle the
+ * bounds clamp can press `resolveMove`'s result into a collider; such spots are skipped.)
+ */
+function standable(feet: readonly [number, number], colliders: readonly Collider[]): boolean {
+  return colliders.every((c) => distanceToCollider(c, feet[0], feet[1]) >= PLAYER_RADIUS - 1e-6);
+}
 
 function cameraAt(feet: readonly [number, number], yaw: number, pitch: number, distance: number, fov: number, solids: readonly Solid[]) {
   const r = resolveCamera(feet, pitch, distance, solids, (p) => orbitRayDirection(yaw, p, distance, fov));
@@ -43,11 +52,14 @@ describe('solids', () => {
   it.each(SCENES.map((s) => [s.slug, s] as const))('%s: every player collider has a solid; houses have two', (_slug, scene) => {
     const solids = cameraSolids(scene, true);
     const colliders = sceneColliders(scene, true);
-    // Houses and roofed pavilions: body + roof; every other collider one solid (decor, stands, the sign, the boat,
-    // the arena, the egrang track); mountains and terraces add solids without colliders.
-    const extra = (scene.structures ?? []).filter((s) => s.kind === 'mountain' || s.kind === 'terraces').length;
+    // Houses, stands, roofed pavilions and the sign: body + roof (or board); every other collider one solid (decor,
+    // the boat, the arena, the egrang track); mountains and terraces add solids without colliders.
+    // (The boat adds its rig and its bowsprit as two more solids.)
+    const structures = scene.structures ?? [];
+    const extra = structures.filter((s) => s.kind === 'mountain' || s.kind === 'terraces').length + 2 * structures.filter((s) => s.kind === 'boat').length;
     const roofed = [scene.centrepiece, scene.gamePavilion].filter((p) => p && p.style !== 'arena' && p.style !== 'egrang').length;
-    expect(solids.length).toBe(colliders.length + scene.houses.length + roofed + extra);
+    const doubled = scene.houses.length + scene.stands.length + roofed + (scene.gameSoon ? 1 : 0);
+    expect(solids.length).toBe(colliders.length + doubled + extra + cameraAreaWalls(scene).length);
     const lite = cameraSolids(scene, false);
     expect(lite.length).toBeLessThanOrEqual(solids.length);
   });
@@ -91,6 +103,17 @@ describe.each(SCENES.map((s) => [s.slug, s] as const))('%s', (_slug, scene) => {
     const solids = cameraSolids(scene, tier === 'full');
     const colliders = sceneColliders(scene, tier === 'full');
 
+    it(`${tier}: wherever the player can stand, the orbit target (the chest) is outside every solid`, () => {
+      const { minX, maxX, minZ, maxZ } = scene.walkable;
+      for (let x = minX; x <= maxX; x += 0.5) {
+        for (let z = minZ; z <= maxZ; z += 0.5) {
+          const feet = resolveMove([x, z], [0, 0], colliders, scene.walkable);
+          if (!standable(feet, colliders)) continue;
+          expect(insideSolid({ x: feet[0], y: CAMERA_TARGET_HEIGHT, z: feet[1] }, solids, 0)).toBe(false);
+        }
+      }
+    });
+
     it(`${tier}: the default view at the spawn point is not changed by the collision (every viewport)`, () => {
       for (const aspect of Object.values(ASPECTS)) {
         const frame = frameCamera(aspect, spawnFramePoints(scene));
@@ -109,6 +132,7 @@ describe.each(SCENES.map((s) => [s.slug, s] as const))('%s', (_slug, scene) => {
         for (let z = minZ + 0.4; z <= maxZ; z += 2) {
           // Where the player can really stand (pushed out of colliders like when walking).
           const feet = resolveMove([x, z], [0, 0], colliders, scene.walkable);
+          if (!standable(feet, colliders)) continue;
           for (let yawDeg = 0; yawDeg < 360; yawDeg += 45) {
             for (const pitch of [ORBIT_LIMITS.minPitch, ORBIT_LIMITS.defaultPitch, ORBIT_LIMITS.maxPitch]) {
               for (const zoom of [0.01, 1, 100]) {
