@@ -57,6 +57,10 @@ const WITHOUT_HOUSES: Record<string, { village: string; colliders: string; block
 
 /** Phase 35: blocking decor moved aside for a larger house, per province: [model, old x, old z, new x, new z]. */
 const MOVED: Record<string, readonly Moved[]> = {
+  'kepulauan-riau': [
+    ['plant_bushLarge', 18.4, 11.5, 18.4, 13.6],
+    ['pot_large', 11.4, 3.4, 11.2, 1],
+  ],
   'jawa-tengah': [
     ['crops_bambooStageA', -18.6, -11, -13.2, -11.4],
     ['pot_large', -10.6, -2.6, -11, 0.3],
@@ -69,6 +73,9 @@ const PHASE_35: Record<string, Record<string, string | null>> = {
   aceh: { village: 'db7a872391a42b43', colliders: 'c460f1f411ef09de', scene: 'cad0d67fb3525e14' },
   // Joglo houses (rumah utama + 2 variants) with their stairs; a bamboo grove and a pot moved aside (MOVED below).
   'jawa-tengah': { village: 'c20a53249df484d1', colliders: '56a3679ffff8ce23', scene: 'db1180565ba7fa6e' },
+  // Belah Bubung houses (rumah utama on land + 4 variants, three of them on stilts in the sea) with their stairs; a
+  // bush and a pot moved aside (MOVED below).
+  'kepulauan-riau': { village: '7ab4d578e0377357', colliders: '53df47dd97a297aa', scene: '0fd736331e841626' },
 };
 
 

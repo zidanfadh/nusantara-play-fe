@@ -13,7 +13,7 @@ import type { HouseSize, RumahAdatSpec } from './types';
  * slopes through the wall tops continued `side` metres beyond the front and back walls, the gables overhanging the side
  * walls by `end`; the front veranda is `veranda` deep and `verandaShare` of the width; scallops hang `scallop` below.
  */
-export const BELAH_BUBUNG_ROOF = { side: 0.8, end: 0.45, veranda: 1.7, verandaShare: 0.62, wallInset: 0.06, scallop: 0.14 } as const;
+export const BELAH_BUBUNG_ROOF = { side: 0.45, end: 0.45, veranda: 1.7, verandaShare: 0.62, wallInset: 0.06, scallop: 0.14 } as const;
 
 export const BELAH_BUBUNG: RumahAdatSpec = {
   style: 'belah-bubung',
@@ -32,12 +32,12 @@ export const BELAH_BUBUNG: RumahAdatSpec = {
     accent: '#E2A64E',
     accent2: '#B5452E',
   },
-  // Eaves 0.8 m beyond the walls, the upturned eave ends and finials about 0.25 m more.
-  roofOverhang: 1.1,
+  // Eaves 0.45 m beyond the walls (the ends 0.45 m beyond the gables), the upturned eave ends about 0.3 m more.
+  roofOverhang: 0.85,
   ridgeOrnament: 1.0,
   roofBottom: (h: HouseSize) => {
     const half = h.depth / 4;
-    return h.floorHeight + h.wallHeight - (BELAH_BUBUNG_ROOF.side * h.roofHeight) / half - BELAH_BUBUNG_ROOF.scallop - 0.08;
+    return h.floorHeight + h.wallHeight - (BELAH_BUBUNG_ROOF.side * h.roofHeight) / half - BELAH_BUBUNG_ROOF.scallop - 0.16;
   },
   stairs: {
     main: [{ side: 'front', at: -0.14, width: 2.3, run: 2.2, kind: 'masonry' }],
