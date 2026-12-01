@@ -457,7 +457,8 @@ serves them to every province after the first).
   Sumatera Selatan is unchanged: `tests/jelajah/sumatera-selatan-identity.test.ts` holds fingerprints of its merged
   mesh, water, colliders, camera points and data recorded on `main` before Phase 22): `waterStyle` (`river` | `sea` =
   shore + beach + sea to the edge | `none` = one ground plane, no water mesh), `HouseDef.style` (`limas` | `malay` |
-  `aceh` | `bugis`; the gable presets in `lib/jelajah/three/house-roofs.ts` `GABLE_STYLES`), `stiltDepth` (posts into
+  `aceh` | `bugis`; the gable presets in `lib/jelajah/three/house-roofs.ts` `GABLE_STYLES`; Phase 35 adds the rumah adat
+  styles, see "Rumah adat (Phase 35)"), `stiltDepth` (posts into
   the water), `stairs`, `PavilionDef.style` (`pavilion` | `arena` (gasing ring + shade) | `meunasah` (raised open hall) |
   `joglo` (stepped-roof pendopo)), `structures` (`jetty`, `mountain`, `terraces`, `boat`; merged into the village mesh by
   `lib/jelajah/three/structures.ts`, 0 extra draw calls; `structureColliders()` in `collision.ts`), `gameSoon` (the
@@ -517,8 +518,9 @@ serves them to every province after the first).
 ### Village camera (Phase 34)
 
 Village revision part 1 of 3 (owner): a free 360° camera in every province and scenes that look finished from every
-side. Parts 2 (new rumah adat from `docs/design/Rumah Adat/`) and 3 (a new player character, the art-style PDF in
-`docs/design/`) build on it: **the parameters below are the contract**, houses and the character are replaceable.
+side. Parts 2 (new rumah adat from `docs/design/rumah-adat/`: done in Phase 35, see "Rumah adat (Phase 35)") and 3 (a
+new player character, the art-style PDF in `docs/design/karakter/`) build on it: **the parameters below are the
+contract**, houses and the character are replaceable.
 
 - **Orbit camera** (`lib/jelajah/engine/orbit.ts`, pure, `tests/jelajah/orbit.test.ts`), full and lite tiers (2d
   unchanged): `ORBIT_LIMITS` = pitch 12° to 75° (default `CAMERA_PITCH` 40°), distance 6 to 45 m (default = the Phase 12
@@ -586,6 +588,74 @@ side. Parts 2 (new rumah adat from `docs/design/Rumah Adat/`) and 3 (a new playe
   load, the other two faster than `main`, re-check faster than `main`). First view: +1 to +2 draw calls, +0.5k to +0.8k
   triangles; orbit views with the boundary in sight at most 63 draw calls / 25.4k triangles (full). `/jelajah/[provinsi]`
   JS +8.6 KB gzip (budget 10 KB). Real phones not measured yet: use `?debug=1`.
+
+### Rumah adat (Phase 35)
+
+Village revision part 2 of 3 (owner): the houses of Aceh, Sumatera Selatan, Jawa Tengah and Kepulauan Riau are built
+procedurally after the design team's 2D reference renders (`docs/design/rumah-adat/<provinsi>/`, the reading of each
+image and the plan in `docs/design/rumah-adat/README.md`; the images are never shipped or used as textures), every
+village has a gate (gapura), and three Phase 34 findings are fixed. Sulawesi Selatan has no reference yet (Phase 22
+`bugis` houses, gate in that style); Riau's reference is committed but Riau has no village.
+
+- **How a house style is defined** (data and rules pure, no three.js; `lib/jelajah/rumah-adat/`):
+  - one spec per style (`krong-bade.ts`, `rumah-limas.ts`, `joglo.ts`, `belah-bubung.ts`; `RumahAdatSpec` in
+    `types.ts`): the palette as sampled from the reference, the stairs of the rumah utama and of the variants
+    (`StairSpec`: side, position, width, run, kind ladder | wood | masonry), the roof's reach beyond the walls, the
+    ornament height above the ridge, `roofBottom(h)` (the lowest eave edge) and the roof constants the builder uses
+    (e.g. `JOGLO_ROOF`), so geometry, colliders and camera solids read the same numbers;
+  - `index.ts`: the registry `RUMAH_ADAT`, `houseStairs`, `rumahAdatFootprint` (body = the house's width × depth, plus
+    one box per stair: the player colliders and, up to the eaves, the camera's body solids), `houseRoofSpan` (the
+    roof's camera solid), `houseDetail` (rumah utama or variant × full or lite: baluster and scallop spacing, carving
+    level), and the gate rules (`gateFootprint`, `GATE_*`);
+  - scene data: `HouseDef.style` = the style, `main: true` on exactly ONE house per village (the rumah utama, every
+    ornament), the other houses are smaller variants of the same style (same silhouette and colours, fewer pieces);
+    width = the front, depth = front to back, floor/wall/roof heights honest (the camera rules depend on them).
+- **Geometry** (`lib/jelajah/three/rumah-adat/`, merged into the one village mesh: +0 draw calls): `parts.ts` = the
+  shared parts (beams, stilt grids, plinths with pilasters, ladders, wooden stairs with railings, masonry stairs with
+  curved walls, balustrades, two-sided scallops, carved gable ornaments, crossed finials, curled horns, buds, arched
+  windows, louvred shutters, roof frustums and trims); `common.ts` = the build context, the gable roof with sloped
+  undersides, soffits and `albedo()`; one builder per style; `gate.ts`; `index.ts` registers the builders.
+  `buildVillageGeometry(scene, { lite })`: the lite tier builds the same silhouettes with fewer pieces.
+- **Colours**: the village lights (ambient 1.45 + sun 1.3, ACES) show a vertex colour darker and warmer than its hex
+  (white shows as about #D3C5AE, blue is held back most). `albedo(hex)` inverts the measured curve
+  (`DISPLAY_CURVE` in `common.ts`) so a reference colour shows as sampled; light creams and strong blues cannot be
+  reached under these lights (they clamp: cream bases read light grey-beige, Kepulauan Riau's light blue reads
+  grey-blue). Re-measure the curve if the lights or the tone mapping change.
+- **Camera contract** ("Village camera (Phase 34)") holds: `houseSolids(h)` uses the footprint and `houseRoofSpan`;
+  stairs are solid (the engine has no heights) and their solids reach up to the roof's lowest edge; every roof starts
+  more than 1 m above the chest. `tests/jelajah/rumah-adat-houses.test.ts` checks EVERY vertex of every house: below
+  the lowest eave inside the colliders (the chest-width rule), above it inside the roof solid; one rumah utama per
+  village, no overlap with any other collider, fewer pieces on lite and for variants.
+- **Gates**: `SceneDefinition.gate` (`GateDef`: x, z, rotation π = facing into the village, style = the houses'
+  style or `bugis`) where the entrance path leaves the village through the southern boundary, on the hedge line
+  (`cameraArea(scene).maxZ + BOUNDARY_ROWS.hedge`): behind the first-view camera, so it never shows in the first view
+  (tested per vertex for every first-view shape) and shows when the camera turns round. Pillars are colliders, the
+  lintel and roof a camera solid above 2.8 m; the boundary planting keeps `GATE_KEEP_CLEAR` 4.6 m away. Appended last
+  to the village mesh and the colliders.
+- **2d tier**: `ProvinceScene2D` draws the new silhouettes (`RumahAdatRoof`; the Joglo on a plinth).
+- **Fixes**: (a) `resolveMove` checks its result: a clear player never ends up inside a collider at the walkable edge
+  or in a pinch between two (slide along one axis, else stay; `isClear`); (b) the site-wide rich toasts meet AA
+  (darker light-theme text colours in `app/globals.css`, 6.2:1 to 6.7:1; `tests/ui/toast-contrast.test.ts` reads
+  sonner's stylesheet); (c) `EmptyProvinceBanner` is one compact line on viewports at most 500 px high.
+- **Fingerprints**: provinces whose houses changed compare the village mesh, colliders and blocking decor built
+  WITHOUT houses and gate (moved decor put back, `withoutHouses` in `tests/jelajah/fingerprint-helpers.ts`) with
+  values recorded on `main` (8702be2); Sulawesi Selatan keeps its Phase 34 check without the gate.
+- **Add the next province's house (e.g. Riau's Selaso Jatuh Kembar)**: (1) put the reference in
+  `docs/design/rumah-adat/<provinsi>/`, describe it in the README; (2) add `RumahAdatStyle` + a spec file (palette
+  sampled from the image, stairs, roof reach, `roofBottom`, roof constants) and register it in `RUMAH_ADAT`; (3) a
+  builder in `lib/jelajah/three/rumah-adat/` from `parts.ts` (keep everything below the eaves inside the footprint
+  and stairs), registered in `BUILDERS`; (4) a gate case in `gate.ts` and `GATE_HEIGHT`; (5) a roof in
+  `RumahAdatRoof` (2d); (6) the scene data (one `main`, variants; move decor out of the way; a `gate` on the hedge
+  line); (7) `pnpm test` (house, gate, camera, bounds and province tests), render the house alone next to the
+  reference, look at it in the village from every side, A/B the frame time.
+- **Measured** (Phase 35, production builds, `main` and the branch interleaved in one session, headless Chrome +
+  SwiftShader, CPU 4x, first view + two orbit views; budgets: full frame time ≤ +20 %, lite fps ≥ `main` − 10 %, draw
+  calls ≤ `main` + 8, triangles < 100k, JS ≤ +20 KB gzip): full tier frame time −14.1 % to +9.5 % (every province and
+  view), lite fps −7.7 % to +7.2 % (after the lite-tier reduction, re-measured); draw calls unchanged (−2 to 0: the
+  gate takes a few boundary plants' place); triangles at most 36.2k (Kepulauan Riau, looking back, full); JS
+  +13.3 KB gzip. Village mesh full / lite (triangles): Sumatera Selatan 10.4k / 6.7k, Aceh 8.1k / 4.6k, Jawa Tengah
+  9.2k / 8.2k, Kepulauan Riau 15.5k / 8.8k, Sulawesi Selatan 2.9k (was 2.1k to 3.7k on `main`). A house: rumah utama
+  3.0k to 4.8k, variant 1.7k to 2.1k. Real phones not measured yet: use `?debug=1`.
 
 ## Games (Phase 17)
 
@@ -1406,6 +1476,17 @@ NP_PROXY_SECRET                # Phase 31, SERVER-ONLY (never NEXT_PUBLIC), read
      film's final scene shows the wordmark in solid cream #FEF3E2 (with a soft halo for contrast). Parts 2 (new rumah
      adat) and 3 (a new character) must respect the camera parameters in the frontend CLAUDE.md "Village camera
      (Phase 34)".
+   - Rumah adat (Phase 35, village revision part 2 of 3, owner): the houses of Aceh (Krong Bade), Sumatera Selatan
+     (Rumah Limas), Jawa Tengah (Joglo) and Kepulauan Riau (Belah Bubung) are built in code, low-poly, after the design
+     team's 2D reference renders (`nusantara-play-fe/docs/design/rumah-adat/`; never shipped as images): one large rumah
+     utama per village closely after the reference and smaller variants of the same style, modelled on every side,
+     colliders and camera solids that respect the Phase 34 camera contract, fewer ornament pieces on the lite tier, the
+     new silhouettes on the 2d tier. Every village has a gate (gapura) in its houses' style where the entrance path
+     leaves through the southern boundary (Sulawesi Selatan, without a reference yet, keeps its houses and gets a gate in
+     their style). Fixes: no standing inside a collider at the village edge, site-wide toast colours meet WCAG AA, the
+     "PROT … sedang dalam proses kurasi" banner is one compact line on landscape phones. Performance within budget
+     (A/B). Riau's reference is committed, Riau has no village yet. Details in the frontend CLAUDE.md "Rumah adat
+     (Phase 35)".
 10. Real rewards, part 1 (Phase 15, backend only): `nusantara-play-be/src/modules/rewards/`. `RewardsService` is the
     ONLY code that changes XP and Points. Every change is one transaction: `pg_advisory_xact_lock` per user, server-built
     idempotency keys (`PROVINCE_ENTER:{userId}:{provinsiKode}`, `PROT_VIEW:{userId}:{protId}`,
@@ -1804,6 +1885,8 @@ Phases must not add lint errors in the files they touch. Counts below are the wh
   removed `upload.controller.ts` had none).
 - Frontend after Phase 34: unchanged, 32 errors, 61 warnings (all 34 new and touched source and test files have 0 problems).
 - Backend after Phase 34: unchanged (only CLAUDE.md and the phase report changed).
+- Frontend after Phase 35: unchanged, 32 errors, 61 warnings (all 43 new and touched source and test files have 0 problems).
+- Backend after Phase 35: unchanged (only CLAUDE.md and the phase report changed).
 - Frontend `pnpm lint`: 44 errors, 87 warnings. Per rule: @typescript-eslint/no-unused-vars 47 (warn), @typescript-eslint/no-explicit-any 39, @next/next/no-img-element 26 (warn), react-hooks/exhaustive-deps 14 (warn), @typescript-eslint/no-empty-object-type 4, react-hooks/set-state-in-effect 1.
 
 ## Decisions log
@@ -2309,6 +2392,20 @@ Phases must not add lint errors in the files they touch. Counts below are the wh
 - 2026-12-01: Scene 8's cream wordmark (Phase 34) carries a soft brand-brown halo: solid cream on the backdrop's
   lightest spot (a ray over the gradient's centre) is 2.78:1; with the halo every glyph edge is 4.31:1. Removing the halo
   needs the backdrop darkened instead (open question in the Phase 34 report).
+- 2026-12-01: Rumah adat (Phase 35): houses are built procedurally after the design team's references, never with the
+  images as textures; one rumah utama per village (`main: true`) closely after the reference, the other houses smaller
+  variants of the same style; the style data (palette sampled from the image, stairs, roof reach) lives in
+  `lib/jelajah/rumah-adat/` and drives the geometry, the player colliders and the camera solids alike. Stairs are
+  solid (the engine has no heights). Colours: the sampled reference colours are converted with a measured curve of the
+  village lights (`albedo()`), so the houses show the reference colours where the warm light allows; light creams and
+  strong blues cannot be reached (they clamp).
+- 2026-12-01: Village gates (Phase 35): where the entrance path crosses the southern boundary's hedge line, behind the
+  first-view camera, so the first view is unchanged and the gate shows when the camera turns round; the boundary
+  planting keeps 4.6 m clear of it.
+- 2026-12-01: Toasts (Phase 35): sonner's light rich colours failed AA (3.1:1 to 4.4:1); darker text colours for success,
+  info, warning and error in `app/globals.css` (6.2:1 to 6.7:1). The Toaster keeps sonner's light theme in both site
+  themes (unchanged). axe is run once a toast is fully shown (sonner fades toasts in over 400 ms; mid-fade text is
+  measured as low contrast).
 
 ## Phase workflow
 
