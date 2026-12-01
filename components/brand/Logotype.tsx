@@ -7,17 +7,19 @@
  *   `background-clip: text`; without support (and in forced-colors mode) it falls back to solid amber / CanvasText.
  * - `dark`: solid #2A1A0E, for light backgrounds.
  * - `light`: white, for black or very dark photos.
+ * - `cream`: solid cream #FEF3E2 (Phase 34: the concept film's final scene only).
  * - `auto` (default): `dark` in the light theme, `gradient` in the dark theme (navbars, footer, auth pages).
  * Styles: `.nl-logotype*` in `app/globals.css`.
  */
 import { SITE_NAME } from '@/lib/brand';
 
-export type LogotypeVariant = 'gradient' | 'dark' | 'light' | 'auto';
+export type LogotypeVariant = 'gradient' | 'dark' | 'light' | 'cream' | 'auto';
 
 const VARIANT_CLASS: Record<LogotypeVariant, string> = {
   gradient: 'nl-logotype-gradient',
   dark: 'nl-logotype-dark',
   light: 'nl-logotype-light',
+  cream: 'nl-logotype-cream',
   auto: 'nl-logotype-auto',
 };
 
