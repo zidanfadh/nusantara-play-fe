@@ -150,7 +150,8 @@ function grow(shape: Collider, by: number): Collider {
 /**
  * A house: the body (its player colliders: walls, and for the rumah adat styles one box per stair) up to the eaves, and
  * the roof with its overhang. Phase 35: the rumah adat styles take the roof's extent from their spec (lowest eave,
- * ridge ornament, reach: `houseRoofSpan`); stairs are solids up to the floor plus their railing. The older styles are
+ * ridge ornament, reach: `houseRoofSpan`); stairs are solids up to the roof's lowest edge (railings, a canopy over a
+ * stair; below the chest they are exactly the stair colliders). The older styles are
  * unchanged (roof HOUSE_ROOF_OVERHANG beyond the walls, from 0.5 m below the eaves).
  */
 export function houseSolids(h: HouseDef): PrismSolid[] {
@@ -172,7 +173,7 @@ export function houseSolids(h: HouseDef): PrismSolid[] {
   const roof: BoxCollider = { ...body, halfW: body.halfW + span.reach, halfD: body.halfD + span.reach };
   return [
     prism(body, bottom, eave),
-    ...stairs.map((s) => prism(s, 0, h.floorHeight + 1.1)),
+    ...stairs.map((s) => prism(s, 0, Math.max(h.floorHeight + 1.1, span.bottom))),
     prism(roof, span.bottom, span.top),
   ];
 }

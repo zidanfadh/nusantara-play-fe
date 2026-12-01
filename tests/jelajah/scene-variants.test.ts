@@ -8,7 +8,7 @@ import { distanceToCollider, sceneColliders } from '@/lib/jelajah/engine/collisi
 import { GAME_SOON_BOARD, gameSoonCollider } from '@/lib/jelajah/engine/game-soon';
 import { illustrationLook } from '@/lib/jelajah/engine/illustration';
 import { SUMATERA_SELATAN_SCENE as base } from '@/lib/jelajah/scenes/sumatera-selatan';
-import type { SceneDefinition } from '@/lib/jelajah/scenes/types';
+import type { HouseDef, SceneDefinition } from '@/lib/jelajah/scenes/types';
 import { buildVillageGeometry, buildWaterGeometry, WATER_Y } from '@/lib/jelajah/three/village-geometry';
 
 const vertices = (g: BufferGeometry) => g.getAttribute('position').count;
@@ -58,7 +58,9 @@ describe('water style', () => {
 });
 
 describe('houses', () => {
-  const house = base.houses[0];
+  // The Phase 11 procedural house (Sumatera Selatan's north-west house until Phase 35, when the scene's houses became
+  // Rumah Limas after the design team's reference); the Phase 22 options apply to these older styles.
+  const house: HouseDef = { x: -15, z: -5, rotation: Math.atan2(15, 6), width: 6, depth: 5, floorHeight: 1.7, wallHeight: 2.3, roofHeight: 3.4 };
 
   it('stiltDepth lets the posts reach below the ground', () => {
     const wet = variant({ houses: [{ ...house, stiltDepth: 1.2 }] });
@@ -96,8 +98,8 @@ describe('"Game segera hadir" sign', () => {
 });
 
 describe('2d illustration look', () => {
-  it('Sumatera Selatan: river, limas roofs, palms, the open pavilion, no landmarks', () => {
-    expect(illustrationLook(base)).toEqual({ water: 'river', roof: 'limas', plants: 'palm', centre: 'pavilion', landmarks: [] });
+  it('Sumatera Selatan: river, Rumah Limas roofs (Phase 35), palms, the open pavilion, no landmarks', () => {
+    expect(illustrationLook(base)).toEqual({ water: 'river', roof: 'rumah-limas', plants: 'palm', centre: 'pavilion', landmarks: [] });
   });
 
   it('follows the scene data', () => {

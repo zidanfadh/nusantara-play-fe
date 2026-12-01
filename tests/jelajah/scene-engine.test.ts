@@ -9,6 +9,7 @@ import {
   STAND_SIZE,
   type BoxCollider,
   type Collider,
+  houseColliders,
 } from '@/lib/jelajah/engine/collision';
 import {
   clampKnob,
@@ -105,7 +106,9 @@ describe('colliders and bounds', () => {
     const blocking = scene.decor.filter((d) => d.collide !== undefined).length;
     const centrepiece = scene.centrepiece ? 1 : 0;
     expect(centrepiece).toBe(1);
-    expect(all).toHaveLength(scene.houses.length + scene.stands.length + centrepiece + blocking);
+    // Phase 35: a rumah adat house blocks with its body and one box per stair.
+    const houseBoxes = scene.houses.flatMap((h) => houseColliders(h)).length;
+    expect(all).toHaveLength(houseBoxes + scene.stands.length + centrepiece + blocking);
     expect(sceneColliders(scene, false).length).toBeLessThanOrEqual(all.length);
   });
 
@@ -120,7 +123,7 @@ describe('colliders and bounds', () => {
 
   it('the plaza centrepiece blocks the player and leaves room around it', () => {
     const c = scene.centrepiece!;
-    const col = sceneColliders(scene)[scene.houses.length + scene.stands.length];
+    const col = sceneColliders(scene)[scene.houses.flatMap((h) => houseColliders(h)).length + scene.stands.length];
     expect(col).toMatchObject({ kind: 'box', x: c.x, z: c.z });
     // Walking into it from the south stops at its edge.
     const [, z] = resolveMove([c.x, c.z + 4], [0, -4], [col], scene.walkable);
@@ -132,7 +135,7 @@ describe('colliders and bounds', () => {
 
   it('the scene has 6 stands that do not overlap each other or the houses', () => {
     expect(scene.stands).toHaveLength(6);
-    const cols = sceneColliders(scene).slice(0, scene.houses.length + scene.stands.length);
+    const cols = sceneColliders(scene).slice(0, scene.houses.flatMap((h) => houseColliders(h)).length + scene.stands.length);
     for (const s of scene.stands) {
       const others = cols.filter((c) => !(c.x === s.x && c.z === s.z));
       for (const c of others) expect(distanceToCollider(c, s.x, s.z)).toBeGreaterThan(STAND_SIZE.width / 2);

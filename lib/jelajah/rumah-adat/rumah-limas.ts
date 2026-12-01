@@ -33,7 +33,7 @@ export const RUMAH_LIMAS: RumahAdatSpec = {
   },
   // The skirt roof reaches 1.3 m beyond the walls; its curled corners 0.3 m more.
   roofOverhang: 1.6,
-  ridgeOrnament: 0.9,
+  ridgeOrnament: 1.4,
   roofBottom: (h: HouseSize) => h.floorHeight + h.wallHeight - RUMAH_LIMAS_ROOF.skirtDrop - RUMAH_LIMAS_ROOF.scallop - 0.08,
   stairs: {
     main: [

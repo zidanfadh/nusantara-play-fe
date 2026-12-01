@@ -110,6 +110,11 @@ export function gableRoof(
   };
 }
 
+/** A flat roof underside `2·hw` × `2·hd` at height `y`, facing down (invisible from above). */
+export function soffit(b: Builder, m: Matrix4, hw: number, hd: number, y: number, color: Color) {
+  b.quad(m, v(-hw, y, -hd), v(hw, y, -hd), v(hw, y, hd), v(-hw, y, hd), v(0, y + 1, 0), color);
+}
+
 /** Boards along both rakes of a gable end (the roof's edge at the front or back), outside the roof faces. */
 export function rakeBoards(b: Builder, m: Matrix4, rake: readonly [Vector3, Vector3, Vector3], o: { width: number; height: number; lift?: number }, color: Color) {
   const lift = v(0, o.lift ?? 0.04, 0);

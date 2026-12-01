@@ -3,6 +3,9 @@
  * minutes. A calm river along the north side, three raised houses ("terinspirasi rumah limas", built
  * procedurally), six PROT stands around a central plaza, trees and props from the Kenney Nature Kit.
  *
+ * Phase 35: the houses are Rumah Limas after the design team's reference (lib/jelajah/rumah-adat/rumah-limas.ts):
+ * the rumah utama in the north-west slot, two smaller variants, all facing the plaza.
+ *
  * Only `import type` here (see types.ts). No cultural facts: every visible text comes from PROT data
  * or is neutral UI text.
  */
@@ -28,16 +31,19 @@ function round(v: number): number {
   return Math.round(v * 100) / 100;
 }
 
-function house(x: number, z: number, width = 6, depth = 5): HouseDef {
+/** Phase 35: a Rumah Limas facing the plaza (the ridge runs along its front). */
+function limas(x: number, z: number, main: boolean, width: number, depth: number): HouseDef {
   return {
     x,
     z,
     rotation: facing(x, z, PLAZA.x, PLAZA.z),
     width,
     depth,
-    floorHeight: 1.7,
-    wallHeight: 2.3,
-    roofHeight: 3.4,
+    floorHeight: main ? 1.9 : 1.7,
+    wallHeight: main ? 2.5 : 2.3,
+    roofHeight: main ? 4.9 : 3.9,
+    style: 'rumah-limas',
+    ...(main ? { main: true } : {}),
   };
 }
 
@@ -53,7 +59,7 @@ function seeded(seed: number) {
 // Order = assignment order of the PROT (sorted by name): NW, NE, E, SE, SW, W.
 const stands: StandDef[] = [330, 30, 90, 150, 210, 270].map(ringStand);
 
-const houses: HouseDef[] = [house(-15, -5), house(15, -5), house(-14.5, 10.5, 5.5, 4.5)];
+const houses: HouseDef[] = [limas(-15.6, -4.8, true, 9, 6.6), limas(15.4, -5, false, 7, 5.4), limas(-14.8, 10.6, false, 6.6, 5)];
 
 const decor: DecorDef[] = [
   // Palms along the river bank (block the player).
@@ -64,18 +70,21 @@ const decor: DecorDef[] = [
   { model: 'tree_palmBend', x: 12, z: -11.5, rotation: 5.1, scale: 1.5, collide: 0.45 },
   { model: 'tree_palmShort', x: 17.5, z: -11.9, rotation: 0.9, scale: 1.4, collide: 0.45 },
   // Bamboo clumps and bushes beside the houses.
-  { model: 'crops_bambooStageA', x: -18.2, z: -0.5, rotation: 0.3, scale: 2.4, collide: 0.7 },
+  // (Phase 35: moved from (-18.2, -0.5), where the larger rumah utama stands.)
+  { model: 'crops_bambooStageA', x: -18.6, z: 2, rotation: 0.3, scale: 2.4, collide: 0.7 },
   { model: 'crops_bambooStageA', x: 18.2, z: -0.8, rotation: 1.7, scale: 2.4, collide: 0.7 },
   { model: 'crops_bambooStageA', x: -18.4, z: 4.2, rotation: 2.6, scale: 2.1, collide: 0.6 },
-  { model: 'plant_bushLarge', x: -18, z: -9, rotation: 0.5, scale: 1.6, collide: 0.6 },
+  // (Phase 35: moved from (-18, -9), where the larger rumah utama stands.)
+  { model: 'plant_bushLarge', x: -13.6, z: -11.2, rotation: 0.5, scale: 1.6, collide: 0.6 },
   { model: 'plant_bushLarge', x: 18, z: -9.2, rotation: 2.5, scale: 1.6, collide: 0.6 },
   { model: 'plant_bush', x: 9.5, z: -9.8, rotation: 1.1, scale: 1.4, collide: 0.5 },
   { model: 'plant_bush', x: -9.4, z: -9.6, rotation: 4.1, scale: 1.4, collide: 0.5 },
   // Props near the houses.
   { model: 'log_stack', x: -11.4, z: -9.3, rotation: 1.6, scale: 1.3, collide: 0.8 },
   { model: 'log_stack', x: 17.8, z: 2.2, rotation: 0.1, scale: 1.3, collide: 0.8 },
-  { model: 'pot_large', x: -11.2, z: -1.6, rotation: 0.4, scale: 1.2, collide: 0.6 },
-  { model: 'pot_small', x: -11.6, z: -0.6, rotation: 1.2, scale: 1.3, collide: 0.4 },
+  // (Phase 35: moved from (-11.2, -1.6) and (-11.6, -0.6), where the rumah utama's front stairs stand.)
+  { model: 'pot_large', x: -12.4, z: 3.2, rotation: 0.4, scale: 1.2, collide: 0.6 },
+  { model: 'pot_small', x: -11.7, z: 4.1, rotation: 1.2, scale: 1.3, collide: 0.4 },
   { model: 'pot_large', x: 11.3, z: -1.5, rotation: 2.4, scale: 1.2, collide: 0.6 },
   { model: 'stump_round', x: 4.8, z: 13.5, rotation: 0.6, scale: 1.5, collide: 0.45 },
   { model: 'stump_round', x: -5.6, z: 14.2, rotation: 2.2, scale: 1.3, collide: 0.4 },

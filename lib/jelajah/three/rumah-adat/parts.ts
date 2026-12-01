@@ -149,7 +149,7 @@ function woodStair(b: Builder, f: Matrix4, o: { width: number; run: number; heig
     const top0 = v(s * hx, o.height + railH, 0.05);
     const top1 = v(s * hx, railH * 0.9, o.run - 0.05);
     beam(b, f, top0, top1, 0.08, 0.08, rail);
-    b.box(f, 0.1, o.height + railH, 0.1, s * hx, (o.height + railH) / 2, 0.05, rail);
+    b.box(f, 0.1, railH, 0.1, s * hx, o.height + railH / 2, 0.05, rail);
     b.box(f, 0.1, railH * 0.9 + 0.05, 0.1, s * hx, (railH * 0.9 + 0.05) / 2, o.run - 0.05, rail);
     const spacing = look.baluster ?? 0;
     if (spacing <= 0) {
