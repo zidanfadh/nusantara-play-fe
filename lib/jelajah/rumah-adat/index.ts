@@ -92,7 +92,7 @@ export function houseRoofSpan(h: HouseDef): { bottom: number; top: number; reach
 export function houseDetail(h: Pick<HouseDef, 'main'>, lite: boolean): HouseDetail {
   if (h.main) {
     return lite
-      ? { level: 'main', lite, baluster: 0.44, scallop: 0.7, carving: 'simple' }
+      ? { level: 'main', lite, baluster: 0.44, scallop: 0, carving: 'simple' }
       : { level: 'main', lite, baluster: 0.22, scallop: 0.34, carving: 'full' };
   }
   return lite

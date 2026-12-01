@@ -396,6 +396,7 @@ export function louvredShutter(b: Builder, m: Matrix4, o: { base: Vector3; out: 
   const t = 0.06;
   beam(b, m, p(-hw, 0, 0.04), p(-hw, o.h, 0.04), t, t, c.slat, o.out);
   beam(b, m, p(hw, 0, 0.04), p(hw, o.h, 0.04), t, t, c.slat, o.out);
+  if (o.slats === 0) return; // lite: the panel and its sides only
   beam(b, m, p(-hw, o.h, 0.04), p(hw, o.h, 0.04), t, t, c.slat, o.out);
   beam(b, m, p(-hw, 0, 0.04), p(hw, 0, 0.04), t, t, c.slat, o.out);
   for (let i = 1; i <= o.slats; i += 1) {

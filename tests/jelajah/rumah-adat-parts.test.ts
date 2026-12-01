@@ -272,7 +272,9 @@ describe('registry (pure)', () => {
     const order = [houseDetail({ main: true }, false), houseDetail({ main: true }, true), houseDetail({ main: false }, false), houseDetail({ main: false }, true)];
     expect(order.map((d) => d.carving)).toEqual(['full', 'simple', 'simple', 'none']);
     expect(order[0].baluster).toBeLessThan(order[1].baluster);
-    expect(order[0].scallop).toBeLessThan(order[1].scallop);
+    // On the lite tier the scallops become a plain trim strip (spacing 0), also on the rumah utama.
+    expect(order[0].scallop).toBeGreaterThan(0);
+    expect(order[1].scallop).toBe(0);
     expect(order[3]).toMatchObject({ baluster: 0, scallop: 0 });
   });
 

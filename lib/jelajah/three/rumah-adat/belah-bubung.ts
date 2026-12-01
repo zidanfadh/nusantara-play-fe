@@ -133,7 +133,8 @@ export function addBelahBubung(ctx: HouseContext) {
       for (const k of side > 0 ? [2] : [0]) {
         const corner = rake[k];
         const out = v(Math.sign(a) * 0.55, 0, side * 0.83).normalize();
-        curledHorn(b, mr, { base: corner.clone().add(v(0, 0.02, 0)), out, size: main ? 0.5 : 0.4, thickness: 0.1 }, c.trim);
+        if (D.lite) beam(b, mr, corner, corner.clone().add(out.clone().multiplyScalar(0.3)).add(v(0, 0.3, 0)), 0.1, 0.1, c.trim);
+        else curledHorn(b, mr, { base: corner.clone().add(v(0, 0.02, 0)), out, size: main ? 0.5 : 0.4, thickness: 0.1 }, c.trim);
       }
     }
     // Fascia and scallops along this roof's outer eave (the front of the front roof, the back of the back roof).
