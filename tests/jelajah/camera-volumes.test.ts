@@ -13,12 +13,15 @@ import {
   clampCameraHeight,
   houseSolids,
   insideSolid,
+  occluderSolids,
+  segmentBlocked,
   terrainSolids,
   type Solid,
 } from '@/lib/jelajah/engine/camera-volumes';
 import { distanceToCollider, PLAYER_RADIUS, resolveMove, sceneColliders, type Collider } from '@/lib/jelajah/engine/collision';
 import { CAMERA_TARGET_HEIGHT, orbitCameraPosition, orbitDistance, ORBIT_LIMITS } from '@/lib/jelajah/engine/orbit';
 import { SCENES } from '@/lib/jelajah/scenes';
+import { boundaryDecor } from '@/lib/jelajah/engine/surroundings';
 import type { HouseDef } from '@/lib/jelajah/scenes/types';
 import * as volumes from '@/lib/jelajah/engine/camera-volumes';
 
@@ -148,5 +151,42 @@ describe.each(SCENES.map((s) => [s.slug, s] as const))('%s', (_slug, scene) => {
       const cam = { x: scene.spawn.x + frame.offset.x, y: frame.offset.y, z: scene.spawn.z + frame.offset.z };
       expect(insideSolid(cam, solids)).toBe(false);
     }
+  });
+});
+
+describe('Phase 36: is anything between the camera and the player?', () => {
+  const wall: Solid = { kind: 'prism', shape: { kind: 'box', x: 0, z: -5, halfW: 3, halfD: 0.5, rotation: 0 }, yMin: 0, yMax: 4 };
+
+  it('a segment through a solid is blocked, one beside or above it is not; the margin starts earlier', () => {
+    expect(segmentBlocked({ x: 0, y: 1, z: 0 }, { x: 0, y: 1, z: -10 }, [wall], 0)).toBe(true);
+    expect(segmentBlocked({ x: 5, y: 1, z: 0 }, { x: 5, y: 1, z: -10 }, [wall], 0)).toBe(false);
+    expect(segmentBlocked({ x: 0, y: 6, z: 0 }, { x: 0, y: 6, z: -10 }, [wall], 0)).toBe(false);
+    expect(segmentBlocked({ x: 3.3, y: 1, z: 0 }, { x: 3.3, y: 1, z: -10 }, [wall], 0)).toBe(false);
+    expect(segmentBlocked({ x: 3.3, y: 1, z: 0 }, { x: 3.3, y: 1, z: -10 }, [wall], 0.5)).toBe(true);
+    // Short of the wall: not blocked.
+    expect(segmentBlocked({ x: 0, y: 1, z: 0 }, { x: 0, y: 1, z: -3 }, [wall], 0)).toBe(false);
+  });
+
+  it.each(SCENES.map((s) => [s.slug, s] as const))('%s: tree canopies are occluders; the first view needs no see-through', (_slug, scene) => {
+    const occ = occluderSolids(scene, true, boundaryDecor(scene));
+    expect(occ.length).toBeGreaterThan(cameraSolids(scene, true).length);
+    for (const aspect of Object.values(ASPECTS)) {
+      const frame = frameCamera(aspect, spawnFramePoints(scene));
+      const cam = { x: scene.spawn.x + frame.offset.x, y: frame.offset.y, z: scene.spawn.z + frame.offset.z };
+      for (const y of [0.3, 1.1, 1.9]) expect(segmentBlocked(cam, { x: scene.spawn.x, y, z: scene.spawn.z }, occ)).toBe(false);
+    }
+  });
+
+  it.each(SCENES.filter((s) => s.slug !== 'kepulauan-riau').map((s) => [s.slug, s] as const))('%s: standing in front of a house with the camera behind it is detected', (_slug, scene) => {
+    const occ = occluderSolids(scene, true, boundaryDecor(scene));
+    const frame = frameCamera(ASPECTS.phone, spawnFramePoints(scene));
+    let found = 0;
+    for (const h of scene.houses) {
+      const d = h.depth / 2 + 2.2;
+      const feet = [h.x + Math.sin(h.rotation) * d, h.z + Math.cos(h.rotation) * d] as const;
+      const cam = orbitCameraPosition(feet, h.rotation + Math.PI, deg(25), frame.distance, frame.fov);
+      if (segmentBlocked(cam, { x: feet[0], y: 1.1, z: feet[1] }, occ)) found += 1;
+    }
+    expect(found).toBeGreaterThan(0);
   });
 });

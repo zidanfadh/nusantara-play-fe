@@ -86,7 +86,7 @@ import {
   type OrbitState,
 } from '@/lib/jelajah/engine/orbit';
 import { OrbitGesture } from '@/lib/jelajah/engine/orbit-gesture';
-import { cameraSolids, clampCameraHeight, insideSolid, terrainSolids } from '@/lib/jelajah/engine/camera-volumes';
+import { cameraSolids, clampCameraHeight, insideSolid, occluderSolids, segmentBlocked, terrainSolids } from '@/lib/jelajah/engine/camera-volumes';
 import { SEE_THROUGH } from '@/lib/jelajah/engine/see-through';
 import { createSeeThrough, type SeeThrough } from '@/lib/jelajah/three/see-through';
 import type { SceneProt } from '@/lib/jelajah/engine/scene-prot';
@@ -110,6 +110,8 @@ const WALK_SPEED = 4.2; // m/s at full input
 const TURN_SPEED = 10; // rad/s
 /** Camera follow smoothing (seconds, critically damped). */
 const FOLLOW_SMOOTH_TIME = 0.16;
+/** Phase 36: heights on the player (feet, chest, head; metres) checked for something between them and the camera. */
+const SEE_SAMPLE_HEIGHTS = [0.3, 1.1, 1.9] as const;
 /** Hidden-player silhouette: the site's primary colour (light theme --color-primary) and a light edge. */
 const SILHOUETTE_COLOR = '#9E3C24';
 const SILHOUETTE_OPACITY = 0.82;
@@ -614,6 +616,8 @@ export interface VillageDebugHook {
   setView: (view: { yaw?: number; pitch?: number; zoom?: number }) => void;
   player: () => { x: number; z: number };
   teleport: (x: number, z: number) => void;
+  /** Phase 36: whether the see-through is compiled in, its strength and whether the camera is inside a volume. */
+  seeThrough: () => { active: boolean; strength: number; full: number };
 }
 
 declare global {
@@ -662,8 +666,17 @@ function Player({
   // terrain gives the camera's height clamp. Neither moves the camera otherwise.
   const solids = useMemo(() => cameraSolids(scene, tier === 'full'), [scene, tier]);
   const terrain = useMemo(() => terrainSolids(scene), [scene]);
-  /** Phase 36: see-through state: the share of the view it covers (0 = the circle, 1 = all) and a scratch vector. */
-  const seeState = useRef({ full: 0, chest: new Vector3() });
+  // Phase 36: what can stand between the camera and the player (solids, tree canopies, the boundary planting of this
+  // tier): the see-through is compiled in only while one of them does.
+  const occluders = useMemo(
+    () => occluderSolids(scene, tier === 'full', boundaryDecor(scene).filter((d) => tier === 'full' || !d.detail)),
+    [scene, tier],
+  );
+  /**
+   * Phase 36: see-through state: the share of the view it covers (0 = the circle, 1 = all), its strength (ramps in and
+   * out), the warm-up frames (both shader programs are compiled while the village loads), a scratch vector.
+   */
+  const seeState = useRef({ full: 0, strength: 0, warmup: 3, chest: new Vector3() });
   const state = useRef({
     pos: [scene.spawn.x, scene.spawn.z] as Vec2,
     heading: scene.spawn.rotation,
@@ -836,11 +849,12 @@ function Player({
         state.current.pos = resolveMove([x, z], [0, 0], colliders, scene.walkable);
         state.current.snapped = false;
       },
+      seeThrough: () => ({ active: see.active, strength: seeState.current.strength, full: seeState.current.full }),
     };
     return () => {
       delete window.__nlVillage;
     };
-  }, [debug, orbitRef, frame.distance, colliders, scene.walkable]);
+  }, [debug, orbitRef, frame.distance, colliders, scene.walkable, see]);
 
   // Entry glide from a higher view (full tier only, never with reduced motion); any input skips it.
   const intro = useRef({ active: tier === 'full' && !reducedMotion, elapsed: 0 });
@@ -934,10 +948,27 @@ function Player({
     cam.position.set(p.x, p.y, p.z);
     cam.rotation.set(-pitch, view.yaw, 0, 'YXZ');
     const see3 = seeState.current;
-    const fullTarget = insideSolid(p, solids) ? 1 : 0;
+    const inside = insideSolid(p, solids);
+    const fullTarget = inside ? 1 : 0;
     see3.full = reducedMotion ? fullTarget : approach(see3.full, fullTarget, SEE_THROUGH.insideTime, dt);
+    // Anything between the camera and the player's feet, chest or head (volumes grown by a margin, so the fade is in
+    // place before the player is covered)?
+    let blocked = inside;
+    for (const y of SEE_SAMPLE_HEIGHTS) {
+      if (blocked) break;
+      blocked = segmentBlocked(p, { x: s.pos[0], y, z: s.pos[1] }, occluders);
+    }
+    const strengthTarget = blocked ? 1 : 0;
+    see3.strength = reducedMotion ? strengthTarget : approach(see3.strength, strengthTarget, SEE_THROUGH.rampTime, dt);
+    if (see3.warmup > 0) {
+      // Compile both programs during the first frames (the loading screen covers them), so switching never stalls.
+      see.setActive(see3.warmup % 2 === 1);
+      see3.warmup -= 1;
+    } else {
+      see.setActive(see3.strength > 1e-3);
+    }
     see3.chest.set(s.pos[0], CAMERA_TARGET_HEIGHT, s.pos[1]);
-    see.update(cam, see3.chest, 0, see3.full);
+    see.update(cam, see3.chest, 0, see3.full, see3.strength);
     if (reportedYaw.current !== view.yaw) {
       reportedYaw.current = view.yaw;
       latest.current.onViewYaw?.(view.yaw);

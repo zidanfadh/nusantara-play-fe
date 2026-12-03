@@ -7,6 +7,11 @@
  * surroundings; every instanced decor and boundary model, trees included) and the "Game segera hadir" text. One
  * program for all of them (the same `customProgramCacheKey`), no extra draw call, the opaque pass unchanged: a faded
  * fragment is discarded against a 4x4 Bayer threshold (dithered, soft edge).
+ *
+ * The see-through code is compiled in only while it is needed (`setActive`, the define NL_SEE_THROUGH): a shader with
+ * `discard` loses the GPU's early depth test, which cost 9 to 20 % frame time even when nothing faded (Phase 36 A/B).
+ * The page switches it on while something stands between the camera and the player (camera-volumes.ts
+ * `segmentBlocked`) and ramps the strength in and out; both programs are compiled while the village loads.
  */
 import { Matrix4, Vector3, Vector4, type Material, type PerspectiveCamera, type WebGLProgramParametersWithUniforms } from 'three';
 import { SEE_THROUGH } from '@/lib/jelajah/engine/see-through';
@@ -26,12 +31,16 @@ export interface SeeThrough {
   apply(material: Material): void;
   /** Once per frame, after the camera pose is final: the player's chest (world) and the camera. */
   update(camera: PerspectiveCamera, chest: Vector3, feetY: number, full: number, strength?: number): void;
+  /** Compiles the see-through in (true) or out (false) of every applied material; a no-op when unchanged. */
+  setActive(on: boolean): void;
+  readonly active: boolean;
 }
 
 const f = (v: number) => (Number.isInteger(v) ? `${v}.0` : `${v}`);
 
 /** The GLSL of `seeThroughFade` (same constants), plus the Bayer threshold. */
 export const SEE_THROUGH_GLSL = /* glsl */ `
+#ifdef NL_SEE_THROUGH
 uniform vec3 nlSeePlayer;
 uniform vec4 nlSeeWorldY;
 uniform vec3 nlSeeParams;
@@ -55,21 +64,24 @@ float nlSeeFade(vec3 p) {
   float nearCam = 1.0 - smoothstep(${f(SEE_THROUGH.nearCamera.full)}, ${f(SEE_THROUGH.nearCamera.none)}, df);
   return max(front * circle * above, nearCam) * min(1.0, nlSeeParams.x);
 }
+#endif
 `;
 
 /** The fragment test: discarded when the fade is above the dither threshold (fade 1 = always, 0 = never). */
 export const SEE_THROUGH_DISCARD = /* glsl */ `
+  #ifdef NL_SEE_THROUGH
   {
     float nlFade = nlSeeFade(nlSeeView);
     if (nlFade > 0.0 && nlFade > nlBayer4(gl_FragCoord.xy) + 0.03) discard;
   }
+  #endif
 `;
 
 /** Injects the see-through into a built-in material's shader (lambert, basic: both have these chunks). */
 export function injectSeeThrough(shader: { vertexShader: string; fragmentShader: string }): void {
-  shader.vertexShader = `varying vec3 nlSeeView;\n${shader.vertexShader}`.replace(
+  shader.vertexShader = `#ifdef NL_SEE_THROUGH\nvarying vec3 nlSeeView;\n#endif\n${shader.vertexShader}`.replace(
     '#include <project_vertex>',
-    '#include <project_vertex>\n  nlSeeView = mvPosition.xyz;',
+    '#include <project_vertex>\n  #ifdef NL_SEE_THROUGH\n  nlSeeView = mvPosition.xyz;\n  #endif',
   );
   shader.fragmentShader = `${SEE_THROUGH_GLSL}\n${shader.fragmentShader}`.replace(
     '#include <clipping_planes_fragment>',
@@ -83,13 +95,30 @@ export function createSeeThrough(): SeeThrough {
     nlSeeWorldY: { value: new Vector4(0, 1, 0, 0) },
     nlSeeParams: { value: new Vector3(0, 0, 0) },
   };
-  const applied = new WeakSet<Material>();
+  const applied = new Set<Material>();
   const view = new Matrix4();
+  let active = false;
+  const setDefine = (m: Material, on: boolean) => {
+    const defines: Record<string, unknown> = { ...(m.defines ?? {}) };
+    if (on) defines.NL_SEE_THROUGH = '';
+    else delete defines.NL_SEE_THROUGH;
+    m.defines = defines;
+    m.needsUpdate = true;
+  };
   return {
     uniforms,
+    get active() {
+      return active;
+    },
+    setActive(on) {
+      if (on === active) return;
+      active = on;
+      for (const m of applied) setDefine(m, on);
+    },
     apply(material) {
       if (applied.has(material)) return;
       applied.add(material);
+      if (active) setDefine(material, true);
       const previous = material.onBeforeCompile;
       material.onBeforeCompile = (shader: WebGLProgramParametersWithUniforms, renderer) => {
         previous?.call(material, shader, renderer);

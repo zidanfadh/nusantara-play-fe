@@ -113,7 +113,7 @@ describe('GLSL', () => {
     const shader = { vertexShader: lib.vertexShader, fragmentShader: lib.fragmentShader };
     injectSeeThrough(shader);
     expect(shader.vertexShader).toContain('nlSeeView = mvPosition.xyz;');
-    expect(shader.vertexShader.indexOf('varying vec3 nlSeeView;')).toBe(0);
+    expect(shader.vertexShader.startsWith('#ifdef NL_SEE_THROUGH\nvarying vec3 nlSeeView;\n#endif\n')).toBe(true);
     expect(shader.fragmentShader).toContain('float nlSeeFade(vec3 p)');
     const clip = shader.fragmentShader.indexOf('#include <clipping_planes_fragment>');
     const test = shader.fragmentShader.indexOf('nlSeeFade(nlSeeView)');
@@ -135,6 +135,32 @@ describe('createSeeThrough', () => {
     (a.onBeforeCompile as unknown as (s: typeof shader) => void)(shader);
     expect(shader.uniforms.nlSeePlayer).toBe(see.uniforms.nlSeePlayer);
     expect(shader.fragmentShader.split('float nlSeeFade(').length).toBe(2);
+  });
+
+  it('the see-through is compiled in only while active (one define on every applied material)', () => {
+    const see = createSeeThrough();
+    const a = new MeshLambertMaterial({ vertexColors: true });
+    const b = new MeshBasicMaterial();
+    see.apply(a);
+    expect(see.active).toBe(false);
+    expect(a.defines?.NL_SEE_THROUGH).toBeUndefined();
+    const v0 = a.version;
+    see.setActive(true);
+    see.apply(b);
+    expect(a.defines?.NL_SEE_THROUGH).toBe('');
+    expect(b.defines?.NL_SEE_THROUGH).toBe('');
+    expect(a.version).toBeGreaterThan(v0);
+    const v1 = a.version;
+    see.setActive(true); // no change, no recompile
+    expect(a.version).toBe(v1);
+    see.setActive(false);
+    expect(a.defines?.NL_SEE_THROUGH).toBeUndefined();
+    expect(b.defines?.NL_SEE_THROUGH).toBeUndefined();
+    // Every piece of injected code sits behind the define.
+    const shader = { vertexShader: ShaderLib.lambert.vertexShader, fragmentShader: ShaderLib.lambert.fragmentShader };
+    injectSeeThrough(shader);
+    expect(shader.vertexShader).toContain('#ifdef NL_SEE_THROUGH\n  nlSeeView = mvPosition.xyz;');
+    expect(shader.fragmentShader).toMatch(/#ifdef NL_SEE_THROUGH\s*\{\s*float nlFade/);
   });
 
   it('update() writes the chest in view space, the world-y row and the parameters', () => {

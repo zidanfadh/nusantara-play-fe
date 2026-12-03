@@ -41,6 +41,11 @@ export const SEE_THROUGH = {
   nearCamera: { full: 0.6, none: 1.5 },
   /** Seconds the ellipse takes to widen to the whole view when the camera enters a building (0 with reduced motion). */
   insideTime: 0.18,
+  /**
+   * Seconds the see-through takes to fade in when something comes between the camera and the player, and out again
+   * (instant with reduced motion). Only while it is on is the shader compiled in (lib/jelajah/three/see-through.ts).
+   */
+  rampTime: 0.12,
 } as const;
 
 /** GLSL's smoothstep. */

@@ -9,6 +9,9 @@
  * see-through.ts). The volumes below are still used for two things:
  * - `insideSolid`: the camera is inside a building's volume → the see-through covers the whole view (a clean view, no
  *   interior faces);
+ * - `occluderSolids` + `segmentBlocked`: is anything (a building, a stand, a tree canopy, the boundary planting)
+ *   between the camera and the player? Only then is the see-through shader switched on (it costs frame time while
+ *   compiled in: Phase 36 A/B);
  * - `cameraFloor`: the one remaining correction, a plain height clamp: the camera is never below the ground, the rice
  *   terraces or a mountain's slope (+ CAMERA_GROUND_CLEARANCE).
  *
@@ -35,6 +38,7 @@ import {
   STAND_ROOF_TOP,
   toLocal,
   type BoxCollider,
+  type CircleCollider,
   type Collider,
 } from './collision';
 import { GAME_SOON_BOARD, gameSoonCollider } from './game-soon';
@@ -291,4 +295,123 @@ export function cameraFloor(terrain: readonly Solid[], x: number, z: number): nu
 export function clampCameraHeight(p: Vec3, terrain: readonly Solid[]): Vec3 {
   const floor = cameraFloor(terrain, p.x, p.z);
   return p.y >= floor ? p : { ...p, y: floor };
+}
+
+/**
+ * Phase 36: a tree's canopy as a volume (it is see-through, so it counts as an occluder): from the trunk top to the
+ * top, radius CANOPY_SHARE of the height.
+ */
+const CANOPY_SHARE = 0.32;
+
+function canopySolid(d: DecorDef, modelScale: number): PrismSolid | null {
+  if (!d.model.startsWith('tree_') && !d.model.startsWith('crops_bamboo')) return null;
+  const height = MODEL_HEIGHT[d.model] * modelScale * (d.scale ?? 1);
+  const base = (d.y ?? 0) + height * (d.model.startsWith('tree_') ? trunkShare(d.model) : 0);
+  return prism({ kind: 'circle', x: d.x, z: d.z, r: height * CANOPY_SHARE }, base, (d.y ?? 0) + height);
+}
+
+/**
+ * Phase 36: everything that can stand between the camera and the player: the solids, plus the canopies of the trees
+ * and bamboo of the scene and of the boundary planting (`boundary`, already filtered for the tier).
+ */
+export function occluderSolids(scene: SceneDefinition, includeDetail: boolean, boundary: readonly DecorDef[] = []): Solid[] {
+  const out = cameraSolids(scene, includeDetail);
+  for (const d of [...scene.decor.filter((x) => includeDetail || !x.detail), ...boundary]) {
+    const c = canopySolid(d, scene.modelScale);
+    if (c) out.push(c);
+    else if (boundary.includes(d)) {
+      // Boundary shrubs and hedges are no player colliders: their whole height counts.
+      const h = MODEL_HEIGHT[d.model] * scene.modelScale * (d.scale ?? 1);
+      out.push(prism({ kind: 'circle', x: d.x, z: d.z, r: Math.max(0.4, h * 0.5) }, 0, h));
+    }
+  }
+  return out;
+}
+
+function circleInterval(c: CircleCollider, ox: number, oz: number, dx: number, dz: number): [number, number] | null {
+  const fx = ox - c.x;
+  const fz = oz - c.z;
+  const a = dx * dx + dz * dz;
+  if (a < 1e-12) return fx * fx + fz * fz <= c.r * c.r ? [-Infinity, Infinity] : null;
+  const b = 2 * (fx * dx + fz * dz);
+  const k = fx * fx + fz * fz - c.r * c.r;
+  const disc = b * b - 4 * a * k;
+  if (disc < 0) return null;
+  const sq = Math.sqrt(disc);
+  return [(-b - sq) / (2 * a), (-b + sq) / (2 * a)];
+}
+
+function boxInterval(box: BoxCollider, ox: number, oz: number, dx: number, dz: number): [number, number] | null {
+  const [lx, lz] = toLocal(box, ox, oz);
+  const c = Math.cos(box.rotation);
+  const sn = Math.sin(box.rotation);
+  const ldx = dx * c - dz * sn;
+  const ldz = dx * sn + dz * c;
+  let t0 = -Infinity;
+  let t1 = Infinity;
+  for (const [pp, dd, half] of [
+    [lx, ldx, box.halfW],
+    [lz, ldz, box.halfD],
+  ] as const) {
+    if (Math.abs(dd) < 1e-12) {
+      if (Math.abs(pp) > half) return null;
+      continue;
+    }
+    let a = (-half - pp) / dd;
+    let b = (half - pp) / dd;
+    if (a > b) [a, b] = [b, a];
+    t0 = Math.max(t0, a);
+    t1 = Math.min(t1, b);
+    if (t0 > t1) return null;
+  }
+  return [t0, t1];
+}
+
+/** True when the segment a → b passes through a prism grown by `margin` (parameter range 0..1). */
+function segmentHitsPrism(s: PrismSolid, a: Vec3, d: Vec3, margin: number): boolean {
+  const shape = grow(s.shape, margin);
+  const xz = shape.kind === 'circle' ? circleInterval(shape, a.x, a.z, d.x, d.z) : boxInterval(shape, a.x, a.z, d.x, d.z);
+  if (!xz) return false;
+  let y0 = -Infinity;
+  let y1 = Infinity;
+  const yMin = s.yMin - margin;
+  const yMax = s.yMax + margin;
+  if (Math.abs(d.y) < 1e-12) {
+    if (a.y < yMin || a.y > yMax) return false;
+  } else {
+    y0 = (yMin - a.y) / d.y;
+    y1 = (yMax - a.y) / d.y;
+    if (y0 > y1) [y0, y1] = [y1, y0];
+  }
+  const start = Math.max(xz[0], y0, 0);
+  const end = Math.min(xz[1], y1, 1);
+  return start <= end;
+}
+
+/**
+ * Phase 36: does anything stand between `a` (the camera) and `b` (a point on the player)? `margin` grows every volume
+ * so the see-through is already switched on when an occluder starts to cover the player. Cones are sampled.
+ */
+export function segmentBlocked(a: Vec3, b: Vec3, solids: readonly Solid[], margin = 0.5): boolean {
+  const d = { x: b.x - a.x, y: b.y - a.y, z: b.z - a.z };
+  const minX = Math.min(a.x, b.x);
+  const maxX = Math.max(a.x, b.x);
+  const minZ = Math.min(a.z, b.z);
+  const maxZ = Math.max(a.z, b.z);
+  for (const s of solids) {
+    if (s.kind === 'cone') {
+      if (s.x + s.radius < minX || s.x - s.radius > maxX || s.z + s.radius < minZ || s.z - s.radius > maxZ) continue;
+      for (let t = 0.05; t < 1; t += 0.05) {
+        const p = { x: a.x + d.x * t, y: a.y + d.y * t, z: a.z + d.z * t };
+        if (p.y < coneSurface(s, p.x, p.z, 0) + margin) return true;
+      }
+      continue;
+    }
+    // Broad phase: the footprint's bounding circle against the segment's box.
+    const sh = s.shape;
+    const r = (sh.kind === 'circle' ? sh.r : Math.hypot(sh.halfW, sh.halfD)) + margin;
+    if (sh.x + r < minX || sh.x - r > maxX || sh.z + r < minZ || sh.z - r > maxZ) continue;
+    if (segmentHitsPrism(s, a, d, margin)) return true;
+  }
+  return false;
 }
