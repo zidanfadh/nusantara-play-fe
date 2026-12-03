@@ -8,13 +8,19 @@
  * houses, stands and the pavilion, for the orbit camera); everything else in the mesh is unchanged, proved by
  * `villageWithoutPhase34` = the old `village`. `scene` = the new `surroundings` data (boundary planting, horizon hills;
  * nothing of it in the first view). Water, colliders and framing are unchanged.
+ *
+ * Phase 35 (intentional changes, listed in PHASE_35): the houses became Rumah Limas after the design team's reference
+ * (`village`, `colliders`: the houses and their stairs; `scene`: the house data), and four decor items moved aside for
+ * the larger rumah utama (MOVED); the village gate (`village`, `colliders`, `scene`). The Phase 34 soffit check no longer applies
+ * (the houses were replaced); instead, without the houses and the gate, the village mesh equals the one on `main`
+ * (8702be2), and with the moved decor put back, so do the colliders and the decor list.
  */
 import { describe, expect, it } from 'vitest';
 import { spawnFramePoints } from '@/lib/jelajah/engine/camera';
 import { sceneColliders } from '@/lib/jelajah/engine/collision';
 import { SUMATERA_SELATAN_SCENE as scene } from '@/lib/jelajah/scenes/sumatera-selatan';
 import { buildVillageGeometry, buildWaterGeometry } from '@/lib/jelajah/three/village-geometry';
-import { hashGeometry, hashJson, withoutSoffits } from './fingerprint-helpers';
+import { hashGeometry, hashJson, withoutHouses, type Moved } from './fingerprint-helpers';
 
 /** Recorded on main (6df8fe7) before Phase 22. */
 const BEFORE = {
@@ -32,10 +38,31 @@ const PHASE_34 = {
   scene: '1dffef696687a10d',
 };
 
+/** Phase 35: the full fingerprints after the change (reasons above). */
+const PHASE_35 = {
+  village: 'c5b54ecf2b934d0c',
+  colliders: 'b06f729e66be9088',
+  scene: '658bfc25005aacab',
+};
+
+/**
+ * Phase 35: recorded on main (8702be2) with `houses: []`: the village mesh, the colliders and the blocking decor. (The
+ * seeded grass and flower details, which never block, keep their distance from the houses, so they moved with them.)
+ */
+const MAIN_WITHOUT_HOUSES = { village: 'cd5ba273e02da732', colliders: '58f4b2e92573aad5', blockingDecor: 'e6c6e44fcb93d122' };
+
+/** Phase 35: decor moved aside for the rumah utama: [model, old x, old z, new x, new z]. */
+const MOVED: Moved[] = [
+  ['crops_bambooStageA', -18.2, -0.5, -18.6, 2],
+  ['plant_bushLarge', -18, -9, -13.6, -11.2],
+  ['pot_large', -11.2, -1.6, -12.4, 3.2],
+  ['pot_small', -11.6, -0.6, -11.7, 4.1],
+];
+
+
 describe('Sumatera Selatan is unchanged by the Phase 22 engine changes', () => {
-  const village = buildVillageGeometry(scene);
   const now = {
-    village: hashGeometry(village),
+    village: hashGeometry(buildVillageGeometry(scene)),
     waterFull: hashGeometry(buildWaterGeometry(scene, true)!),
     waterLite: hashGeometry(buildWaterGeometry(scene, false)!),
     colliders: hashJson(sceneColliders(scene, true)),
@@ -44,10 +71,13 @@ describe('Sumatera Selatan is unchanged by the Phase 22 engine changes', () => {
   };
 
   it('same merged village mesh, water, colliders, camera framing and scene data', () => {
-    expect(now).toEqual({ ...BEFORE, ...PHASE_34 });
+    expect(now).toEqual({ ...BEFORE, ...PHASE_34, ...PHASE_35 });
   });
 
-  it('Phase 34: without the roof undersides the village mesh is exactly the one before', () => {
-    expect(hashGeometry(withoutSoffits(village, scene))).toBe(BEFORE.village);
+  it('Phase 35: without the houses and the gate, and with the moved decor put back, everything else is as on main', () => {
+    const old = withoutHouses(scene, MOVED);
+    expect({ village: hashGeometry(buildVillageGeometry(old)), colliders: hashJson(sceneColliders(old, true)), blockingDecor: hashJson(old.decor.filter((d) => d.collide !== undefined)) }).toEqual(
+      MAIN_WITHOUT_HOUSES,
+    );
   });
 });

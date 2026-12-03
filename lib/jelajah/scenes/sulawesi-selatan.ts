@@ -158,6 +158,9 @@ export const SULAWESI_SELATAN_SCENE: SceneDefinition = {
   decor,
   fog: { near: 34, far: 110 },
   // Phase 34: the sea is the boundary to the north; palms and shrubs on the land sides, green hills inland.
+  // Phase 35: the village gate in the Phase 22 house style (no reference image yet), where the entrance path leaves the village through the southern
+  // boundary (behind the first-view camera: it shows when the camera turns round).
+  gate: { x: 0, z: 33.5, rotation: Math.PI, style: 'bugis' },
   surroundings: {
     boundary: {
       seed: 7334,

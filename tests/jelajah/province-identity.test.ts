@@ -11,13 +11,20 @@
  * boat's bulwarks), for the orbit camera. Everything else in the mesh is unchanged: without those faces it hashes to
  * the Phase 23 value (second test). `scene` = the new `surroundings` data (boundary planting, horizon hills; nothing of
  * it in the first view), added per province.
+ *
+ * Phase 35 (intentional changes, per province in PHASE_35 with the reason): the houses of Aceh, Kepulauan Riau and
+ * Jawa Tengah became rumah adat after the design team's references (`village`, `colliders`: the houses and their
+ * stairs; `scene`: the house data and decor moved aside), and every village got a gate (`village`, `colliders`,
+ * `scene`). For those provinces the Phase 34 soffit check no longer applies (the houses were replaced); instead the
+ * village mesh and the colliders built WITHOUT the houses and the gate hash exactly to the values recorded on `main`
+ * (8702be2) in WITHOUT_HOUSES, so nothing else in the village moved.
  */
 import { describe, expect, it } from 'vitest';
 import { spawnFramePoints } from '@/lib/jelajah/engine/camera';
 import { sceneColliders } from '@/lib/jelajah/engine/collision';
 import { findScene } from '@/lib/jelajah/scenes';
 import { buildVillageGeometry, buildWaterGeometry } from '@/lib/jelajah/three/village-geometry';
-import { hashGeometry, hashJson, withoutSoffits } from './fingerprint-helpers';
+import { hashGeometry, hashJson, withoutHouses, withoutSoffits, type Moved } from './fingerprint-helpers';
 
 const FINGERPRINTS: Record<string, Record<string, string | null>> = {
   // Before Phase 23 (unchanged since Phase 22).
@@ -36,11 +43,62 @@ const PHASE_34: Record<string, Record<string, string | null>> = {
   'sulawesi-selatan': { village: '3fde5b976bce2f91', scene: '0ca1b434fb5a4cdb' },
 };
 
+/**
+ * Phase 35: recorded on `main` (8702be2) with `houses: []` (and no gate): the village mesh, the colliders and the
+ * blocking decor. (Seeded grass and flower details never block and keep their distance from the houses, so they moved
+ * with the houses.)
+ */
+const WITHOUT_HOUSES: Record<string, { village: string; colliders: string; blockingDecor: string }> = {
+  'kepulauan-riau': { village: '7a50db4dea627490', colliders: 'aac9a95bb1e9c97b', blockingDecor: '019aaada85ced0b2' },
+  aceh: { village: '847f171fe34f8dc8', colliders: 'd27b6b88f0be152d', blockingDecor: '49f7e3c501c4d2bb' },
+  'jawa-tengah': { village: '10785a36763ab074', colliders: '8a88156d7cc2868c', blockingDecor: 'c467313a83a23e34' },
+  'sulawesi-selatan': { village: 'f07e0e61ec91086f', colliders: 'cb5eade4d33dc39c', blockingDecor: 'a036a605f2f48eac' },
+};
+
+/** Phase 35: blocking decor moved aside for a larger house, per province: [model, old x, old z, new x, new z]. */
+const MOVED: Record<string, readonly Moved[]> = {
+  'kepulauan-riau': [
+    ['plant_bushLarge', 18.4, 11.5, 18.4, 13.6],
+    ['pot_large', 11.4, 3.4, 11.2, 1],
+  ],
+  'jawa-tengah': [
+    ['crops_bambooStageA', -18.6, -11, -13.2, -11.4],
+    ['pot_large', -10.6, -2.6, -11, 0.3],
+  ],
+};
+
+/** Phase 35: the fields that changed, per province (reasons in the header and the comments). */
+const PHASE_35: Record<string, Record<string, string | null>> = {
+  // Krong Bade houses (rumah utama + 2 variants) with their ladders; detail decor kept out of the longer houses.
+  aceh: { village: 'a7d6f28e11963137', colliders: '6f86f8e700ca2be8', scene: 'ac91426a0e8deb37' },
+  // Joglo houses (rumah utama + 2 variants) with their stairs; a bamboo grove and a pot moved aside (MOVED below).
+  'jawa-tengah': { village: '46d6c3e4f55a12dd', colliders: '3e9dd9f0c26c8dde', scene: 'e85808af0c4d6252' },
+  // Belah Bubung houses (rumah utama on land + 4 variants, three of them on stilts in the sea) with their stairs; a
+  // bush and a pot moved aside (MOVED below). Every entry here also includes the village gate.
+  'kepulauan-riau': { village: 'f60ed4012c532995', colliders: '4cd0194e3c24f33f', scene: '478d50b2a0659a1f' },
+  // Only the village gate (its houses keep the Phase 22 style: no reference image yet).
+  'sulawesi-selatan': { village: 'eee85ff420527cf5', colliders: '39043e6d9ef0fa3e', scene: '2b7c66a0d5278710' },
+};
+
+
+/** Phase 35: provinces whose houses became rumah adat (Sulawesi Selatan only got its gate). */
+const HOUSES_CHANGED = ['aceh', 'jawa-tengah', 'kepulauan-riau'];
+
 describe.each(Object.keys(FINGERPRINTS))('%s fingerprints (Phase 23)', (slug) => {
-  it('Phase 34: without the roof undersides (and the bulwarks) the village mesh is exactly the Phase 23 one', () => {
-    const scene = findScene(slug)!;
-    expect(hashGeometry(withoutSoffits(buildVillageGeometry(scene), scene))).toBe(FINGERPRINTS[slug].village);
+  it('Phase 35: without the houses and the gate (moved decor put back), the village mesh, colliders and blocking decor are those on main', () => {
+    const scene = withoutHouses(findScene(slug)!, MOVED[slug]);
+    expect({
+      village: hashGeometry(buildVillageGeometry(scene)),
+      colliders: hashJson(sceneColliders(scene, true)),
+      blockingDecor: hashJson(scene.decor.filter((d) => d.collide !== undefined)),
+    }).toEqual(WITHOUT_HOUSES[slug]);
   });
+  if (!HOUSES_CHANGED.includes(slug)) {
+    it('Phase 34: without the roof undersides (and the bulwarks) and the Phase 35 gate, the village mesh is exactly the Phase 23 one', () => {
+      const scene = { ...findScene(slug)!, gate: undefined };
+      expect(hashGeometry(withoutSoffits(buildVillageGeometry(scene), scene))).toBe(FINGERPRINTS[slug].village);
+    });
+  }
 
   it('same merged village mesh, water, colliders, camera framing and scene data', () => {
     const scene = findScene(slug)!;
@@ -51,6 +109,6 @@ describe.each(Object.keys(FINGERPRINTS))('%s fingerprints (Phase 23)', (slug) =>
       colliders: hashJson(sceneColliders(scene, true)),
       framePoints: hashJson(spawnFramePoints(scene)),
       scene: hashJson(scene),
-    }).toEqual({ ...FINGERPRINTS[slug], ...PHASE_34[slug] });
+    }).toEqual({ ...FINGERPRINTS[slug], ...PHASE_34[slug], ...PHASE_35[slug] });
   });
 });

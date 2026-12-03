@@ -26,8 +26,9 @@ const deg = (d: number) => (d * Math.PI) / 180;
 const ASPECTS = { phone: 390 / 780, landscape: 844 / 326, desktop: 1440 / 836 } as const;
 
 /**
- * True when the player can really stand at `feet`: clear of every collider. (At the edge of the walkable rectangle the
- * bounds clamp can press `resolveMove`'s result into a collider; such spots are skipped.)
+ * True when the player can really stand at `feet`: clear of every collider. (Grid points inside a collider can stay
+ * inside after `resolveMove` with no movement; such spots are skipped. Since Phase 35 a player who stands clear never
+ * ends up inside a collider: tests/jelajah/bounds-clamp.test.ts.)
  */
 function standable(feet: readonly [number, number], colliders: readonly Collider[]): boolean {
   return colliders.every((c) => distanceToCollider(c, feet[0], feet[1]) >= PLAYER_RADIUS - 1e-6);
@@ -42,7 +43,7 @@ describe('solids', () => {
   const house: HouseDef = { x: 0, z: 0, rotation: 0, width: 6, depth: 5, floorHeight: 1.7, wallHeight: 2.3, roofHeight: 3.4 };
 
   it('a house is its body up to the eaves and its roof with the overhang up to the ridge', () => {
-    const [body, roof] = houseSolids(house, { kind: 'box', x: 0, z: 0.8, halfW: 3, halfD: 3.3, rotation: 0 });
+    const [body, roof] = houseSolids(house);
     expect(body.yMax).toBe(4);
     expect(roof.yMin).toBeLessThan(4);
     expect(roof.yMax).toBeGreaterThanOrEqual(4 + 3.4);
@@ -58,7 +59,8 @@ describe('solids', () => {
     const structures = scene.structures ?? [];
     const extra = structures.filter((s) => s.kind === 'mountain' || s.kind === 'terraces').length + 2 * structures.filter((s) => s.kind === 'boat').length;
     const roofed = [scene.centrepiece, scene.gamePavilion].filter((p) => p && p.style !== 'arena' && p.style !== 'egrang').length;
-    const doubled = scene.houses.length + scene.stands.length + roofed + (scene.gameSoon ? 1 : 0);
+    // Phase 35: the gate adds its roof above the two pillar solids.
+    const doubled = scene.houses.length + scene.stands.length + roofed + (scene.gameSoon ? 1 : 0) + (scene.gate ? 1 : 0);
     expect(solids.length).toBe(colliders.length + doubled + extra + cameraAreaWalls(scene).length);
     const lite = cameraSolids(scene, false);
     expect(lite.length).toBeLessThanOrEqual(solids.length);

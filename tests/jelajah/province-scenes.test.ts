@@ -152,7 +152,8 @@ describe('Kepulauan Riau', () => {
     const main = jetties[0];
     expect(main.kind === 'jetty' && main.from[1]).toBeGreaterThanOrEqual(scene.river.south);
     expect(scene.houses.filter((h) => h.stiltDepth).length).toBeGreaterThanOrEqual(3);
-    expect(scene.houses.every((h) => h.style === 'malay')).toBe(true);
+    // Phase 35: Belah Bubung after the design team's reference (the Phase 22 houses were the `malay` style).
+    expect(scene.houses.every((h) => h.style === 'belah-bubung')).toBe(true);
     expect(scene.decor.filter((d) => d.model === 'canoe').length).toBeGreaterThanOrEqual(3);
   });
 
@@ -173,7 +174,8 @@ describe('Aceh', () => {
     expect(scene.provinsiKode).toBe('11');
     expect(scene.waterStyle).toBe('none');
     expect(buildWaterGeometry(scene, true)).toBeNull();
-    expect(scene.houses.every((h) => h.style === 'aceh' && h.floorHeight >= 2 && h.width > h.depth)).toBe(true);
+    // Phase 35: Krong Bade after the reference: the entrance gable faces the plaza, the long body runs away from it.
+    expect(scene.houses.every((h) => h.style === 'krong-bade' && h.floorHeight >= 2 && h.depth > h.width)).toBe(true);
     expect(scene.decor.filter((d) => d.model.startsWith('tree_palm') && d.collide).length).toBeGreaterThanOrEqual(8);
   });
 

@@ -38,17 +38,22 @@ function seeded(seed: number) {
   };
 }
 
-function malayHouse(x: number, z: number, rotation: number, inWater: boolean, width = 6, depth = 4.6): HouseDef {
+/**
+ * Phase 35: a Belah Bubung after the design team's reference (lib/jelajah/rumah-adat/belah-bubung.ts): twin gable
+ * roofs along the front. In the sea it stands on stilts in the water without stairs (doors towards the shore).
+ */
+function belahBubung(x: number, z: number, rotation: number, inWater: boolean, main: boolean, width: number, depth: number): HouseDef {
   return {
     x,
     z,
     rotation,
     width,
     depth,
-    floorHeight: inWater ? 1.5 : 1.4,
-    wallHeight: 2.2,
-    roofHeight: 2.1,
-    style: 'malay',
+    floorHeight: inWater ? 1.5 : main ? 1.5 : 1.3,
+    wallHeight: main ? 2.8 : 2.5,
+    roofHeight: main ? 2.3 : 1.8,
+    style: 'belah-bubung',
+    ...(main ? { main: true } : {}),
     stiltDepth: inWater ? 1.3 : undefined,
     stairs: inWater ? false : undefined,
   };
@@ -59,12 +64,12 @@ const stands: StandDef[] = [125, 235, 300].map(ringStand);
 
 const houses: HouseDef[] = [
   // In the water, doors towards the shore and the walkways.
-  malayHouse(-11, -12.6, 0, true),
-  malayHouse(11, -12.6, 0, true),
-  malayHouse(6.2, -20.5, 0, true, 5.6, 4.4),
-  // On land, facing the plaza.
-  malayHouse(15.5, 6.5, facing(15.5, 6.5, PLAZA.x, PLAZA.z), false),
-  malayHouse(-15.5, 9.5, facing(-15.5, 9.5, PLAZA.x, PLAZA.z), false, 5.6, 4.4),
+  belahBubung(-11, -12.6, 0, true, false, 6.4, 5.2),
+  belahBubung(11, -12.6, 0, true, false, 6.4, 5.2),
+  belahBubung(6.2, -20.5, 0, true, false, 6, 4.8),
+  // On land, facing the plaza: the rumah utama in the east slot and a variant in the west.
+  belahBubung(16.2, 6.4, facing(16.2, 6.4, PLAZA.x, PLAZA.z), false, true, 9, 7.2),
+  belahBubung(-15.5, 9.5, facing(-15.5, 9.5, PLAZA.x, PLAZA.z), false, false, 6.4, 5.2),
 ];
 
 const decor: DecorDef[] = [
@@ -87,10 +92,12 @@ const decor: DecorDef[] = [
   { model: 'rock_largeA', x: 16.5, z: -9.2, y: -0.15, rotation: 2.1, scale: 1.2 },
   { model: 'rock_smallA', x: -2.4, z: -6.8, rotation: 1.4, scale: 1.3, detail: true },
   // Bushes, pots and a log stack near the land houses.
-  { model: 'plant_bushLarge', x: 18.4, z: 11.5, rotation: 0.5, scale: 1.5, collide: 0.6 },
+  // (Phase 35: moved from (18.4, 11.5), where the larger rumah utama stands.)
+  { model: 'plant_bushLarge', x: 18.4, z: 13.6, rotation: 0.5, scale: 1.5, collide: 0.6 },
   { model: 'plant_bush', x: 11, z: 10.6, rotation: 1.1, scale: 1.3, collide: 0.5 },
   { model: 'plant_bushLarge', x: -18.6, z: 14, rotation: 2.4, scale: 1.5, collide: 0.6 },
-  { model: 'pot_large', x: 11.4, z: 3.4, rotation: 0.4, scale: 1.2, collide: 0.6 },
+  // (Phase 35: moved from (11.4, 3.4), where the rumah utama's stair stands.)
+  { model: 'pot_large', x: 11.2, z: 1, rotation: 0.4, scale: 1.2, collide: 0.6 },
   { model: 'pot_small', x: -11.6, z: 12.8, rotation: 1.2, scale: 1.3, collide: 0.4 },
   { model: 'log_stack', x: -12.4, z: 5.2, rotation: 1.5, scale: 1.2, collide: 0.8 },
   { model: 'stump_round', x: 4.6, z: 13.6, rotation: 0.6, scale: 1.4, collide: 0.45 },
@@ -171,6 +178,9 @@ export const KEPULAUAN_RIAU_SCENE: SceneDefinition = {
   stands,
   decor,
   // Phase 34: the sea is the boundary to the north; coastal palms and shrubs on the land sides, green hills inland.
+  // Phase 35: the village gate in the style of the houses, where the entrance path leaves the village through the southern
+  // boundary (behind the first-view camera: it shows when the camera turns round).
+  gate: { x: 0, z: 36.5, rotation: Math.PI, style: 'belah-bubung' },
   surroundings: {
     boundary: {
       seed: 2134,

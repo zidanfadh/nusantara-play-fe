@@ -16,7 +16,7 @@ import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { ArrowLeft, Hand, Map as MapIcon, RefreshCw, X } from 'lucide-react';
+import { ArrowLeft, Hand, RefreshCw } from 'lucide-react';
 import { toast } from 'sonner';
 import { GAME_SOON_TITLE, gameHref as linkToGame, gamePlayLabel } from '@/lib/games/links';
 import { markBumperSeen } from '@/lib/jelajah/bumper/session';
@@ -36,6 +36,7 @@ import { useDeviceTier } from '@/lib/jelajah/use-device-tier';
 import { useReducedMotion } from '@/lib/jelajah/use-reduced-motion';
 import { useToastClearance } from '@/lib/jelajah/use-toast-clearance';
 import { CameraResetButton } from './CameraResetButton';
+import { EmptyProvinceBanner } from './EmptyProvinceBanner';
 import { GameCard, GamePrompt, GameSoonCard, PAVILION_TITLE } from './GamePrompt';
 import { Joystick } from './Joystick';
 import { grantDemoReward, RewardHud } from './RewardHud';
@@ -225,30 +226,7 @@ export function ProvinceExperience({ scene }: { scene: SceneDefinition }) {
 
   // Friendly one-time banner when the province has no public PROT yet (production today).
   const emptyBanner = entered && prots !== null && prots.length === 0 && !emptyBannerClosed && (
-    <div
-      role="status"
-      className="pointer-events-auto w-full rounded-xl border border-border bg-card/95 px-4 py-3 text-sm text-card-foreground shadow-lg"
-    >
-      <div className="flex items-start gap-2">
-        <p className="flex-1 leading-relaxed">
-          PROT {scene.nama} sedang dalam proses kurasi. Sementara itu, jelajahi PROT dari provinsi lain di peta.
-        </p>
-        <button
-          type="button"
-          onClick={() => setEmptyBannerClosed(true)}
-          aria-label="Tutup pemberitahuan"
-          className="-mr-1 -mt-1 rounded-full p-1 text-muted-foreground hover:bg-muted hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        >
-          <X className="h-4 w-4" aria-hidden />
-        </button>
-      </div>
-      <Link
-        href="/jelajah"
-        className="mt-2 inline-flex items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground hover:bg-primary/90 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-      >
-        <MapIcon className="h-3.5 w-3.5" aria-hidden /> Kembali ke peta
-      </Link>
-    </div>
+    <EmptyProvinceBanner nama={scene.nama} onClose={() => setEmptyBannerClosed(true)} />
   );
 
   const errorBanner = data.status === 'error' && (

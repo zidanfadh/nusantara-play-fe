@@ -3,7 +3,8 @@
  * on the ground plane, a rectangular walkable area, and push-out resolution (which also gives sliding
  * along walls). Pure functions, unit-tested.
  */
-import type { PavilionDef, RectBounds, SceneDefinition, StructureDef, Vec2 } from '@/lib/jelajah/scenes/types';
+import { gateFootprint, isRumahAdat, rumahAdatFootprint } from '@/lib/jelajah/rumah-adat';
+import type { HouseDef, PavilionDef, RectBounds, SceneDefinition, StructureDef, Vec2 } from '@/lib/jelajah/scenes/types';
 import { gameSoonCollider } from './game-soon';
 
 export interface CircleCollider {
@@ -148,18 +149,9 @@ export function clampToBounds(x: number, z: number, bounds: RectBounds, radius =
   ];
 }
 
-/**
- * New position after trying to move by (dx, dz): pushed out of every collider (a few passes, so
- * corners between two colliders also resolve) and kept inside the walkable bounds.
- */
-export function resolveMove(
-  from: Vec2,
-  delta: Vec2,
-  colliders: readonly Collider[],
-  bounds: RectBounds,
-  radius = PLAYER_RADIUS,
-): Vec2 {
-  let [x, z] = clampToBounds(from[0] + delta[0], from[1] + delta[1], bounds, radius);
+/** Pushes (x, z) out of every collider (a few passes, so corners between two colliders also resolve), in bounds. */
+function settle(x0: number, z0: number, colliders: readonly Collider[], bounds: RectBounds, radius: number): Vec2 {
+  let [x, z] = clampToBounds(x0, z0, bounds, radius);
   for (let pass = 0; pass < 4; pass += 1) {
     let moved = false;
     for (const col of colliders) {
@@ -176,6 +168,38 @@ export function resolveMove(
   return [x, z];
 }
 
+/** True when a player of `radius` at (x, z) overlaps no collider. */
+export function isClear(x: number, z: number, colliders: readonly Collider[], radius = PLAYER_RADIUS): boolean {
+  return colliders.every((c) => distanceToCollider(c, x, z) >= radius - 1e-6);
+}
+
+/**
+ * New position after trying to move by (dx, dz): pushed out of every collider and kept inside the walkable bounds.
+ *
+ * Phase 35 (Phase 34 report finding): at the edge of the walkable rectangle the bounds clamp could press the player
+ * back into a collider that touches the edge (a river-bank palm, the boat's stern, a house at the east edge). The
+ * result is now checked: if it still overlaps a collider, the move slides along one axis only, and if that does not
+ * help either, the player stays where they were. So a player who stands clear never ends up inside a collider.
+ */
+export function resolveMove(
+  from: Vec2,
+  delta: Vec2,
+  colliders: readonly Collider[],
+  bounds: RectBounds,
+  radius = PLAYER_RADIUS,
+): Vec2 {
+  const target = settle(from[0] + delta[0], from[1] + delta[1], colliders, bounds, radius);
+  if (isClear(target[0], target[1], colliders, radius)) return target;
+  for (const [x, z] of [
+    [from[0] + delta[0], from[1]],
+    [from[0], from[1] + delta[1]],
+  ] as const) {
+    const slide = settle(x, z, colliders, bounds, radius);
+    if (isClear(slide[0], slide[1], colliders, radius)) return slide;
+  }
+  return isClear(from[0], from[1], colliders, radius) ? [from[0], from[1]] : target;
+}
+
 export function standCollider(stand: { x: number; z: number; rotation: number }): BoxCollider {
   return {
     kind: 'box',
@@ -187,21 +211,30 @@ export function standCollider(stand: { x: number; z: number; rotation: number })
   };
 }
 
-/** Every collider of a scene: houses (incl. stairs), stands and the decor items that block. */
-export function sceneColliders(scene: SceneDefinition, includeDetail = true): Collider[] {
-  const out: Collider[] = [];
-  for (const h of scene.houses) {
-    // Box centre shifted forward by half the stairs depth, so the stairs block too.
-    const shift = HOUSE_STAIRS_DEPTH / 2;
-    out.push({
+/**
+ * The colliders of one house. The older procedural styles: one box, its centre shifted forward by half the stairs
+ * depth so the stairs block too (unchanged since Phase 11). Phase 35 rumah adat styles: the body plus one box per
+ * stair (lib/jelajah/rumah-adat `rumahAdatFootprint`; stairs are solid, the engine has no heights).
+ */
+export function houseColliders(h: HouseDef): BoxCollider[] {
+  if (isRumahAdat(h.style)) return rumahAdatFootprint(h);
+  const shift = HOUSE_STAIRS_DEPTH / 2;
+  return [
+    {
       kind: 'box',
       x: h.x + Math.sin(h.rotation) * shift,
       z: h.z + Math.cos(h.rotation) * shift,
       halfW: h.width / 2,
       halfD: h.depth / 2 + shift,
       rotation: h.rotation,
-    });
-  }
+    },
+  ];
+}
+
+/** Every collider of a scene: houses (incl. stairs), stands and the decor items that block. */
+export function sceneColliders(scene: SceneDefinition, includeDetail = true): Collider[] {
+  const out: Collider[] = [];
+  for (const h of scene.houses) out.push(...houseColliders(h));
   for (const s of scene.stands) out.push(standCollider(s));
   if (scene.centrepiece) out.push(pavilionCollider(scene.centrepiece));
   for (const d of scene.decor) {
@@ -214,6 +247,8 @@ export function sceneColliders(scene: SceneDefinition, includeDetail = true): Co
   for (const s of scene.structures ?? []) out.push(...structureColliders(s));
   // Phase 23 (appended last, so scenes without it keep the same list).
   if (scene.gamePavilion) out.push(pavilionCollider(scene.gamePavilion));
+  // Phase 35 (appended last): the gate's two pillars (outside the walkable area; for completeness).
+  if (scene.gate) out.push(...gateFootprint(scene.gate));
   return out;
 }
 
