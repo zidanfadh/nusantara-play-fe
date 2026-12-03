@@ -22,7 +22,7 @@
  */
 import { mulberry32Step } from './random';
 import { DEFAULT_RULES, type EgrangRules } from './rules';
-import type { Foot, ObstacleKind, RaceEvent, RaceResult, RacerState, ScheduledStep, Side, Track, Variant, World } from './types';
+import type { Foot, ObstacleKind, RaceEvent, RaceResult, RacerState, ScheduledStep, Side, SlipReason, Track, Variant, World } from './types';
 
 export const STEP_HZ = 120;
 export const DT = 1 / STEP_HZ;
@@ -236,6 +236,9 @@ interface Judgement {
   perfect: boolean;
   /** Bambu: the step made the racer wobble (bad step on an obstacle). Batok: the shell slipped. */
   bad: boolean;
+  /** Batok: time from the nearest beat (s) and, for a slip, why. */
+  err?: number;
+  reason?: SlipReason;
 }
 
 function obstacleAt(w: World, r: RacerState): ObstacleKind | null {
@@ -273,8 +276,11 @@ function judgeBatok(r: RacerState, foot: Foot, tau: number, obstacle: ObstacleKi
   const sameFoot = r.lastFoot !== null && foot === r.lastFoot;
   const beatUsed = k <= r.lastBeat;
   r.lastBeat = Math.max(r.lastBeat, k);
-  if (sameFoot || beatUsed || Math.abs(err) > window) return { quality: 0, perfect: false, bad: true };
-  return { quality: clamp(1 - Math.abs(err) / K.goodWindow, 0, 1), perfect: Math.abs(err) <= K.perfectWindow, bad: false };
+  if (sameFoot || beatUsed || Math.abs(err) > window) {
+    const reason: SlipReason = sameFoot ? 'sameFoot' : beatUsed ? 'beatUsed' : err < 0 ? 'early' : 'late';
+    return { quality: 0, perfect: false, bad: true, err, reason };
+  }
+  return { quality: clamp(1 - Math.abs(err) / K.goodWindow, 0, 1), perfect: Math.abs(err) <= K.perfectWindow, bad: false, err };
 }
 
 function strideFor(w: World, r: RacerState, j: Judgement): number {
@@ -304,7 +310,11 @@ function startPenalty(w: World, r: RacerState, rules: EgrangRules): void {
  */
 function takeStep(w: World, side: Side, foot: Foot, rules: EgrangRules): void {
   const r = w.racers[side];
-  if (!raceStarted(w) || w.result || r.phase !== 'walking') return;
+  if (!raceStarted(w) || w.result || r.phase !== 'walking') {
+    const why = !raceStarted(w) ? 'countdown' : w.result || r.phase === 'finished' ? 'finished' : 'penalty';
+    w.events.push({ type: 'ignored', side, foot, why });
+    return;
+  }
   const tau = raceTime(w);
   const obstacle = obstacleAt(w, r);
   const j = w.variant === 'bambu' ? judgeBambu(r, foot, obstacle) : judgeBatok(r, foot, tau, obstacle);
@@ -315,7 +325,7 @@ function takeStep(w: World, side: Side, foot: Foot, rules: EgrangRules): void {
   }
   if (w.variant === 'batok' && j.bad) {
     startPenalty(w, r, rules);
-    w.events.push({ type: 'slip', side, x: r.x, obstacle });
+    w.events.push({ type: 'slip', side, x: r.x, obstacle, reason: j.reason ?? 'late', err: j.err ?? 0 });
     return;
   }
   r.stride += strideFor(w, r, j);
@@ -324,7 +334,7 @@ function takeStep(w: World, side: Side, foot: Foot, rules: EgrangRules): void {
   r.lastQuality = j.quality;
   r.stats.steps += 1;
   if (j.perfect) r.stats.perfect += 1;
-  w.events.push({ type: 'step', side, foot, quality: j.quality, perfect: j.perfect, x: r.x, obstacle });
+  w.events.push({ type: 'step', side, foot, quality: j.quality, perfect: j.perfect, x: r.x, obstacle, ...(j.err !== undefined ? { err: j.err } : {}) });
   if (j.bad) w.events.push({ type: 'wobble', side, foot, x: r.x, obstacle });
 }
 

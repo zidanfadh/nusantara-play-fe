@@ -11,7 +11,7 @@ import Link from 'next/link';
 import { AnimatePresence, motion } from 'framer-motion';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { createAi } from '@/lib/games/egrang/ai';
-import { DT, TUNING, cloneWorld, createWorld, raceTime, stepWorld, timeToIdeal, beatTime, otherFoot, type Controller, type StepInput } from '@/lib/games/egrang/engine';
+import { DT, TUNING, cloneWorld, createWorld, nearestBeat, raceTime, stepWorld, timeToIdeal, beatTime, otherFoot, type Controller, type StepInput } from '@/lib/games/egrang/engine';
 import { DEFAULT_RULES } from '@/lib/games/egrang/rules';
 import {
   MAX_LAG_SECONDS,
@@ -32,6 +32,7 @@ import { markTutorialSeen, tutorialSeen } from '@/lib/games/egrang/settings';
 import { BAMBU_PULSE, batokPulse, countdownSounds, endPhrase, eventSounds, raceCueSheet, egrangSoundList, type TimedEvent } from '@/lib/games/egrang/sound';
 import { NAMES, NO_DATA_NOTE, RACE_HINT, UI, finishText, formatClock, formatSeconds, raceHeading, raceSummary, statsLine } from '@/lib/games/egrang/texts';
 import type { Foot, RaceEvent, RaceResult, Side, World } from '@/lib/games/egrang/types';
+import { heardPerfOf, joinTiming, summarizeTiming, type BeatLogEntry, type StepLogEntry } from '@/lib/games/egrang/timing-log';
 import {
   ROW,
   SWATCH_CSS,
@@ -98,6 +99,16 @@ interface Props {
 
 type Stage = 'countdown' | 'race' | 'done';
 
+/** Phase 36 (`?debug=1` only): the Batok timing log, see lib/games/egrang/timing-log.ts. */
+interface TimingState {
+  steps: StepLogEntry[];
+  beats: Map<number, BeatLogEntry>;
+  /** Logged inputs still in the queue, in queue order. */
+  pending: StepLogEntry[];
+  /** Every pointerdown / touchstart / mousedown / click on the play area (duplicate and ghost check). */
+  raw: { type: string; ts: number; pointerType: string | null }[];
+}
+
 function isDarkTheme(): boolean {
   return document.documentElement.classList.contains('dark');
 }
@@ -119,6 +130,8 @@ export function EgrangRace({ settings, seed, reducedMotion, debug, dialogOpen, b
   const fpsRef = useRef<HTMLSpanElement>(null);
   const endHeadingRef = useRef<HTMLHeadingElement>(null);
   const overlayTimer = useRef<number | null>(null);
+  const timingRef = useRef<TimingState | null>(null);
+  const timingTextRef = useRef<HTMLPreElement>(null);
 
   const [stage, setStage] = useState<Stage>('countdown');
   const [count, setCount] = useState<string | null>(null);
@@ -151,12 +164,35 @@ export function EgrangRace({ settings, seed, reducedMotion, debug, dialogOpen, b
   };
 
   /** THE player step: from a tap or a key, stamped with its own time. */
-  const step = useCallback((foot: Foot, timeStampMs: number) => {
+  const step = useCallback((foot: Foot, timeStampMs: number, src: string) => {
     const w = worldRef.current;
     const q = queueRef.current;
     const c = clockRef.current;
     if (!w || !q || !c || pausedRef.current || w.result) return;
-    queueStep(q, foot, simAt(c, timeStampMs), w.t);
+    const at = simAt(c, timeStampMs);
+    queueStep(q, foot, at, w.t);
+    const tl = timingRef.current;
+    if (tl) {
+      const e: StepLogEntry = {
+        n: tl.steps.length + 1,
+        foot,
+        src,
+        evTs: timeStampMs,
+        handlerAt: performance.now(),
+        evSim: at,
+        appliedSim: null,
+        appliedFrame: null,
+        judgedSim: null,
+        beat: null,
+        beatSim: null,
+        err: null,
+        verdict: 'pending',
+        reason: null,
+      };
+      tl.steps.push(e);
+      tl.pending.push(e);
+      tl.pending.sort((a, b) => a.evSim - b.evSim);
+    }
   }, []);
 
   // The race and the frame loop. A new seed (restart) starts a new race.
@@ -179,6 +215,13 @@ export function EgrangRace({ settings, seed, reducedMotion, debug, dialogOpen, b
     const clock = createSimClock(performance.now());
     if (pausedRef.current) pauseClock(clock, performance.now());
     clockRef.current = clock;
+    const timing: TimingState | null = debug ? { steps: [], beats: new Map(), pending: [], raw: [] } : null;
+    timingRef.current = timing;
+    let shownBeat = 0;
+    let timingShownAt = 0;
+    const onRaw = (e: Event) => timing?.raw.push({ type: e.type, ts: e.timeStamp, pointerType: (e as PointerEvent).pointerType ?? null });
+    const RAW_TYPES = ['pointerdown', 'touchstart', 'mousedown', 'click'] as const;
+    if (timing) for (const t of RAW_TYPES) wrap.addEventListener(t, onRaw, { capture: true, passive: true });
     const fx = createEffects(reducedRef.current);
     const anims: [RacerAnim, RacerAnim] = [createRacerAnim(0), createRacerAnim(0)];
     let prevX: [number, number] = [0, 0];
@@ -304,6 +347,36 @@ export function EgrangRace({ settings, seed, reducedMotion, debug, dialogOpen, b
       }
     };
 
+    /** Debug: the player's logged inputs applied in this fixed step, matched in order with their engine events. */
+    const logApplied = (applied: StepLogEntry[], frameNow: number) => {
+      const decided = w.events.filter((e) => (e.type === 'step' || e.type === 'slip' || e.type === 'ignored') && e.side === 0);
+      const k = nearestBeat(raceTime(w));
+      applied.forEach((entry, i) => {
+        entry.appliedSim = w.t;
+        entry.appliedFrame = frameNow;
+        entry.judgedSim = w.t;
+        const e = decided[i];
+        if (!e) return;
+        if (e.type === 'ignored') {
+          entry.verdict = 'ignored';
+          entry.reason = e.why;
+          return;
+        }
+        if (variant === 'batok') {
+          entry.beat = k;
+          entry.beatSim = w.countdown + beatTime(k);
+        }
+        if (e.type === 'slip') {
+          entry.verdict = 'slip';
+          entry.reason = e.reason;
+          entry.err = e.err;
+        } else if (e.type === 'step') {
+          entry.verdict = e.perfect ? 'perfect' : 'step';
+          entry.err = e.err ?? null;
+        }
+      });
+    };
+
     const scheduleSound = (simNow: number) => {
       const api = sound.api.current;
       while (nextTick < w.countdown && w.t >= nextTick) {
@@ -314,7 +387,24 @@ export function EgrangRace({ settings, seed, reducedMotion, debug, dialogOpen, b
       if (variant === 'batok') {
         while (w.countdown + beatTime(nextBeat) <= simNow + BEAT_LOOKAHEAD) {
           const at = w.countdown + beatTime(nextBeat);
-          if (at - simNow > -0.03) api?.at(Math.max(0, at - simNow), batokPulse(nextBeat));
+          const when = at - simNow > -0.03 ? (api?.at(Math.max(0, at - simNow), batokPulse(nextBeat)) ?? null) : null;
+          if (timing) {
+            const oc = api?.outputClock() ?? null;
+            const heardPerf = when !== null && oc ? heardPerfOf(when, oc) : null;
+            timing.beats.set(nextBeat, {
+              k: nextBeat,
+              sim: at,
+              scheduledAt: performance.now(),
+              scheduledSim: simNow,
+              ctxWhen: when,
+              heardPerf,
+              heardSim: heardPerf !== null ? (heardPerf - clock.origin) / 1000 : null,
+              outputLatency: oc?.outputLatency ?? null,
+              baseLatency: oc?.baseLatency ?? null,
+              shownFrame: null,
+              shownSim: null,
+            });
+          }
           nextBeat += 1;
         }
       } else {
@@ -409,10 +499,34 @@ export function EgrangRace({ settings, seed, reducedMotion, debug, dialogOpen, b
         const [fx2, fy2] = toScreen(view, cam, renderX[0], ROW.player, 0, w.track);
         const nextFoot = p.lastFoot ? otherFoot(p.lastFoot) : null;
         drawRhythmRing(ctx, view, fx2, fy2, p, renderT - w.countdown, nextFoot === 'L' ? UI.left : nextFoot === 'R' ? UI.right : '');
+        if (timing) {
+          // The first frame that draws beat k on the hit line; it reaches the screen about one frame later.
+          while (renderT >= w.countdown + beatTime(shownBeat + 1)) {
+            shownBeat += 1;
+            const b = timing.beats.get(shownBeat);
+            if (b) {
+              b.shownFrame = now;
+              b.shownSim = simAt(clock, now) + dtReal;
+            }
+          }
+        }
       }
       const [tx, ty] = toScreen(view, cam, renderX[0], ROW.player, hh + 0.2, w.track);
       drawTag(ctx, NAMES[0], tx, ty, SWATCH_CSS[0], view.w);
       ctx.setTransform(1, 0, 0, 1, 0, 0);
+      if (timing && now - timingShownAt > 300 && timingTextRef.current) {
+        timingShownAt = now;
+        const s = summarizeTiming(timing.steps, timing.beats);
+        const rows = joinTiming(timing.steps.slice(-5), timing.beats).map((r) => {
+          const f = (v: number | null) => (v === null ? '   –' : `${v >= 0 ? '+' : ''}${Math.round(v * 1000)}`.padStart(4));
+          return `#${r.n} ${r.foot} ${r.src.slice(0, 5).padEnd(5)} judged ${f(r.err)} heard ${f(r.errHeard)} shown ${f(r.errShown)} ${r.verdict}${r.reason ? ` (${r.reason})` : ''}`;
+        });
+        timingTextRef.current.textContent = [
+          `inputs ${s.inputs} · steps ${s.steps} · slips ${s.slips} · ignored ${s.ignored}`,
+          `err ${s.meanErrMs ?? '–'} ± ${s.sdErrMs ?? '–'} ms · audio ${s.audioOffsetMs ?? '–'} · visual ${s.visualOffsetMs ?? '–'} ms`,
+          ...rows,
+        ].join('\n');
+      }
       if (debug) {
         fpsTimes.push(now);
         while (fpsTimes.length && fpsTimes[0] < now - 2000) fpsTimes.shift();
@@ -444,6 +558,7 @@ export function EgrangRace({ settings, seed, reducedMotion, debug, dialogOpen, b
         while (w.t + DT <= target + 1e-9 && !w.result && n < MAX_STEPS_PER_FRAME) {
           prevX = [w.racers[0].x, w.racers[1].x];
           const inputs: StepInput[] = takeInputs(q, w.t + DT).map((foot) => ({ side: 0 as const, foot }));
+          const applied = timing ? timing.pending.splice(0, inputs.length) : [];
           if (autoplay) {
             const f = autoplay(w, 0);
             if (f) inputs.push({ side: 0, foot: f });
@@ -451,6 +566,7 @@ export function EgrangRace({ settings, seed, reducedMotion, debug, dialogOpen, b
           const af = ai(w, 1);
           if (af) inputs.push({ side: 1, foot: af });
           stepWorld(w, inputs);
+          if (applied.length) logApplied(applied, now);
           if (w.events.length) handleEvents(w.events, w.t);
           n += 1;
         }
@@ -485,7 +601,19 @@ export function EgrangRace({ settings, seed, reducedMotion, debug, dialogOpen, b
       ? {
           stage: () => (w.result ? 'done' : w.t < w.countdown ? 'countdown' : 'race'),
           world: () => cloneWorld(w),
-          step: (foot: Foot) => queueStep(q, foot, simAt(clock, performance.now()), w.t),
+          step: (foot: Foot) => step(foot, performance.now(), 'hook'),
+          /** Phase 36: the Batok timing log (steps joined with their beats, beats, raw DOM events, summary). */
+          timing: () =>
+            timing
+              ? {
+                  origin: clock.origin,
+                  countdown: w.countdown,
+                  steps: joinTiming(timing.steps, timing.beats),
+                  beats: [...timing.beats.values()],
+                  raw: timing.raw,
+                  summary: summarizeTiming(timing.steps, timing.beats),
+                }
+              : null,
           /** Lets the computer model play the player's side (recordings, fps measurements); null stops it. */
           autoplay: (level: EgrangSettings['level'] | null) => {
             autoplay = level ? createAi(variant, level, seed + 17) : null;
@@ -510,13 +638,15 @@ export function EgrangRace({ settings, seed, reducedMotion, debug, dialogOpen, b
       document.removeEventListener('visibilitychange', onVisibility);
       if (overlayTimer.current) window.clearTimeout(overlayTimer.current);
       if (hook) delete (window as unknown as { __nlEgrang?: unknown }).__nlEgrang;
+      if (timing) for (const t of RAW_TYPES) wrap.removeEventListener(t, onRaw, { capture: true });
+      timingRef.current = null;
       worldRef.current = null;
       queueRef.current = null;
       clockRef.current = null;
     };
     // progressRefs / distRefs are stable refs; the settings and the seed define the race.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [seed, variant, settings.level, debug, showFlash]);
+  }, [seed, variant, settings.level, debug, showFlash, step]);
 
   // Keyboard: ← / → (A / L) anywhere on the page while the race view is shown.
   useEffect(() => {
@@ -530,7 +660,7 @@ export function EgrangRace({ settings, seed, reducedMotion, debug, dialogOpen, b
       if (e.repeat) return;
       setInputMode('keyboard');
       pressPad(foot);
-      step(foot, e.timeStamp);
+      step(foot, e.timeStamp, 'key');
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -549,7 +679,7 @@ export function EgrangRace({ settings, seed, reducedMotion, debug, dialogOpen, b
     sound.unlockIfBlocked();
     setInputMode('touch');
     pressPad(foot);
-    step(foot, e.timeStamp);
+    step(foot, e.timeStamp, e.pointerType || 'pointer');
   };
 
   const chip = (side: Side) => (
@@ -650,6 +780,9 @@ export function EgrangRace({ settings, seed, reducedMotion, debug, dialogOpen, b
         </AnimatePresence>
 
         {debug && <span ref={fpsRef} className="pointer-events-none absolute left-2 top-14 rounded bg-black/60 px-1.5 py-0.5 font-mono text-[11px] text-white" data-testid="egrang-fps" />}
+        {debug && variant === 'batok' && (
+          <pre ref={timingTextRef} className="pointer-events-none absolute left-2 top-[4.75rem] max-w-[calc(100%-1rem)] overflow-hidden whitespace-pre rounded bg-black/65 px-1.5 py-0.5 font-mono text-[10px] leading-tight text-white" data-testid="egrang-timing" />
+        )}
 
         {compact && (
           <p className="pointer-events-none absolute inset-x-[28%] bottom-3 text-center text-xs font-semibold leading-snug text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.8)]" aria-live="polite" data-testid="egrang-message">

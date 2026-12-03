@@ -102,7 +102,7 @@ describe('egrang sound cues (Phase 23)', () => {
     expect(theirs).toHaveLength(1);
     expect(theirs[0].gain).toBeLessThan(mine[0].gain);
     expect(eventSounds('bambu', { type: 'fall', side: 0, x: 3 })[0].ref).toEqual({ id: 'thud', v: 0 });
-    expect(eventSounds('batok', { type: 'slip', side: 0, x: 3, obstacle: null })[0].ref).toEqual({ id: 'thud', v: 1 });
+    expect(eventSounds('batok', { type: 'slip', side: 0, x: 3, obstacle: null, reason: 'late', err: 0.2 })[0].ref).toEqual({ id: 'thud', v: 1 });
     expect(eventSounds('batok', { type: 'finish', side: 0, time: 40 })[0].ref.id).toBe('gong');
     expect(endPhrase(0).map((s) => s.ref.id)).toEqual(['saron', 'saron', 'saron']);
     expect(endPhrase(1).map((s) => s.ref.id)).toEqual(['bonang', 'bonang']);

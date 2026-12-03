@@ -97,13 +97,22 @@ export interface World {
   events: RaceEvent[];
 }
 
+/**
+ * Phase 36: why a Batok step slipped: before / after its beat's window, the same foot twice, or the nearest beat
+ * already carried a step.
+ */
+export type SlipReason = 'early' | 'late' | 'sameFoot' | 'beatUsed';
+
 export type RaceEvent =
   | { type: 'go' }
-  | { type: 'step'; side: Side; foot: Foot; quality: number; perfect: boolean; x: number; obstacle: ObstacleKind | null }
+  /** `err` (Batok, Phase 36): the step's time minus its beat's time (s). */
+  | { type: 'step'; side: Side; foot: Foot; quality: number; perfect: boolean; x: number; obstacle: ObstacleKind | null; err?: number }
   | { type: 'wobble'; side: Side; foot: Foot; x: number; obstacle: ObstacleKind | null }
   | { type: 'fall'; side: Side; x: number }
   | { type: 'up'; side: Side }
-  | { type: 'slip'; side: Side; x: number; obstacle: ObstacleKind | null }
+  | { type: 'slip'; side: Side; x: number; obstacle: ObstacleKind | null; reason: SlipReason; err: number }
+  /** Phase 36: a step that came while it cannot count (countdown, a fall / slip, after the finish). */
+  | { type: 'ignored'; side: Side; foot: Foot; why: 'countdown' | 'penalty' | 'finished' }
   | { type: 'finish'; side: Side; time: number }
   | { type: 'end'; result: RaceResult };
 

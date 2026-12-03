@@ -14,12 +14,15 @@ import type { Engine } from '@/lib/audio/engine';
 import type { SoundSession, SoundStatus } from '@/lib/audio/session';
 import { EGRANG_SOUND_GROUP, egrangSoundList, type GameSound } from '@/lib/games/egrang/sound';
 import type { Variant } from '@/lib/games/egrang/types';
+import type { OutputClock } from '@/lib/games/egrang/timing-log';
 
 export interface EgrangSoundApi {
-  /** Plays a sound `delay` seconds from now (0 = now); nothing while sound is off. */
-  at(delay: number, sound: GameSound): void;
+  /** Plays a sound `delay` seconds from now (0 = now); nothing while sound is off. Returns the context time scheduled, or null. */
+  at(delay: number, sound: GameSound): number | null;
   /** True while sound is audible. */
   live(): boolean;
+  /** Phase 36: the output clock, null while sound is off or the browser has no getOutputTimestamp. */
+  outputClock(): OutputClock | null;
 }
 
 export interface EgrangSound {
@@ -71,19 +74,36 @@ export function useEgrangSound(variant: Variant): EgrangSound {
     api.current = {
       at(delay, s) {
         const engine = engineRef.current;
-        if (!engine || sessionRef.current?.status !== 'on') return;
+        if (!engine || sessionRef.current?.status !== 'on') return null;
         const ctx = engine.ctx;
+        const when = ctx.currentTime + Math.max(0, delay + (s.delay ?? 0) - leadRef.current(ctx));
         engine.play({
           ref: s.ref,
-          when: ctx.currentTime + Math.max(0, delay + (s.delay ?? 0) - leadRef.current(ctx)),
+          when,
           bus: s.bus ?? 'sfx',
           group: EGRANG_SOUND_GROUP,
           gain: s.gain,
           pan: s.pan,
           wet: s.wet,
         });
+        return when;
       },
       live: () => !!engineRef.current && sessionRef.current?.status === 'on',
+      outputClock: () => {
+        const engine = engineRef.current;
+        if (!engine || sessionRef.current?.status !== 'on') return null;
+        const c = engine.ctx as AudioContext;
+        if (typeof c.getOutputTimestamp !== 'function') return null;
+        const ts = c.getOutputTimestamp();
+        if (!ts.performanceTime || ts.contextTime === undefined) return null;
+        return {
+          contextTime: ts.contextTime,
+          performanceTime: ts.performanceTime,
+          currentTime: c.currentTime,
+          outputLatency: c.outputLatency || 0,
+          baseLatency: c.baseLatency || 0,
+        };
+      },
     };
     return () => {
       cancelled = true;
