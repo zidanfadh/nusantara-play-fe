@@ -53,6 +53,7 @@ import {
   drawBalanceArc,
   drawEffects,
   drawMid,
+  createBeatTrackCache,
   drawBeatTrack,
   drawRacer,
   drawTag,
@@ -153,8 +154,11 @@ export function EgrangRace({ settings, seed, reducedMotion, debug, dialogOpen, b
   const [overlay, setOverlay] = useState<'none' | 'end'>('none');
   const [message, setMessage] = useState('');
   const [flash, setFlash] = useState<{ text: string; key: number; tone: 'good' | 'bad' | 'juara' } | null>(null);
-  /** Phase 36: the short feedback after every Batok step. */
-  const [feedback, setFeedback] = useState<{ kind: StepFeedbackKind; key: number } | null>(null);
+  /**
+   * Phase 36: the short feedback after every Batok step: one always-mounted element written from the frame loop (no
+   * React render and no new compositor layer per step; both cost frame time in the Phase 36 A/B).
+   */
+  const feedbackRef = useRef<HTMLDivElement>(null);
   /** Phase 36: the calibrated tap offset (ms, "Kalibrasi ketukan"), taken off every Batok tap. */
   const offsetRef = useRef(variant === 'batok' ? readBeatOffset() : 0);
   const [tutorialOpen, setTutorialOpen] = useState(() => !tutorialSeen(variant));
@@ -259,6 +263,7 @@ export function EgrangRace({ settings, seed, reducedMotion, debug, dialogOpen, b
     };
     // Phase 36: the beat track's lanes sit over the pads (measured, so every layout matches).
     let trackLayout: TrackLayout | null = null;
+    const trackCache = createBeatTrackCache();
     const measurePads = () => {
       const wr = wrap.getBoundingClientRect();
       const l = padRefs.L.current?.getBoundingClientRect();
@@ -296,7 +301,19 @@ export function EgrangRace({ settings, seed, reducedMotion, debug, dialogOpen, b
     /** Phase 36: a smoothed frame interval (s): the beat track is drawn for the moment the frame is SHOWN. */
     let frameEma = 1 / 60;
     let shownNext: Foot | null = null;
-    const feedbackNow = (kind: StepFeedbackKind) => setFeedback((f) => ({ kind, key: (f?.key ?? 0) + 1 }));
+    let feedbackUntil = 0;
+    const feedbackNow = (kind: StepFeedbackKind) => {
+      const el = feedbackRef.current;
+      if (!el) return;
+      const f = STEP_FEEDBACK[kind];
+      el.dataset.kind = kind;
+      el.dataset.show = '1';
+      const sym = el.firstElementChild as HTMLElement | null;
+      if (sym) sym.textContent = f.symbol;
+      const text = el.lastElementChild as HTMLElement | null;
+      if (text) text.textContent = f.text;
+      feedbackUntil = performance.now() + FEEDBACK_MS;
+    };
     const markBeat = (k: number, m: BeatMark) => {
       marks.set(k, m);
       for (const key of marks.keys()) if (key < k - 8) marks.delete(key);
@@ -565,7 +582,7 @@ export function EgrangRace({ settings, seed, reducedMotion, debug, dialogOpen, b
         const shown = simAt(clock, now) + frameEma;
         const state = beatTrackState(p, shown - w.countdown, w.countdown, hitBeats);
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        if (trackLayout) drawBeatTrack(ctx, view, trackLayout, state, marks, { left: UI.left, right: UI.right, resume: UI.resume });
+        if (trackLayout) drawBeatTrack(ctx, view, trackLayout, state, marks, { left: UI.left, right: UI.right, resume: UI.resume }, trackCache, dpr);
         ctx.translate(sx, sy);
         const next = state.next === 'L' || state.next === 'R' ? state.next : null;
         if (next !== shownNext) {
@@ -623,6 +640,10 @@ export function EgrangRace({ settings, seed, reducedMotion, debug, dialogOpen, b
       const dtReal = Math.min(0.1, (now - last) / 1000);
       last = now;
       frameEma += (Math.min(0.05, Math.max(1 / 144, dtReal)) - frameEma) * 0.1;
+      if (feedbackUntil && now > feedbackUntil && feedbackRef.current) {
+        feedbackUntil = 0;
+        feedbackRef.current.dataset.show = '0';
+      }
       let alpha = 1;
       if (pausedRef.current) pauseClock(clock, now);
       else {
@@ -785,7 +806,7 @@ export function EgrangRace({ settings, seed, reducedMotion, debug, dialogOpen, b
   const pad = (foot: Foot) => (
     <div
       ref={padRefs[foot]}
-      className={`group pointer-events-none absolute bottom-2 flex ${compact ? 'h-11 w-[26%] text-sm' : 'h-14 w-[42%] text-base sm:h-20 sm:text-lg'} max-w-[15rem] items-center justify-center gap-2 rounded-2xl border-2 border-white/60 bg-black/30 font-extrabold uppercase tracking-wider text-white shadow-lg transition-transform duration-75 data-[next]:border-4 data-[next]:border-brand-amber data-[next]:bg-black/50 data-[pressed]:scale-95 data-[pressed]:bg-white/35 motion-reduce:transition-none motion-reduce:data-[pressed]:scale-100 ${foot === 'L' ? 'left-2' : 'right-2'}`}
+      className={`group pointer-events-none absolute bottom-2 flex ${compact ? 'h-11 w-[26%] text-sm' : 'h-14 w-[42%] text-base sm:h-20 sm:text-lg'} max-w-[15rem] items-center justify-center gap-2 rounded-2xl border-white/60 bg-black/30 font-extrabold uppercase tracking-wider text-white shadow-lg transition-transform duration-75 border-4 data-[next]:border-brand-amber data-[next]:bg-black/50 data-[pressed]:scale-95 data-[pressed]:bg-white/35 motion-reduce:transition-none motion-reduce:data-[pressed]:scale-100 ${foot === 'L' ? 'left-2' : 'right-2'}`}
       aria-hidden
       data-testid={`egrang-pad-${foot}`}
     >
@@ -793,7 +814,7 @@ export function EgrangRace({ settings, seed, reducedMotion, debug, dialogOpen, b
       {foot === 'L' ? UI.left : UI.right}
       {foot === 'R' ? <span aria-hidden>→</span> : null}
       {/* Phase 36: the pad for the next foot (Batok) says so in words, not only by its border. */}
-      <span className="absolute -top-2.5 left-1/2 hidden -translate-x-1/2 whitespace-nowrap rounded-full border border-brand-brown bg-brand-amber px-2 py-px text-[10px] font-extrabold normal-case tracking-normal text-brand-brown group-data-[next]:block" data-testid={`egrang-pad-next-${foot}`}>
+      <span className="absolute -top-2.5 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full border border-brand-brown bg-brand-amber px-2 py-px text-[10px] font-extrabold normal-case tracking-normal text-brand-brown opacity-0 group-data-[next]:opacity-100" data-testid={`egrang-pad-next-${foot}`}>
         {UI.next}
       </span>
     </div>
@@ -872,8 +893,19 @@ export function EgrangRace({ settings, seed, reducedMotion, debug, dialogOpen, b
         </AnimatePresence>
 
         {/* Phase 36: the short feedback after every Batok step (symbol + word; colour is not the only cue). */}
-        {variant === 'batok' && feedback && overlay === 'none' && (
-          <FeedbackChip key={feedback.key} kind={feedback.kind} compact={compact} reducedMotion={reducedMotion} onDone={() => setFeedback((f) => (f?.key === feedback.key ? null : f))} />
+        {variant === 'batok' && (
+          <div className={`pointer-events-none absolute inset-x-0 flex justify-center ${compact ? 'top-[30%]' : 'top-[13%]'} ${overlay === 'none' ? '' : 'hidden'}`} aria-hidden>
+            <div
+              ref={feedbackRef}
+              data-show="0"
+              data-kind="good"
+              data-testid="egrang-feedback"
+              className="inline-flex items-center gap-1.5 rounded-full border-2 px-3 py-1 text-sm font-extrabold opacity-0 shadow-lg transition-opacity duration-100 data-[show='1']:opacity-100 motion-reduce:transition-none data-[kind=good]:border-brand-brown data-[kind=good]:bg-brand-cream data-[kind=good]:text-brand-brown data-[kind=wait]:border-white/60 data-[kind=wait]:bg-black/70 data-[kind=wait]:text-white data-[kind=early]:border-white/70 data-[kind=early]:bg-[#B42318] data-[kind=early]:text-white data-[kind=late]:border-white/70 data-[kind=late]:bg-[#B42318] data-[kind=late]:text-white data-[kind=wrongFoot]:border-white/70 data-[kind=wrongFoot]:bg-[#B42318] data-[kind=wrongFoot]:text-white"
+            >
+              <span aria-hidden>{STEP_FEEDBACK.good.symbol}</span>
+              <span>{STEP_FEEDBACK.good.text}</span>
+            </div>
+          </div>
         )}
 
         {debug && <span ref={fpsRef} className="pointer-events-none absolute left-2 top-14 rounded bg-black/60 px-1.5 py-0.5 font-mono text-[11px] text-white" data-testid="egrang-fps" />}
@@ -943,36 +975,6 @@ export function EgrangRace({ settings, seed, reducedMotion, debug, dialogOpen, b
           {raceHeading(result.winner)} {raceSummary(result, worldRef.current?.track.length ?? 0)} {result.times[0] !== null ? `${formatSeconds(result.times[0])} ${UI.seconds}` : ''}
         </p>
       )}
-    </div>
-  );
-}
-
-/** Phase 36: "✓ Tepat!", "« Terlalu cepat", "» Terlalu lambat", "✕ Kaki salah", "⋯ Tunggu…" for FEEDBACK_MS. */
-function FeedbackChip({ kind, compact, reducedMotion, onDone }: { kind: StepFeedbackKind; compact: boolean; reducedMotion: boolean; onDone: () => void }) {
-  useEffect(() => {
-    const t = window.setTimeout(onDone, FEEDBACK_MS);
-    return () => window.clearTimeout(t);
-    // once per chip (keyed by the page)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-  const f = STEP_FEEDBACK[kind];
-  const tone =
-    kind === 'good'
-      ? 'border-brand-brown bg-brand-cream text-brand-brown'
-      : kind === 'wait'
-        ? 'border-white/60 bg-black/70 text-white'
-        : 'border-white/70 bg-[#B42318] text-white';
-  return (
-    <div className={`pointer-events-none absolute inset-x-0 flex justify-center ${compact ? 'top-[30%]' : 'top-[13%]'}`} aria-hidden data-testid="egrang-feedback" data-kind={kind}>
-      <motion.span
-        initial={{ opacity: 0, y: reducedMotion ? 0 : 6 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: reducedMotion ? 0.08 : 0.12 }}
-        className={`inline-flex items-center gap-1.5 rounded-full border-2 px-3 py-1 text-sm font-extrabold shadow-lg ${tone}`}
-      >
-        <span aria-hidden>{f.symbol}</span>
-        {f.text}
-      </motion.span>
     </div>
   );
 }

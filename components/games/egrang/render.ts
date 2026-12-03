@@ -1123,13 +1123,150 @@ const MARKER_FILL: Record<Foot, string> = { L: '#F4AE52', R: '#9FD6EF' };
 const TRACK_INK = '#2A1A0E';
 
 /**
+ * Phase 36: the drawing cache of the beat track: the geometry and one sprite per marker look (pill with its text, the
+ * verdict marks), drawn once per size and device pixel ratio; per frame a marker is one drawImage.
+ */
+export interface BeatTrackCache {
+  key: string;
+  geo: TrackGeometry | null;
+  sprites: Map<string, HTMLCanvasElement>;
+}
+
+interface TrackGeometry {
+  topY: number;
+  hitY: number;
+  markerH: number;
+  laneW: number;
+  speed: number;
+  font: number;
+  left: number;
+  right: number;
+}
+
+export function createBeatTrackCache(): BeatTrackCache {
+  return { key: '', geo: null, sprites: new Map() };
+}
+
+function makeCanvas(w: number, h: number, dpr: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
+  const c = document.createElement('canvas');
+  c.width = Math.max(1, Math.ceil(w * dpr));
+  c.height = Math.max(1, Math.ceil(h * dpr));
+  const g = c.getContext('2d')!;
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  return [c, g];
+}
+
+function trackGeometry(v: View, layout: TrackLayout): TrackGeometry | null {
+  const topY = v.compact ? 42 : 56;
+  const markerH = v.compact ? 24 : Math.round(Math.min(36, Math.max(28, v.h * 0.045)));
+  const hitY = layout.padTop - Math.round(markerH * 0.55) - 4;
+  if (hitY - topY < markerH * 3) return null;
+  return {
+    topY,
+    hitY,
+    markerH,
+    laneW: Math.round(Math.min(layout.padW * 0.8, v.w * 0.3, 168)),
+    speed: (hitY - topY - markerH / 2) / TRACK_TIMING.lead,
+    font: v.compact ? 12 : Math.round(Math.min(16, Math.max(13, markerH * 0.46))),
+    left: layout.left,
+    right: layout.right,
+  };
+}
+
+/**
+ * The lanes' guides: thin edges, the window band and the hit line (dimmed during a slip). No filled lanes: blending two
+ * tall translucent lanes every frame cost 18 to 46 % frame time where the canvas is rasterised in software (Phase 36
+ * A/B); these few small shapes are cheap and the markers carry their own outline.
+ */
+function drawGuides(g: CanvasRenderingContext2D, geo: TrackGeometry, dim: boolean) {
+  const { topY, hitY, laneW, speed } = geo;
+  const band = TUNING.batok.goodWindow * speed;
+  for (const x of [geo.left, geo.right]) {
+    g.fillStyle = 'rgba(255,250,235,0.55)';
+    g.fillRect(x - laneW / 2 - 1, topY, 2, hitY - topY);
+    g.fillRect(x + laneW / 2 - 1, topY, 2, hitY - topY);
+    g.fillStyle = dim ? 'rgba(160,150,140,0.3)' : 'rgba(255,214,60,0.3)';
+    g.fillRect(x - laneW / 2, hitY - band, laneW, band * 2);
+    g.fillStyle = 'rgba(20,14,8,0.75)';
+    g.fillRect(x - laneW / 2 - 2, hitY - 4, laneW + 4, 8);
+    g.fillStyle = dim ? '#A89F94' : '#FFFAF0';
+    g.fillRect(x - laneW / 2, hitY - 2, laneW, 4);
+  }
+}
+
+type PillStyle = 'solid' | 'outline' | 'grey';
+
+function pillSprite(cache: BeatTrackCache, geo: TrackGeometry, dpr: number, foot: Foot, text: string, style: PillStyle, strong: boolean): HTMLCanvasElement {
+  const key = `${foot}|${text}|${style}|${strong ? 1 : 0}`;
+  let c = cache.sprites.get(key);
+  if (c) return c;
+  const w = geo.laneW * 0.92;
+  const h = geo.markerH;
+  const pad = 3;
+  const [canvas, g] = makeCanvas(w + pad * 2, h + pad * 2, dpr);
+  roundRect(g, pad, pad, w, h, Math.min(h / 2, w / 2));
+  if (style === 'solid') {
+    g.fillStyle = MARKER_FILL[foot];
+    g.fill();
+    g.lineWidth = strong ? 3.5 : 2;
+    g.strokeStyle = TRACK_INK;
+    g.stroke();
+    g.fillStyle = TRACK_INK;
+  } else if (style === 'outline') {
+    g.fillStyle = 'rgba(20,14,8,0.55)';
+    g.fill();
+    g.setLineDash([6, 4]);
+    g.lineWidth = strong ? 3 : 2;
+    g.strokeStyle = MARKER_FILL[foot];
+    g.stroke();
+    g.setLineDash([]);
+    g.fillStyle = '#FFFAF0';
+  } else {
+    g.fillStyle = 'rgba(120,110,100,0.55)';
+    g.fill();
+    g.fillStyle = 'rgba(255,250,240,0.8)';
+  }
+  g.font = `800 ${geo.font}px system-ui, sans-serif`;
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.fillText(text, pad + w / 2, pad + h / 2 + 1);
+  c = canvas;
+  cache.sprites.set(key, c);
+  return c;
+}
+
+function markSprite(cache: BeatTrackCache, geo: TrackGeometry, dpr: number, mark: BeatMark): HTMLCanvasElement {
+  const key = `mark|${mark.good ? 1 : 0}|${mark.symbol}`;
+  let c = cache.sprites.get(key);
+  if (c) return c;
+  const r = geo.markerH * 0.55;
+  const size = r * 2 + 6;
+  const [canvas, g] = makeCanvas(size, size, dpr);
+  g.beginPath();
+  g.arc(size / 2, size / 2, r, 0, Math.PI * 2);
+  g.fillStyle = mark.good ? '#FFFAF0' : '#B42318';
+  g.fill();
+  g.lineWidth = 2.5;
+  g.strokeStyle = TRACK_INK;
+  g.stroke();
+  g.fillStyle = mark.good ? TRACK_INK : '#FFFFFF';
+  g.font = `900 ${Math.round(r * 1.15)}px system-ui, sans-serif`;
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.fillText(mark.symbol, size / 2, size / 2 + 1);
+  c = canvas;
+  cache.sprites.set(key, c);
+  return c;
+}
+
+/**
  * Phase 36: the Batok beat track (rhythm-game style). Two lanes over the "Kiri" / "Kanan" pads; each beat's marker
  * travels down to the hit line and touches it ON the beat (`state` is computed for the moment the frame is shown);
  * markers carry the foot as text with an arrow (colour is never the only cue); a marker for "either foot" shows in
  * both lanes as an outline. The window around the line is the band where a step counts. Passed beats show a ✓ or the
  * slip's symbol in the lane of the foot used. During a slip the lanes dim, skipped beats are grey and the beat to come
  * back in on is marked "Mulai lagi". Reduced motion: the markers still move (they carry the timing); nothing else
- * animates.
+ * animates. Everything static and every marker look is cached (`BeatTrackCache`).
  */
 export function drawBeatTrack(
   ctx: CanvasRenderingContext2D,
@@ -1138,111 +1275,62 @@ export function drawBeatTrack(
   state: TrackState,
   marks: ReadonlyMap<number, BeatMark>,
   labels: TrackLabels,
+  cache: BeatTrackCache,
+  dpr: number,
 ): void {
-  const topY = v.compact ? 42 : 56;
-  const markerH = v.compact ? 24 : Math.round(Math.min(36, Math.max(28, v.h * 0.045)));
-  const hitY = layout.padTop - Math.round(markerH * 0.55) - 4;
-  if (hitY - topY < markerH * 3) return;
-  const speed = (hitY - topY - markerH / 2) / TRACK_TIMING.lead;
-  const laneW = Math.round(Math.min(layout.padW * 0.8, v.w * 0.3, 168));
-  const font = v.compact ? 12 : Math.round(Math.min(16, Math.max(13, markerH * 0.46)));
+  const key = `${v.w}x${v.h}|${v.compact ? 1 : 0}|${dpr}|${layout.left}|${layout.right}|${layout.padW}|${layout.padTop}`;
+  if (cache.key !== key) {
+    cache.key = key;
+    cache.sprites.clear();
+    cache.geo = trackGeometry(v, layout);
+  }
+  const geo = cache.geo;
+  if (!geo) return;
+  drawGuides(ctx, geo, state.status === 'stumble');
   const lanes: [Foot, number][] = [
-    ['L', layout.left],
-    ['R', layout.right],
+    ['L', geo.left],
+    ['R', geo.right],
   ];
-  const dim = state.status === 'stumble';
-  ctx.save();
-  // Lanes.
-  for (const [, x] of lanes) {
-    roundRect(ctx, x - laneW / 2 - 4, topY - 6, laneW + 8, hitY - topY + markerH + 6, 12);
-    ctx.fillStyle = dim ? 'rgba(20,14,8,0.38)' : 'rgba(20,14,8,0.2)';
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(255,250,235,0.35)';
-    ctx.lineWidth = 1.5;
-    ctx.stroke();
-  }
-  // The window band and the hit line.
-  const band = TUNING.batok.goodWindow * speed;
-  for (const [, x] of lanes) {
-    ctx.fillStyle = 'rgba(255,214,60,0.22)';
-    ctx.fillRect(x - laneW / 2, hitY - band, laneW, band * 2);
-    ctx.fillStyle = 'rgba(20,14,8,0.75)';
-    ctx.fillRect(x - laneW / 2 - 2, hitY - 4, laneW + 4, 8);
-    ctx.fillStyle = '#FFFAF0';
-    ctx.fillRect(x - laneW / 2, hitY - 2, laneW, 4);
-  }
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  const drawPill = (x: number, y: number, foot: Foot, text: string, style: 'solid' | 'outline' | 'grey', strong: boolean) => {
-    const w = laneW * 0.92;
-    roundRect(ctx, x - w / 2, y - markerH / 2, w, markerH, Math.min(markerH / 2, w / 2));
-    if (style === 'solid') {
-      ctx.fillStyle = MARKER_FILL[foot];
-      ctx.fill();
-      ctx.lineWidth = strong ? 3.5 : 2;
-      ctx.strokeStyle = TRACK_INK;
-      ctx.stroke();
-      ctx.fillStyle = TRACK_INK;
-    } else if (style === 'outline') {
-      ctx.fillStyle = 'rgba(20,14,8,0.55)';
-      ctx.fill();
-      ctx.setLineDash([6, 4]);
-      ctx.lineWidth = strong ? 3 : 2;
-      ctx.strokeStyle = MARKER_FILL[foot];
-      ctx.stroke();
-      ctx.setLineDash([]);
-      ctx.fillStyle = '#FFFAF0';
-    } else {
-      ctx.fillStyle = 'rgba(120,110,100,0.55)';
-      ctx.fill();
-      ctx.fillStyle = 'rgba(255,250,240,0.8)';
-    }
-    ctx.font = `800 ${font}px system-ui, sans-serif`;
-    ctx.fillText(text, x, y + 1);
+  const pill = (x: number, y: number, foot: Foot, text: string, style: PillStyle, strong: boolean) => {
+    const c = pillSprite(cache, geo, dpr, foot, text, style, strong);
+    const w = c.width / dpr;
+    const h = c.height / dpr;
+    ctx.drawImage(c, x - w / 2, y - h / 2, w, h);
   };
   const footText = (f: Foot) => (f === 'L' ? `← ${labels.left}` : `${labels.right} →`);
   // The marker to step on next (the nearest open one) is drawn stronger.
   const nextK = state.markers.find((m) => (m.kind === 'step' || m.kind === 'resume') && m.dt >= -TUNING.batok.goodWindow)?.k;
   for (const m of state.markers as TrackMarker[]) {
-    const y = hitY - m.dt * speed;
-    if (y < topY - markerH || y > hitY + markerH * 1.6) continue;
-    const fade = m.dt < 0 ? Math.max(0, 1 + m.dt / TRACK_TIMING.tail) : 1;
-    ctx.globalAlpha = fade;
+    const y = geo.hitY - m.dt * geo.speed;
+    if (y < geo.topY - geo.markerH || y > geo.hitY + geo.markerH * 1.6) continue;
+    ctx.globalAlpha = m.dt < 0 ? Math.max(0, 1 + m.dt / TRACK_TIMING.tail) : 1;
     if (m.kind === 'countIn') {
+      ctx.fillStyle = 'rgba(255,250,235,0.9)';
+      ctx.strokeStyle = TRACK_INK;
+      ctx.lineWidth = 1.5;
       for (const [, x] of lanes) {
         ctx.beginPath();
         ctx.arc(x, y, m.k === 0 ? 7 : 5, 0, Math.PI * 2);
-        ctx.fillStyle = 'rgba(255,250,235,0.8)';
         ctx.fill();
+        ctx.stroke();
       }
     } else if (m.kind === 'step') {
       const strong = m.k === nextK;
-      if (m.foot === 'any') for (const [f, x] of lanes) drawPill(x, y, f, footText(f), 'outline', strong);
-      else if (m.foot) drawPill(m.foot === 'L' ? layout.left : layout.right, y, m.foot, footText(m.foot), 'solid', strong);
+      if (m.foot === 'any') for (const [f, x] of lanes) pill(x, y, f, footText(f), 'outline', strong);
+      else if (m.foot) pill(m.foot === 'L' ? geo.left : geo.right, y, m.foot, footText(m.foot), 'solid', strong);
     } else if (m.kind === 'resume') {
-      for (const [f, x] of lanes) drawPill(x, y, f, labels.resume, 'outline', true);
+      for (const [f, x] of lanes) pill(x, y, f, labels.resume, 'outline', true);
     } else if (m.kind === 'rest') {
-      for (const [f, x] of lanes) drawPill(x, y, f, '—', 'grey', false);
+      for (const [f, x] of lanes) pill(x, y, f, '—', 'grey', false);
     }
-    // The verdict of a passed beat, in the lane of the foot used.
     const mark = marks.get(m.k);
     if (mark && m.dt < 0.12) {
-      const x = mark.foot === 'L' ? layout.left : layout.right;
-      const r = markerH * 0.55;
-      ctx.beginPath();
-      ctx.arc(x, hitY, r, 0, Math.PI * 2);
-      ctx.fillStyle = mark.good ? '#FFFAF0' : '#B42318';
-      ctx.fill();
-      ctx.lineWidth = 2.5;
-      ctx.strokeStyle = TRACK_INK;
-      ctx.stroke();
-      ctx.fillStyle = mark.good ? TRACK_INK : '#FFFFFF';
-      ctx.font = `900 ${Math.round(r * 1.15)}px system-ui, sans-serif`;
-      ctx.fillText(mark.symbol, x, hitY + 1);
+      const c = markSprite(cache, geo, dpr, mark);
+      const size = c.width / dpr;
+      ctx.drawImage(c, (mark.foot === 'L' ? geo.left : geo.right) - size / 2, geo.hitY - size / 2, size, size);
     }
     ctx.globalAlpha = 1;
   }
-  ctx.restore();
 }
 
 // ---- effects ----------------------------------------------------------------------------------------------
