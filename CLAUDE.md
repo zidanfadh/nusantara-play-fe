@@ -541,21 +541,38 @@ contract**, houses and the character are replaceable.
   hint "Geser layar untuk melihat sekeliling" (+ a touch / desktop second line; `lib/jelajah/engine/orbit-hint.ts`,
   `localStorage['jelajah.orbitHintSeen.v1']`, try/catch) after the controls hint; "Mengerti" or turning the camera
   closes it. Test hook `window.__nlVillage` (`view`, `setView`, `player`, `teleport`) in development and with `?debug=1`.
-- **Camera collision** (`lib/jelajah/engine/camera-collision.ts`, `tests/jelajah/camera-collision.test.ts`): every
-  solid is a prism with heights (house body = the player collider up to the eaves + roof with `HOUSE_ROOF_OVERHANG`
-  0.9 m; stands and roofed pavilions body + roof; blocking decor with trunk heights from `MODEL_HEIGHT`, measured from
-  `v1/nature.glb`; the sign; the boat's hull, rig and bowsprit; terraces) or a cone (mountains). The camera stops
-  `CAMERA_CLEARANCE` 0.35 m before the first solid on the ray from the chest, rises (`LIFT_STEP` 5° up to 83°) when
-  that is closer than `MIN_CAMERA_DISTANCE` 2.5 m (the head is never clipped), and as a last resort waits beyond the
-  obstacle (above a roof; the silhouette shows the player). In or up is immediate, back out glides (0.3 s). The ray
-  always rises, so the camera never goes below the ground. **Rule**: up to the chest a solid is never wider than the
-  player's collider (wider parts start above it), otherwise the target would be inside it (tested for every standable
-  spot). **New houses (part 2)**: keep `HouseDef` width / depth / floor / wall / roof heights honest, or replace
-  `houseSolids()`; roofs must fit inside the overhang. **New character (part 3)**: change `CAMERA_TARGET_HEIGHT`, check
-  `MIN_CAMERA_DISTANCE` against the head and `PLAYER_RADIUS` against the solids rule.
+- **The camera never moves by itself** (Phase 36, owner: the Phase 34 collision "suddenly adjusts itself when there is
+  an object; users get confused and dizzy"). The camera collision is REMOVED: nothing pulls the camera in or lifts it
+  over houses, stands, pavilions, gates, decor or the boundary, and the camera area has no walls any more. The camera
+  moves ONLY from user input (drag, pinch, wheel, keys, reset), the entry glide and the smooth follow of the walking
+  player. The one automatic change: a plain height clamp, never below the ground, the rice terraces or a mountain slope
+  + `CAMERA_GROUND_CLEARANCE` 0.5 m (`clampCameraHeight` / `cameraFloor` in `lib/jelajah/engine/camera-volumes.ts`).
+  Pitch and distance limits, the first view and the reset are unchanged. Tested from every walkable spot, yaw, pitch
+  and zoom (`tests/jelajah/camera-volumes.test.ts`). Do not add camera corrections back; make things see-through.
+- **See-through** (`lib/jelajah/engine/see-through.ts` = the rule and its numbers `SEE_THROUGH`, pure and tested;
+  `lib/jelajah/three/see-through.ts` = the same formula as GLSL, `tests/jelajah/see-through.test.ts` keeps them equal):
+  a fragment of the shared village material (the merged village mesh with houses, stands, pavilions and gate; the
+  surroundings; every instanced decor and boundary model, trees and canopies included) and of the "Game segera hadir"
+  text fades when it is in front of the player's chest (from 0.15, fully 0.5 m), its line of sight carried on to the
+  player's depth passes inside a soft ellipse round the chest (`radius` 2.4 m wide, 1.3x as high, fully faded inside
+  55 %) AND that line of sight is still above the ground at the player (so the ground, paths and floors in front of
+  the player never fade). Anything within 0.6 to 1.5 m of the camera fades too. The fade is DITHERED (4x4 Bayer,
+  `discard`): one `onBeforeCompile` on the shared material, one program, no extra draw call, the opaque pass and the
+  silhouette pass unchanged; ONE uniform set written once per frame (`createSeeThrough().update`). Inside a building's
+  volume (`insideSolid` with `INSIDE_MARGIN` 0.3 m on the Phase 34 solids) the ellipse widens to the whole view and
+  everything standing more than 0.3 m above the ground fades too (raised floors, posts; the ground stays), in 0.18 s;
+  instant with reduced motion (no animated transitions otherwise). Full and lite tiers alike; the 2d tier has
+  none. **New houses / character**: keep `HouseDef` sizes honest (the inside test), change `CAMERA_TARGET_HEIGHT` and,
+  for a much taller character, `SEE_THROUGH.radius`. The player colliders are unchanged.
+- **Volumes** (`camera-volumes.ts`, formerly `camera-collision.ts`): every solid is a prism with heights (house body =
+  the player collider up to the eaves + roof with `HOUSE_ROOF_OVERHANG` 0.9 m; stands and roofed pavilions body +
+  roof; blocking decor with trunk heights from `MODEL_HEIGHT`, measured from `v1/nature.glb`; the sign; the boat's
+  hull, rig and bowsprit; terraces) or a cone (mountains). Used only for the inside test and (terraces, mountains) the
+  height clamp. **Rule** (kept): up to the chest a solid is never wider than the player's collider (wider parts start
+  above it; tested for every standable spot).
 - **Camera area** (`surroundings.ts` `cameraArea`): walkable + `CAMERA_AREA_MARGIN` 4 m, grown to hold every first-view
-  camera; walled (`cameraAreaWalls`, 10 m high) on every side with boundary planting, so the camera looks at the boundary
-  from inside the village.
+  camera; the boundary planting stands outside it. Since Phase 36 it is not walled: a camera zoomed out beyond it sees
+  the boundary from outside, and the planting between it and the player is see-through.
 - **Scenes from every side**: every roof is closed from below (downward soffits, `addSoffit`, colour
   `soffitColor`; invisible from above), the boat's bulwarks have an inside (`bulwarkColor`). `SceneDefinition.surroundings`
   (every province, tested): `boundary` (seed, shrub and tree models, `open` sides where water or a landmark is the

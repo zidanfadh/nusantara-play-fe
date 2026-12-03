@@ -5,7 +5,7 @@
  * (any viewport shape), keeps the boundary planting clear, and its geometry stays inside its colliders and solids.
  */
 import { describe, expect, it } from 'vitest';
-import { gateSolids } from '@/lib/jelajah/engine/camera-collision';
+import { gateSolids } from '@/lib/jelajah/engine/camera-volumes';
 import { distanceToCollider, sceneColliders } from '@/lib/jelajah/engine/collision';
 import { BOUNDARY_ROWS, boundaryDecor, cameraArea, firstViewFrames, GATE_KEEP_CLEAR, inFirstView } from '@/lib/jelajah/engine/surroundings';
 import { gateFootprint, gatePillarX, GATE_CLEAR_HEIGHT, GATE_HEIGHT, GATE_OPENING, isRumahAdat } from '@/lib/jelajah/rumah-adat';
