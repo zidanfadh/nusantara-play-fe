@@ -18,6 +18,8 @@ import { GAME_TITLE, UI, VARIANT_TEXTS } from '@/lib/games/egrang/texts';
 import { useReducedMotion } from '@/lib/jelajah/use-reduced-motion';
 import { EgrangRace } from './EgrangRace';
 import { AboutSheet, RulesSheet } from './InfoSheets';
+import { CalibrationSheet } from './CalibrationSheet';
+import { readBeatOffset } from '@/lib/games/egrang/calibration';
 import { StartScreen } from './StartScreen';
 import { useEgrangSound } from './use-egrang-sound';
 
@@ -48,6 +50,8 @@ export function EgrangGame() {
   const [seed, setSeed] = useState(0);
   const [rulesOpen, setRulesOpen] = useState(false);
   const [aboutOpen, setAboutOpen] = useState(false);
+  const [calibrationOpen, setCalibrationOpen] = useState(false);
+  const [beatOffset, setBeatOffset] = useState(() => readBeatOffset());
   const sound = useEgrangSound(phase === 'play' ? running.variant : settings.variant);
 
   const setSettings = (s: EgrangSettings) => {
@@ -92,9 +96,12 @@ export function EgrangGame() {
           onStart={() => start()}
           onRules={() => setRulesOpen(true)}
           onAbout={() => setAboutOpen(true)}
+          onCalibrate={() => setCalibrationOpen(true)}
+          beatOffsetMs={beatOffset}
           backLink={backEl}
         />
         {sheets}
+        <CalibrationSheet open={calibrationOpen} onClose={() => setCalibrationOpen(false)} sound={sound} reducedMotion={reducedMotion} onChange={setBeatOffset} />
       </>
     );
   }

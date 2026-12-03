@@ -106,7 +106,10 @@ describe('egrang texts (Phase 23)', () => {
     const batok = rulesSections(ATURAN_DASAR, 'batok');
     expect(batok.map((s) => s.title)).toEqual(['Lintasan', 'Melangkah', 'Irama', 'Rintangan', 'Pemenang']);
     expect(batok[0].text).toContain(`${ATURAN_DASAR.batok.trackLength} meter`);
-    expect(batok[2].text).toContain('0,8 detik');
+    // Phase 36: a slip costs one beat (penaltyBeats), not seconds.
+    expect(batok[2].text).toContain('satu ketukan');
+    expect(batok[2].text).toContain('Mulai lagi');
+    expect(rulesSections({ ...ATURAN_DASAR, batok: { ...ATURAN_DASAR.batok, penaltyBeats: undefined } }, 'batok')[2].text).toContain('0,8 detik');
     // Changing the config changes the sheet.
     const changed = { ...ATURAN_DASAR, slope: false, bambu: { ...ATURAN_DASAR.bambu, trackLength: 80, obstacles: 0 } };
     const sections = rulesSections(changed, 'bambu');

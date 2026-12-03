@@ -13,9 +13,12 @@
  *   poles with foot rests, held at the top; Batok: coconut shells under the feet, strings to the hands.
  * - Effects (world-anchored particles): dust on steps, splashes in puddles, sparkles on perfect steps,
  *   confetti at the finish; fewer with reduced motion, and no camera shake.
- * - Indicators: the balance arc above the player (Bambu) and the rhythm ring at its feet (Batok).
+ * - Indicators: the balance arc above the player (Bambu); Phase 36: the beat track over the pads (Batok, two lanes
+ *   "Kiri" / "Kanan", markers that reach the hit line on the beat; lib/games/egrang/beat-track.ts).
  */
-import { TUNING, heightAt, tiltOf, timeToIdeal, beatTime, otherFoot } from '@/lib/games/egrang/engine';
+import { TUNING, heightAt, otherFoot, tiltOf, timeToIdeal } from '@/lib/games/egrang/engine';
+import type { TrackMarker, TrackState } from '@/lib/games/egrang/beat-track';
+import { TRACK_TIMING } from '@/lib/games/egrang/beat-track';
 import type { Foot, RacerState, Side, Track, Variant } from '@/lib/games/egrang/types';
 
 export interface View {
@@ -69,7 +72,9 @@ export function computeView(w: number, h: number, variant: Variant): View {
     { y: playerGround + d * 0.45, s: 1.03 },
   ];
   const horizonY = rows[0].y - Math.min(h * 0.1, ppm * 0.9);
-  return { w, h, ppm, anchorX: w * (portrait ? 0.27 : 0.34), compact, horizonY, rows, bandBottom: rows[ROW.playerFar].y + 3 };
+  // Phase 36: Batok keeps the player in the middle, so the beat track's lanes at the sides never cross it.
+  const anchorX = w * (variant === 'batok' ? 0.5 : portrait ? 0.27 : 0.34);
+  return { w, h, ppm, anchorX, compact, horizonY, rows, bandBottom: rows[ROW.playerFar].y + 3 };
 }
 
 /** Screen position of world x on a row (`lift` metres above the ground there). */
@@ -1077,51 +1082,151 @@ export function drawBalanceArc(ctx: CanvasRenderingContext2D, v: View, cx: numbe
   ctx.restore();
 }
 
+/** Phase 36: where the Batok beat track sits: the pads' centres and widths and the pads' top (canvas px). */
+export interface TrackLayout {
+  left: number;
+  right: number;
+  padW: number;
+  padTop: number;
+}
+
+/** A beat's result for the feedback mark at the hit line (the foot used and the verdict). */
+export interface BeatMark {
+  foot: Foot;
+  good: boolean;
+  symbol: string;
+}
+
+export interface TrackLabels {
+  left: string;
+  right: string;
+  resume: string;
+}
+
+const MARKER_FILL: Record<Foot, string> = { L: '#F4AE52', R: '#9FD6EF' };
+const TRACK_INK = '#2A1A0E';
+
 /**
- * Batok rhythm ring at the player's feet: a gold ring closes onto a fixed circle as the next beat comes and
- * flashes on the beat; the next foot's letter sits in the middle.
+ * Phase 36: the Batok beat track (rhythm-game style). Two lanes over the "Kiri" / "Kanan" pads; each beat's marker
+ * travels down to the hit line and touches it ON the beat (`state` is computed for the moment the frame is shown);
+ * markers carry the foot as text with an arrow (colour is never the only cue); a marker for "either foot" shows in
+ * both lanes as an outline. The window around the line is the band where a step counts. Passed beats show a ✓ or the
+ * slip's symbol in the lane of the foot used. During a slip the lanes dim, skipped beats are grey and the beat to come
+ * back in on is marked "Mulai lagi". Reduced motion: the markers still move (they carry the timing); nothing else
+ * animates.
  */
-export function drawRhythmRing(ctx: CanvasRenderingContext2D, v: View, cx: number, cy: number, r: RacerState, raceT: number, nextLabel: string): void {
-  const base = Math.max(16, v.ppm * 0.26);
-  const beat = TUNING.batok.beat;
-  const k = Math.max(r.lastBeat + 1, Math.ceil((raceT - TUNING.batok.goodWindow) / beat));
-  const dt = beatTime(k) - raceT;
-  const prev = raceT - beatTime(k - 1);
-  const flash = prev >= 0 && prev < 0.12 ? 1 - prev / 0.12 : 0;
-  const walking = r.phase === 'walking' && raceT >= 0;
+export function drawBeatTrack(
+  ctx: CanvasRenderingContext2D,
+  v: View,
+  layout: TrackLayout,
+  state: TrackState,
+  marks: ReadonlyMap<number, BeatMark>,
+  labels: TrackLabels,
+): void {
+  const topY = v.compact ? 42 : 56;
+  const markerH = v.compact ? 24 : Math.round(Math.min(36, Math.max(28, v.h * 0.045)));
+  const hitY = layout.padTop - Math.round(markerH * 0.55) - 4;
+  if (hitY - topY < markerH * 3) return;
+  const speed = (hitY - topY - markerH / 2) / TRACK_TIMING.lead;
+  const laneW = Math.round(Math.min(layout.padW * 0.8, v.w * 0.3, 168));
+  const font = v.compact ? 12 : Math.round(Math.min(16, Math.max(13, markerH * 0.46)));
+  const lanes: [Foot, number][] = [
+    ['L', layout.left],
+    ['R', layout.right],
+  ];
+  const dim = state.status === 'stumble';
   ctx.save();
-  ctx.translate(cx, cy);
-  ctx.scale(1, 0.42);
-  ctx.lineWidth = 5;
-  ctx.strokeStyle = 'rgba(20,14,8,0.45)';
-  ctx.beginPath();
-  ctx.arc(0, 0, base, 0, Math.PI * 2);
-  ctx.stroke();
-  ctx.strokeStyle = flash > 0 ? `rgba(255,214,60,${(0.5 + flash * 0.5).toFixed(2)})` : 'rgba(255,250,235,0.9)';
-  ctx.lineWidth = 4 + flash * 4;
-  ctx.beginPath();
-  ctx.arc(0, 0, base, 0, Math.PI * 2);
-  ctx.stroke();
-  if (walking && dt >= -TUNING.batok.goodWindow) {
-    const t = Math.max(0, Math.min(1, dt / beat));
-    const inWindow = Math.abs(dt) <= TUNING.batok.goodWindow;
-    ctx.strokeStyle = inWindow ? 'rgba(255,196,40,0.95)' : 'rgba(255,196,40,0.55)';
-    ctx.lineWidth = inWindow ? 6 : 3;
-    ctx.beginPath();
-    ctx.arc(0, 0, base * (1 + t * 1.6), 0, Math.PI * 2);
+  // Lanes.
+  for (const [, x] of lanes) {
+    roundRect(ctx, x - laneW / 2 - 4, topY - 6, laneW + 8, hitY - topY + markerH + 6, 12);
+    ctx.fillStyle = dim ? 'rgba(20,14,8,0.38)' : 'rgba(20,14,8,0.2)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255,250,235,0.35)';
+    ctx.lineWidth = 1.5;
     ctx.stroke();
   }
-  ctx.restore();
-  if (walking) {
-    ctx.fillStyle = '#fffaf0';
-    ctx.strokeStyle = 'rgba(20,14,8,0.7)';
-    ctx.lineWidth = 3;
-    ctx.font = `800 ${Math.max(11, Math.round(base * 0.55))}px system-ui, sans-serif`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.strokeText(nextLabel, cx, cy + base * 0.95);
-    ctx.fillText(nextLabel, cx, cy + base * 0.95);
+  // The window band and the hit line.
+  const band = TUNING.batok.goodWindow * speed;
+  for (const [, x] of lanes) {
+    ctx.fillStyle = 'rgba(255,214,60,0.22)';
+    ctx.fillRect(x - laneW / 2, hitY - band, laneW, band * 2);
+    ctx.fillStyle = 'rgba(20,14,8,0.75)';
+    ctx.fillRect(x - laneW / 2 - 2, hitY - 4, laneW + 4, 8);
+    ctx.fillStyle = '#FFFAF0';
+    ctx.fillRect(x - laneW / 2, hitY - 2, laneW, 4);
   }
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  const drawPill = (x: number, y: number, foot: Foot, text: string, style: 'solid' | 'outline' | 'grey', strong: boolean) => {
+    const w = laneW * 0.92;
+    roundRect(ctx, x - w / 2, y - markerH / 2, w, markerH, Math.min(markerH / 2, w / 2));
+    if (style === 'solid') {
+      ctx.fillStyle = MARKER_FILL[foot];
+      ctx.fill();
+      ctx.lineWidth = strong ? 3.5 : 2;
+      ctx.strokeStyle = TRACK_INK;
+      ctx.stroke();
+      ctx.fillStyle = TRACK_INK;
+    } else if (style === 'outline') {
+      ctx.fillStyle = 'rgba(20,14,8,0.55)';
+      ctx.fill();
+      ctx.setLineDash([6, 4]);
+      ctx.lineWidth = strong ? 3 : 2;
+      ctx.strokeStyle = MARKER_FILL[foot];
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = '#FFFAF0';
+    } else {
+      ctx.fillStyle = 'rgba(120,110,100,0.55)';
+      ctx.fill();
+      ctx.fillStyle = 'rgba(255,250,240,0.8)';
+    }
+    ctx.font = `800 ${font}px system-ui, sans-serif`;
+    ctx.fillText(text, x, y + 1);
+  };
+  const footText = (f: Foot) => (f === 'L' ? `← ${labels.left}` : `${labels.right} →`);
+  // The marker to step on next (the nearest open one) is drawn stronger.
+  const nextK = state.markers.find((m) => (m.kind === 'step' || m.kind === 'resume') && m.dt >= -TUNING.batok.goodWindow)?.k;
+  for (const m of state.markers as TrackMarker[]) {
+    const y = hitY - m.dt * speed;
+    if (y < topY - markerH || y > hitY + markerH * 1.6) continue;
+    const fade = m.dt < 0 ? Math.max(0, 1 + m.dt / TRACK_TIMING.tail) : 1;
+    ctx.globalAlpha = fade;
+    if (m.kind === 'countIn') {
+      for (const [, x] of lanes) {
+        ctx.beginPath();
+        ctx.arc(x, y, m.k === 0 ? 7 : 5, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(255,250,235,0.8)';
+        ctx.fill();
+      }
+    } else if (m.kind === 'step') {
+      const strong = m.k === nextK;
+      if (m.foot === 'any') for (const [f, x] of lanes) drawPill(x, y, f, footText(f), 'outline', strong);
+      else if (m.foot) drawPill(m.foot === 'L' ? layout.left : layout.right, y, m.foot, footText(m.foot), 'solid', strong);
+    } else if (m.kind === 'resume') {
+      for (const [f, x] of lanes) drawPill(x, y, f, labels.resume, 'outline', true);
+    } else if (m.kind === 'rest') {
+      for (const [f, x] of lanes) drawPill(x, y, f, '—', 'grey', false);
+    }
+    // The verdict of a passed beat, in the lane of the foot used.
+    const mark = marks.get(m.k);
+    if (mark && m.dt < 0.12) {
+      const x = mark.foot === 'L' ? layout.left : layout.right;
+      const r = markerH * 0.55;
+      ctx.beginPath();
+      ctx.arc(x, hitY, r, 0, Math.PI * 2);
+      ctx.fillStyle = mark.good ? '#FFFAF0' : '#B42318';
+      ctx.fill();
+      ctx.lineWidth = 2.5;
+      ctx.strokeStyle = TRACK_INK;
+      ctx.stroke();
+      ctx.fillStyle = mark.good ? TRACK_INK : '#FFFFFF';
+      ctx.font = `900 ${Math.round(r * 1.15)}px system-ui, sans-serif`;
+      ctx.fillText(mark.symbol, x, hitY + 1);
+    }
+    ctx.globalAlpha = 1;
+  }
+  ctx.restore();
 }
 
 // ---- effects ----------------------------------------------------------------------------------------------

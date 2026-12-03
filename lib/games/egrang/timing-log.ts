@@ -19,7 +19,8 @@ export interface OutputClock {
   baseLatency: number;
 }
 
-export type StepVerdict = 'pending' | 'step' | 'perfect' | 'slip' | 'ignored';
+/** 'duplicate' (Phase 36): dropped as the same physical tap as the previous input (input.ts DUPLICATE_WINDOW). */
+export type StepVerdict = 'pending' | 'step' | 'perfect' | 'slip' | 'ignored' | 'duplicate';
 
 export interface StepLogEntry {
   n: number;
@@ -102,6 +103,7 @@ export interface TimingSummary {
   steps: number;
   slips: number;
   ignored: number;
+  duplicates: number;
   /** Judged error over the accepted and slipped steps (ms). */
   meanErrMs: number | null;
   sdErrMs: number | null;
@@ -123,6 +125,7 @@ export function summarizeTiming(steps: readonly StepLogEntry[], beats: ReadonlyM
     steps: steps.filter((s) => s.verdict === 'step' || s.verdict === 'perfect').length,
     slips: steps.filter((s) => s.verdict === 'slip').length,
     ignored: steps.filter((s) => s.verdict === 'ignored').length,
+    duplicates: steps.filter((s) => s.verdict === 'duplicate').length,
     meanErrMs: ms(mean(judged.map((s) => s.err!))),
     sdErrMs: ms(sd(judged.map((s) => s.err!))),
     audioOffsetMs: ms(mean(bs.filter((b) => b.heardSim !== null).map((b) => b.heardSim! - b.sim))),

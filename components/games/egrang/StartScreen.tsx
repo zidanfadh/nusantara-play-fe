@@ -1,10 +1,10 @@
 'use client';
 
 /** Start screen of the egrang page (Phase 23): the variant (with a one-line explanation and its origin) and the difficulty. */
-import { BookOpen, Info, Play } from 'lucide-react';
+import { BookOpen, Info, Play, Timer } from 'lucide-react';
 import type { ReactNode } from 'react';
 import type { EgrangSettings } from '@/lib/games/egrang/settings';
-import { GAME_TAGLINE, GAME_TITLE, LEVEL_TEXTS, NO_DATA_NOTE, SETTINGS_NOTE, UI, VARIANT_TEXTS, VARIANTS } from '@/lib/games/egrang/texts';
+import { CALIBRATION_TEXT, GAME_TAGLINE, GAME_TITLE, LEVEL_TEXTS, NO_DATA_NOTE, SETTINGS_NOTE, UI, VARIANT_TEXTS, VARIANTS } from '@/lib/games/egrang/texts';
 import type { AiLevel } from '@/lib/games/egrang/types';
 
 interface Props {
@@ -13,6 +13,10 @@ interface Props {
   onStart: () => void;
   onRules: () => void;
   onAbout: () => void;
+  /** Phase 36: opens "Kalibrasi ketukan" (Batok only). */
+  onCalibrate?: () => void;
+  /** Phase 36: the stored calibration offset (ms) shown under its button. */
+  beatOffsetMs?: number;
   backLink?: ReactNode;
 }
 
@@ -21,7 +25,7 @@ const optionClass = (on: boolean) =>
     on ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-card text-card-foreground hover:bg-muted'
   }`;
 
-export function StartScreen({ settings, onSettings, onStart, onRules, onAbout, backLink }: Props) {
+export function StartScreen({ settings, onSettings, onStart, onRules, onAbout, onCalibrate, beatOffsetMs = 0, backLink }: Props) {
   return (
     <div className="mx-auto w-full max-w-lg px-4 py-3 sm:py-8" data-testid="egrang-start">
       {backLink}
@@ -91,6 +95,19 @@ export function StartScreen({ settings, onSettings, onStart, onRules, onAbout, b
           >
             <Info className="h-4 w-4" aria-hidden /> {UI.about}
           </button>
+          {settings.variant === 'batok' && onCalibrate && (
+            <div className="flex flex-col items-center gap-0.5 sm:col-span-2">
+              <button
+                type="button"
+                onClick={onCalibrate}
+                className="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-xl px-4 py-2 text-sm font-semibold text-primary-text underline-offset-2 transition-colors hover:bg-muted hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                data-testid="egrang-calibrate-open"
+              >
+                <Timer className="h-4 w-4" aria-hidden /> {CALIBRATION_TEXT.open}
+              </button>
+              <span className="text-[11px] text-muted-foreground">{CALIBRATION_TEXT.current(beatOffsetMs)}</span>
+            </div>
+          )}
         </div>
       </div>
       <p className="mt-3 text-center text-xs text-muted-foreground">

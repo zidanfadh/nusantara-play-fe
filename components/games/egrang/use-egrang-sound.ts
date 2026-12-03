@@ -15,10 +15,16 @@ import type { SoundSession, SoundStatus } from '@/lib/audio/session';
 import { EGRANG_SOUND_GROUP, egrangSoundList, type GameSound } from '@/lib/games/egrang/sound';
 import type { Variant } from '@/lib/games/egrang/types';
 import type { OutputClock } from '@/lib/games/egrang/timing-log';
+import { LATE_DROP, whenHeardAt } from '@/lib/games/egrang/audio-clock';
 
 export interface EgrangSoundApi {
   /** Plays a sound `delay` seconds from now (0 = now); nothing while sound is off. Returns the context time scheduled, or null. */
   at(delay: number, sound: GameSound): number | null;
+  /**
+   * Phase 36: plays a sound so that it is HEARD at the performance.now() moment `perfMs` (output latency compensated
+   * through getOutputTimestamp; lib/games/egrang/audio-clock.ts). Null when sound is off or the moment has passed.
+   */
+  atHeard(perfMs: number, sound: GameSound): number | null;
   /** True while sound is audible. */
   live(): boolean;
   /** Phase 36: the output clock, null while sound is off or the browser has no getOutputTimestamp. */
@@ -80,6 +86,28 @@ export function useEgrangSound(variant: Variant): EgrangSound {
         engine.play({
           ref: s.ref,
           when,
+          bus: s.bus ?? 'sfx',
+          group: EGRANG_SOUND_GROUP,
+          gain: s.gain,
+          pan: s.pan,
+          wet: s.wet,
+        });
+        return when;
+      },
+      atHeard(perfMs, s) {
+        const engine = engineRef.current;
+        if (!engine || sessionRef.current?.status !== 'on') return null;
+        const ctx = engine.ctx as AudioContext;
+        const target = perfMs + (s.delay ?? 0) * 1000;
+        const when = whenHeardAt(target, api.current?.outputClock() ?? null, {
+          currentTime: ctx.currentTime,
+          perfNow: performance.now(),
+          latency: ctx.outputLatency || ctx.baseLatency || 0,
+        });
+        if (when < ctx.currentTime - LATE_DROP) return null;
+        engine.play({
+          ref: s.ref,
+          when: Math.max(ctx.currentTime, when),
           bus: s.bus ?? 'sfx',
           group: EGRANG_SOUND_GROUP,
           gain: s.gain,

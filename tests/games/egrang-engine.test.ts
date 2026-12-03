@@ -235,7 +235,11 @@ describe('egrang engine invariants (Phase 23)', () => {
       if (w4.events.some((e) => e.type === 'up')) up = w4.t;
       else expect(w4.racers[0].x).toBe(x0);
     }
-    expect(up - t0).toBeCloseTo(ATURAN_DASAR.batok.penaltySeconds, 1);
+    // Phase 36: the slip (beat 2, late) skips beat 3; the shell is back when beat 4's window opens.
+    expect(w4.racers[0].resumeBeat).toBe(4);
+    expect(up - cd).toBeGreaterThanOrEqual(beatTime(4) - TUNING.batok.goodWindow - 1e-9);
+    expect(up - cd).toBeLessThanOrEqual(beatTime(4) - TUNING.batok.goodWindow + DT + 1e-9);
+    expect(up - t0).toBeLessThan(ATURAN_DASAR.batok.penaltySeconds);
     // Mashing never makes a Batok racer fall.
     const run = playRace('batok', 4, [masher(9), masher(10)], ATURAN_DASAR, true);
     expect(run.events.some((e) => e.type === 'fall')).toBe(false);

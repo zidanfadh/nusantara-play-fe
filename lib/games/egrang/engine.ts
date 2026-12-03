@@ -67,10 +67,14 @@ export const TUNING = {
   batok: {
     /** Beat period (s): the kendang pulse and the step rhythm (≈ 143 bpm). */
     beat: 0.42,
-    /** A step farther than this from its beat slips (s); the perfect window; the obstacle window. */
+    /**
+     * A step farther than this from its beat slips (s); the perfect window; the obstacle window. Phase 36: the
+     * obstacle window 75 → 100 ms (it was the first to fail with any lateness; the beat the player hears and sees
+     * is now aligned with the judging clock, and every step is judged at its own moment).
+     */
     goodWindow: 0.13,
     perfectWindow: 0.045,
-    obstacleWindow: 0.075,
+    obstacleWindow: 0.1,
     stride: 0.62,
     strideMin: 0.72,
     perfectBonus: 1.12,
@@ -169,6 +173,8 @@ function newRacer(side: Side): RacerState {
     swayPhase: side === 0 ? 0 : Math.PI * 0.7,
     swayAmp: TUNING.bambu.standAmp,
     lastBeat: 0,
+    resumeBeat: 0,
+    phaseTotal: 0,
     nextObstacle: 0,
     finishT: null,
     stats: { steps: 0, perfect: 0, falls: 0, slips: 0, obstaclesOk: 0, obstaclesMissed: 0 },
@@ -229,6 +235,15 @@ export function nearestBeat(tau: number): number {
   return Math.max(1, Math.round(tau / TUNING.batok.beat));
 }
 
+/**
+ * Batok (Phase 36): the first beat of the count-in. The kendang already plays on the beat grid during the countdown
+ * (beats k ≤ 0, k = 0 at the start signal), so the player hears the tempo before the first step must hit a beat.
+ * Steps during the countdown still do not count.
+ */
+export function firstCountInBeat(countdown: number): number {
+  return Math.ceil(-countdown / TUNING.batok.beat - 1e-9);
+}
+
 // ---- judging a step -----------------------------------------------------------------------------------
 
 interface Judgement {
@@ -236,7 +251,8 @@ interface Judgement {
   perfect: boolean;
   /** Bambu: the step made the racer wobble (bad step on an obstacle). Batok: the shell slipped. */
   bad: boolean;
-  /** Batok: time from the nearest beat (s) and, for a slip, why. */
+  /** Batok: the nearest beat, the time from it (s) and, for a slip, why. */
+  beat?: number;
   err?: number;
   reason?: SlipReason;
 }
@@ -247,7 +263,11 @@ function obstacleAt(w: World, r: RacerState): ObstacleKind | null {
   return r.x >= o.x - TUNING.obstacle.before && r.x <= o.x + TUNING.obstacle.after ? o.kind : null;
 }
 
-function judgeBambu(r: RacerState, foot: Foot, obstacle: ObstacleKind | null): Judgement {
+/**
+ * `lead` (Phase 36): seconds between the start of this fixed step (where the sway phase stands) and the step's own
+ * moment; the phase is judged where it was at that moment. 0 for the headless runners (unchanged behaviour).
+ */
+function judgeBambu(r: RacerState, foot: Foot, obstacle: ObstacleKind | null, lead = 0): Judgement {
   const B = TUNING.bambu;
   if (r.lastFoot === null) {
     // First step of a walk: starts the sway on this foot's ideal moment.
@@ -257,7 +277,7 @@ function judgeBambu(r: RacerState, foot: Foot, obstacle: ObstacleKind | null): J
     return { quality: B.firstQuality, perfect: false, bad };
   }
   const sameFoot = foot === r.lastFoot;
-  const err = wrapAngle(r.swayPhase - idealPhase(foot));
+  const err = wrapAngle(r.swayPhase + (TAU / B.swayPeriod) * lead - idealPhase(foot));
   const quality = sameFoot ? 0 : clamp(1 - Math.abs(err) / B.timingWindow, 0, 1);
   const perfect = !sameFoot && Math.abs(err) <= B.perfectWindow;
   r.swayAmp += B.kickBad * (1 - quality) - B.settle * quality * Math.max(0, r.swayAmp - B.restAmp);
@@ -278,9 +298,9 @@ function judgeBatok(r: RacerState, foot: Foot, tau: number, obstacle: ObstacleKi
   r.lastBeat = Math.max(r.lastBeat, k);
   if (sameFoot || beatUsed || Math.abs(err) > window) {
     const reason: SlipReason = sameFoot ? 'sameFoot' : beatUsed ? 'beatUsed' : err < 0 ? 'early' : 'late';
-    return { quality: 0, perfect: false, bad: true, err, reason };
+    return { quality: 0, perfect: false, bad: true, beat: k, err, reason };
   }
-  return { quality: clamp(1 - Math.abs(err) / K.goodWindow, 0, 1), perfect: Math.abs(err) <= K.perfectWindow, bad: false, err };
+  return { quality: clamp(1 - Math.abs(err) / K.goodWindow, 0, 1), perfect: Math.abs(err) <= K.perfectWindow, bad: false, beat: k, err };
 }
 
 function strideFor(w: World, r: RacerState, j: Judgement): number {
@@ -289,43 +309,62 @@ function strideFor(w: World, r: RacerState, j: Judgement): number {
   return base * (j.perfect ? T.perfectBonus : 1) * slopeFactor(w.track, r.x);
 }
 
-function startPenalty(w: World, r: RacerState, rules: EgrangRules): void {
-  const p = rules[w.variant].penaltySeconds;
+/**
+ * `tau` = the race time of the slip (Batok). Phase 36: with `penaltyBeats` the stumble ends exactly when the window
+ * of the beat after the skipped ones opens (`resumeBeat`), so a slip always costs the same number of beats and the
+ * indicator can show where to come back in; without it, `penaltySeconds` from now (the Phase 23 rule).
+ */
+function startPenalty(w: World, r: RacerState, rules: EgrangRules, tau = raceTime(w)): void {
+  const v = rules[w.variant];
   r.stride = 0;
   r.lastFoot = null;
   if (w.variant === 'bambu') {
     r.phase = 'fallen';
-    r.phaseLeft = p * TUNING.bambu.fallShare;
+    r.phaseLeft = v.penaltySeconds * TUNING.bambu.fallShare;
+    r.phaseTotal = r.phaseLeft;
     r.stats.falls += 1;
   } else {
     r.phase = 'stumbling';
-    r.phaseLeft = p;
+    if (v.penaltyBeats !== undefined) {
+      r.resumeBeat = nearestBeat(tau) + 1 + v.penaltyBeats;
+      // The same fixed step counts down once already (advanceRacer runs after the step), hence + DT.
+      r.phaseLeft = Math.max(DT, beatTime(r.resumeBeat) - TUNING.batok.goodWindow - raceTime(w) + DT);
+    } else {
+      r.phaseLeft = v.penaltySeconds;
+    }
+    r.phaseTotal = r.phaseLeft;
     r.stats.slips += 1;
   }
 }
 
 /**
- * THE input function: one step with `foot` by racer `side`, at the current time. Ignored during the
- * countdown, while fallen / climbing / stumbling and after the finish. Called only from `stepWorld`.
+ * THE input function: one step with `foot` by racer `side`. Ignored during the countdown, while fallen / climbing /
+ * stumbling and after the finish. Called only from `stepWorld`.
+ *
+ * `at` (Phase 36): the step's own moment in world time (the page passes the input event's timestamp mapped onto the
+ * game clock); it is judged THERE, not at the end of the fixed step it is processed in. Kept inside this step
+ * (w.t − DT … w.t). Without `at` (the AI, the headless runners) the step is judged at the step's end as before.
  */
-function takeStep(w: World, side: Side, foot: Foot, rules: EgrangRules): void {
+function takeStep(w: World, side: Side, foot: Foot, rules: EgrangRules, at?: number): void {
   const r = w.racers[side];
-  if (!raceStarted(w) || w.result || r.phase !== 'walking') {
-    const why = !raceStarted(w) ? 'countdown' : w.result || r.phase === 'finished' ? 'finished' : 'penalty';
+  const t = at === undefined ? w.t : clamp(at, w.t - DT, w.t);
+  if (t < w.countdown - 1e-9 || w.result || r.phase !== 'walking') {
+    const why = t < w.countdown - 1e-9 ? 'countdown' : w.result || r.phase === 'finished' ? 'finished' : 'penalty';
     w.events.push({ type: 'ignored', side, foot, why });
     return;
   }
-  const tau = raceTime(w);
+  const tau = t - w.countdown;
   const obstacle = obstacleAt(w, r);
-  const j = w.variant === 'bambu' ? judgeBambu(r, foot, obstacle) : judgeBatok(r, foot, tau, obstacle);
+  const lead = at === undefined ? 0 : t - (w.t - DT);
+  const j = w.variant === 'bambu' ? judgeBambu(r, foot, obstacle, lead) : judgeBatok(r, foot, tau, obstacle);
   if (obstacle) {
     r.nextObstacle += 1;
     if (j.bad) r.stats.obstaclesMissed += 1;
     else r.stats.obstaclesOk += 1;
   }
   if (w.variant === 'batok' && j.bad) {
-    startPenalty(w, r, rules);
-    w.events.push({ type: 'slip', side, x: r.x, obstacle, reason: j.reason ?? 'late', err: j.err ?? 0 });
+    startPenalty(w, r, rules, tau);
+    w.events.push({ type: 'slip', side, foot, x: r.x, obstacle, reason: j.reason ?? 'late', err: j.err ?? 0, beat: j.beat ?? 0 });
     return;
   }
   r.stride += strideFor(w, r, j);
@@ -334,7 +373,7 @@ function takeStep(w: World, side: Side, foot: Foot, rules: EgrangRules): void {
   r.lastQuality = j.quality;
   r.stats.steps += 1;
   if (j.perfect) r.stats.perfect += 1;
-  w.events.push({ type: 'step', side, foot, quality: j.quality, perfect: j.perfect, x: r.x, obstacle, ...(j.err !== undefined ? { err: j.err } : {}) });
+  w.events.push({ type: 'step', side, foot, quality: j.quality, perfect: j.perfect, x: r.x, obstacle, ...(j.err !== undefined ? { err: j.err, beat: j.beat } : {}) });
   if (j.bad) w.events.push({ type: 'wobble', side, foot, x: r.x, obstacle });
 }
 
@@ -349,6 +388,7 @@ function advanceRacer(w: World, r: RacerState, rules: EgrangRules): void {
       if (r.phase === 'fallen') {
         r.phase = 'climbing';
         r.phaseLeft += rules.bambu.penaltySeconds * (1 - TUNING.bambu.fallShare);
+        r.phaseTotal = rules.bambu.penaltySeconds * (1 - TUNING.bambu.fallShare);
       } else {
         r.phase = 'walking';
         r.phaseLeft = 0;
@@ -412,6 +452,8 @@ function decide(w: World, rules: EgrangRules): RaceResult | null {
 export interface StepInput {
   side: Side;
   foot: Foot;
+  /** Phase 36: the step's own moment (world time, s); judged there. Omitted = the end of the fixed step. */
+  at?: number;
 }
 
 /**
@@ -425,7 +467,7 @@ export function stepWorld(w: World, inputs: readonly StepInput[] = [], rules: Eg
   w.t += DT;
   w.steps += 1;
   if (!wasStarted && raceStarted(w)) w.events.push({ type: 'go' });
-  for (const input of inputs) takeStep(w, input.side, input.foot, rules);
+  for (const input of inputs) takeStep(w, input.side, input.foot, rules, input.at);
   advanceRacer(w, w.racers[0], rules);
   advanceRacer(w, w.racers[1], rules);
   const result = decide(w, rules);

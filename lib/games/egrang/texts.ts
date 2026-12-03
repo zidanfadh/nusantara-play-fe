@@ -97,12 +97,49 @@ export const UI = {
   rulesTitle: 'Cara bermain egrang',
   obstacle: { batu: 'Batu', genangan: 'Genangan' },
   debugFps: 'fps',
+  /** Phase 36: the Batok beat track. */
+  next: 'Berikutnya',
+  resume: 'Mulai lagi',
+  either: 'Kiri / Kanan',
+  slipWait: 'Batok lepas. Tunggu tanda "Mulai lagi".',
+} as const;
+
+/** Phase 36: short feedback after every Batok step (shown with a symbol, never by colour alone). */
+export const STEP_FEEDBACK = {
+  good: { text: 'Tepat!', symbol: '✓' },
+  early: { text: 'Terlalu cepat', symbol: '«' },
+  late: { text: 'Terlalu lambat', symbol: '»' },
+  wrongFoot: { text: 'Kaki salah', symbol: '✕' },
+  wait: { text: 'Tunggu…', symbol: '⋯' },
+} as const;
+
+export type StepFeedbackKind = keyof typeof STEP_FEEDBACK;
+
+/** Phase 36: "Kalibrasi ketukan" (optional, Batok). */
+export const CALIBRATION_TEXT = {
+  open: 'Kalibrasi ketukan',
+  title: 'Kalibrasi ketukan',
+  intro:
+    'Tidak wajib. Dengarkan 4 ketukan kendang, lalu ketuk layar (atau tekan spasi) bersama 8 ketukan berikutnya. Permainan lalu menyesuaikan diri dengan jeda layar dan suara perangkatmu.',
+  soundOff: 'Nyalakan suara agar kalibrasi lebih tepat. Tanpa suara, ikuti lingkaran yang berdenyut.',
+  start: 'Mulai',
+  listen: 'Dengarkan…',
+  tap: 'Ketuk bersama kendang',
+  tapArea: 'Ketuk di sini',
+  retry: 'Coba lagi',
+  failed: 'Ketukan terlalu sedikit atau tidak teratur. Coba lagi.',
+  save: 'Simpan',
+  reset: 'Hapus penyesuaian',
+  close: 'Tutup',
+  result: (ms: number) => (ms === 0 ? 'Ketukanmu tepat pada irama.' : `Ketukanmu rata-rata ${Math.abs(ms)} md ${ms > 0 ? 'setelah' : 'sebelum'} ketukan kendang.`),
+  current: (ms: number) => (ms === 0 ? 'Belum ada penyesuaian.' : `Penyesuaian tersimpan: ${ms > 0 ? '+' : '−'}${Math.abs(ms)} md.`),
+  saved: 'Tersimpan di perangkat ini.',
 } as const;
 
 /** Hint line under the track while racing, per variant. */
 export const RACE_HINT: Readonly<Record<Variant, string>> = {
   bambu: 'Kaki kiri saat jarum di tanda emas kiri, kaki kanan saat di tanda emas kanan.',
-  batok: 'Melangkah saat lingkaran irama menutup, ikuti bunyi kendang.',
+  batok: 'Ketuk sisi yang tertulis saat penandanya menyentuh garis, bersama bunyi kendang.',
 };
 
 export interface TutorialStep {
@@ -132,11 +169,11 @@ export const TUTORIAL_STEPS: Readonly<Record<Variant, readonly TutorialStep[]>> 
     },
     {
       title: 'Ikuti irama',
-      text: 'Kendang berbunyi teratur. Melangkahlah tepat saat lingkaran irama di bawah kaki menutup dan menyala.',
+      text: 'Penanda "Kiri" dan "Kanan" turun ke garis di atas tombol bersama bunyi kendang. Ketuk sisi yang tertulis saat penandanya menyentuh garis.',
     },
     {
       title: 'Jangan lepas',
-      text: 'Di luar irama, atau kaki yang sama dua kali, batok lepas dan kamu tersandung sebentar. Hati-hati di batu dan genangan.',
+      text: 'Tiap langkah dinilai: "Tepat!", "Terlalu cepat", "Terlalu lambat" atau "Kaki salah". Meleset: batok lepas, lewati satu ketukan, lalu masuk lagi di "Mulai lagi".',
     },
   ],
 };
@@ -217,9 +254,13 @@ export function rulesSections(rules: EgrangRules, variant: Variant): RulesSectio
       text: `Di atas egrang bambu badanmu berayun ke kiri dan ke kanan. Langkah dengan kaki yang benar pada saat yang tepat memberi langkah panjang dan menenangkan ayunan; langkah yang salah membuat ayunan makin besar. Terlalu miring berarti jatuh, dan naik lagi memakan waktu sekitar ${sec(v.penaltySeconds)} detik.`,
     });
   } else {
+    const lost =
+      v.penaltyBeats !== undefined
+        ? `kamu melewatkan ${v.penaltyBeats === 1 ? 'satu' : v.penaltyBeats} ketukan, lalu boleh melangkah lagi pada ketukan berikutnya (penanda "Mulai lagi")`
+        : `kamu tersandung sekitar ${sec(v.penaltySeconds)} detik`;
     sections.push({
       title: 'Irama',
-      text: `Langkah harus jatuh pada irama kendang. Di luar irama, atau dengan kaki yang sama dua kali, batok lepas dari kaki dan kamu tersandung sekitar ${sec(v.penaltySeconds)} detik. Langkah di atas batok pendek tetapi cepat, dan kamu tidak jatuh.`,
+      text: `Langkah harus jatuh pada irama kendang: penanda "Kiri" dan "Kanan" menyentuh garis tepat pada ketukannya. Kendang sudah berbunyi selama hitungan mundur. Di luar irama, atau dengan kaki yang sama dua kali, batok lepas dari kaki dan ${lost}. Langkah di atas batok pendek tetapi cepat, dan kamu tidak jatuh.`,
     });
   }
   if (v.obstacles > 0 || rules.slope) {

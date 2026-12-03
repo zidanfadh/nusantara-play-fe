@@ -61,6 +61,10 @@ export interface RacerState {
   swayAmp: number;
   /** Batok: index of the last beat used for a step (each beat carries one step), -1 none. */
   lastBeat: number;
+  /** Batok (Phase 36): after a slip, the first beat on which a step counts again (0 = none yet). */
+  resumeBeat: number;
+  /** Phase 36: the length (s) of the current fall / climb / stumble phase, for its animation. */
+  phaseTotal: number;
   /** Next obstacle (index into track.obstacles) this racer has not stepped over yet. */
   nextObstacle: number;
   /** Race time (s) when the finish line was crossed (interpolated inside the step), null before. */
@@ -105,12 +109,12 @@ export type SlipReason = 'early' | 'late' | 'sameFoot' | 'beatUsed';
 
 export type RaceEvent =
   | { type: 'go' }
-  /** `err` (Batok, Phase 36): the step's time minus its beat's time (s). */
-  | { type: 'step'; side: Side; foot: Foot; quality: number; perfect: boolean; x: number; obstacle: ObstacleKind | null; err?: number }
+  /** `err`, `beat` (Batok, Phase 36): the step's time minus its beat's time (s), and that beat. */
+  | { type: 'step'; side: Side; foot: Foot; quality: number; perfect: boolean; x: number; obstacle: ObstacleKind | null; err?: number; beat?: number }
   | { type: 'wobble'; side: Side; foot: Foot; x: number; obstacle: ObstacleKind | null }
   | { type: 'fall'; side: Side; x: number }
   | { type: 'up'; side: Side }
-  | { type: 'slip'; side: Side; x: number; obstacle: ObstacleKind | null; reason: SlipReason; err: number }
+  | { type: 'slip'; side: Side; foot: Foot; x: number; obstacle: ObstacleKind | null; reason: SlipReason; err: number; beat: number }
   /** Phase 36: a step that came while it cannot count (countdown, a fall / slip, after the finish). */
   | { type: 'ignored'; side: Side; foot: Foot; why: 'countdown' | 'penalty' | 'finished' }
   | { type: 'finish'; side: Side; time: number }
