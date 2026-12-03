@@ -22,6 +22,9 @@ export const SETTINGS_NOTE = 'Pilihan di atas hanya diingat di perangkat ini.';
 
 export const NAMES: Readonly<Record<Side, string>> = { 0: 'Kamu', 1: 'Komputer' };
 
+/** Phase 36 (owner): the text on the finish banner (formerly FINIS). Gold #D3AF37 with a dark-brown outline (render.ts). */
+export const FINISH_LABEL = 'JUARA';
+
 export interface VariantText {
   value: Variant;
   /** Full name, as in the archive. */
@@ -81,7 +84,8 @@ export const UI = {
   slip: 'Lepas!',
   wobble: 'Goyah!',
   sameFoot: 'Kaki bergantian!',
-  finish: 'Finis!',
+  /** Phase 36 (owner): the finish label is "JUARA" (the player crossed first). */
+  finish: 'JUARA!',
   timer: 'Waktu',
   balance: 'Keseimbangan',
   rhythm: 'Irama',

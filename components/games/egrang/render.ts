@@ -7,7 +7,7 @@
  *   The sky and the far landmark are a static canvas drawn on resize only; the middle band is a tile
  *   drawn once per size and scrolled with parallax (two drawImage calls per frame).
  * - The track: two lanes in a light perspective (the computer's lane behind, smaller), the gentle hill,
- *   stones and puddles, distance posts, the start line and the finish gate with its banner.
+ *   stones and puddles, distance posts, the start line and the finish gate with its banner ("JUARA", Phase 36).
  * - Racers: friendly code-drawn figures. The player wears a red sarong with dots and a red headband, the
  *   computer a blue sarong with stripes and a blue peci (colour AND pattern differ). Bambu: tall bamboo
  *   poles with foot rests, held at the top; Batok: coconut shells under the feet, strings to the hands.
@@ -20,6 +20,7 @@ import { TUNING, heightAt, otherFoot, tiltOf, timeToIdeal } from '@/lib/games/eg
 import type { TrackMarker, TrackState } from '@/lib/games/egrang/beat-track';
 import { TRACK_TIMING } from '@/lib/games/egrang/beat-track';
 import type { Foot, RacerState, Side, Track, Variant } from '@/lib/games/egrang/types';
+import { FINISH_LABEL } from '@/lib/games/egrang/texts';
 
 export interface View {
   w: number;
@@ -670,11 +671,26 @@ function drawFinishGate(ctx: CanvasRenderingContext2D, v: View, track: Track, ca
   ctx.strokeStyle = 'rgba(0,0,0,0.25)';
   ctx.lineWidth = 1;
   ctx.strokeRect(lx, top, rx - lx, bh);
-  ctx.fillStyle = '#7a1410';
-  ctx.font = `800 ${Math.max(9, Math.round(bh * 0.46))}px system-ui, sans-serif`;
+  drawJuaraLabel(ctx, (lx + rx) / 2, top + bh * 0.5, Math.max(10, Math.round(bh * 0.56)));
+}
+
+/** Phase 36 (owner): the finish banner reads "JUARA" in gold #D3AF37 with a dark-brown #2A1A0E outline. */
+export const JUARA_COLORS = { fill: '#D3AF37', outline: '#2A1A0E' } as const;
+
+/**
+ * The "JUARA" label (centred at x, y, `size` px): the brand dark-brown outline first, then the gold fill, so the
+ * large gold letters stand out on any background (gold on the outline 7.95:1; tests/games/egrang-juara.test.ts).
+ */
+export function drawJuaraLabel(ctx: CanvasRenderingContext2D, x: number, y: number, size: number): void {
+  ctx.font = `900 ${size}px system-ui, sans-serif`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText('FINIS', (lx + rx) / 2, top + bh * 0.5);
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = Math.max(2.5, size * 0.2);
+  ctx.strokeStyle = JUARA_COLORS.outline;
+  ctx.strokeText(FINISH_LABEL, x, y);
+  ctx.fillStyle = JUARA_COLORS.fill;
+  ctx.fillText(FINISH_LABEL, x, y);
   ctx.textBaseline = 'alphabetic';
 }
 

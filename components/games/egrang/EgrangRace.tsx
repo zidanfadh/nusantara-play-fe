@@ -152,7 +152,7 @@ export function EgrangRace({ settings, seed, reducedMotion, debug, dialogOpen, b
   const [playerStats, setPlayerStats] = useState({ perfect: 0, falls: 0, slips: 0 });
   const [overlay, setOverlay] = useState<'none' | 'end'>('none');
   const [message, setMessage] = useState('');
-  const [flash, setFlash] = useState<{ text: string; key: number; tone: 'good' | 'bad' } | null>(null);
+  const [flash, setFlash] = useState<{ text: string; key: number; tone: 'good' | 'bad' | 'juara' } | null>(null);
   /** Phase 36: the short feedback after every Batok step. */
   const [feedback, setFeedback] = useState<{ kind: StepFeedbackKind; key: number } | null>(null);
   /** Phase 36: the calibrated tap offset (ms, "Kalibrasi ketukan"), taken off every Batok tap. */
@@ -167,7 +167,7 @@ export function EgrangRace({ settings, seed, reducedMotion, debug, dialogOpen, b
     sound.pause(tutorialOpen || dialogOpen);
   }, [tutorialOpen, dialogOpen, reducedMotion, sound]);
 
-  const showFlash = useCallback((text: string, tone: 'good' | 'bad') => {
+  const showFlash = useCallback((text: string, tone: 'good' | 'bad' | 'juara') => {
     setFlash((f) => ({ text, tone, key: (f?.key ?? 0) + 1 }));
   }, []);
 
@@ -385,7 +385,8 @@ export function EgrangRace({ settings, seed, reducedMotion, debug, dialogOpen, b
           case 'finish':
             setMessage(finishText(e.side, e.time));
             if (e.side === 0) {
-              showFlash(UI.finish, 'good');
+              // Phase 36: "JUARA!" only for the racer who really crossed first.
+              if (w.racers[1].finishT === null) showFlash(UI.finish, 'juara');
               confetti(fx, w.track.length, w.steps);
             }
             break;
@@ -858,7 +859,14 @@ export function EgrangRace({ settings, seed, reducedMotion, debug, dialogOpen, b
               onAnimationComplete={() => window.setTimeout(() => setFlash((f) => (f?.key === flash.key ? null : f)), 650)}
               data-testid="egrang-flash"
             >
-              <span className={`rounded-full px-4 py-1.5 text-base font-extrabold shadow-lg ${flash.tone === 'good' ? 'bg-brand-amber text-brand-brown' : 'bg-[#B42318] text-white'}`}>{flash.text}</span>
+              {flash.tone === 'juara' ? (
+                // Phase 36: gold #D3AF37 with the brand dark-brown outline, on a dark-brown pill (≥ 5:1 on any backdrop).
+                <span className="rounded-2xl bg-[#2A1A0E]/85 px-5 py-1 text-4xl font-black tracking-wider text-[#D3AF37] shadow-lg [-webkit-text-stroke:2px_#2A1A0E] [paint-order:stroke_fill] sm:text-5xl" data-testid="egrang-juara">
+                  {flash.text}
+                </span>
+              ) : (
+                <span className={`rounded-full px-4 py-1.5 text-base font-extrabold shadow-lg ${flash.tone === 'good' ? 'bg-brand-amber text-brand-brown' : 'bg-[#B42318] text-white'}`}>{flash.text}</span>
+              )}
             </motion.div>
           )}
         </AnimatePresence>
