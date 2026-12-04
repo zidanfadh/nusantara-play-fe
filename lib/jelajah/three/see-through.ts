@@ -62,12 +62,16 @@ float nlSeeFade(vec3 p) {
     nlSeeParams.y * smoothstep(${f(SEE_THROUGH.insideFloor.from)}, ${f(SEE_THROUGH.insideFloor.full)}, own - nlSeeParams.z)
   );
   float nearCam = 1.0 - smoothstep(${f(SEE_THROUGH.nearCamera.full)}, ${f(SEE_THROUGH.nearCamera.none)}, df);
-  return max(front * circle * above, nearCam) * min(1.0, nlSeeParams.x);
+  float most = 1.0 - ${f(SEE_THROUGH.keep)} * (1.0 - min(1.0, nlSeeParams.y));
+  return max(front * circle * above * most, nearCam) * min(1.0, nlSeeParams.x);
 }
 #endif
 `;
 
-/** The fragment test: discarded when the fade is above the dither threshold (fade 1 = always, 0 = never). */
+/**
+ * The fragment test: discarded when the fade is above the dither threshold (fade 1 = always, 0 = never). Phase 37: the
+ * fade peaks at 1 − `SEE_THROUGH.keep` outside a building, so about a quarter of a wall's pixels stay (dithered).
+ */
 export const SEE_THROUGH_DISCARD = /* glsl */ `
   #ifdef NL_SEE_THROUGH
   {
@@ -126,7 +130,7 @@ export function createSeeThrough(): SeeThrough {
         injectSeeThrough(shader);
       };
       const key = material.customProgramCacheKey.bind(material);
-      material.customProgramCacheKey = () => `${key()}|nl-see-through-v1`;
+      material.customProgramCacheKey = () => `${key()}|nl-see-through-v2`;
       material.needsUpdate = true;
     },
     update(camera, chest, feetY, full, strength = 1) {
