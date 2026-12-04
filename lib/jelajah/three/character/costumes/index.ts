@@ -4,10 +4,12 @@
  */
 import { ACEH } from './aceh';
 import { BASE_COSTUME } from './base';
+import { SUMATERA_SELATAN } from './sumatera-selatan';
 import type { Costume } from './types';
 
 export const COSTUMES: Record<string, Costume> = {
   aceh: ACEH,
+  'sumatera-selatan': SUMATERA_SELATAN,
 };
 
 export function costumeFor(slug: string | null): Costume {
