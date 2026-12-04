@@ -106,6 +106,7 @@ it; see "Brand, navbar and the Jelajah login gate (Phase 18)".
 | Marketplace | `types/marketplace.ts` | `lib/api/marketplace.ts` | `hooks/useMarketplace.ts` | `components/marketplace/` | `app/(protected)/marketplace/` |
 | Jelajah | `lib/jelajah/data.ts` | `lib/jelajah/data.ts` (via `apiClient`) | `lib/jelajah/use-*.ts` | `components/jelajah/` | `app/jelajah/` |
 | Games | `lib/games/congklak/*.ts`, `lib/games/gasing/*.ts`, `lib/games/egrang/*.ts` | none (games record nothing) | none | `components/games/` | `app/main/` |
+| Characters | `lib/character/types.ts` | `lib/api/character.ts` | `lib/character/use-character-choice.ts` | `components/character/`, `components/jelajah/three/CharacterPreview3D.tsx` | `app/(protected)/profile/karakter/` |
 
 ## Jelajah Nusantara (Phases 10 to 13)
 
@@ -131,7 +132,8 @@ Feature code lives only in `app/jelajah/`, `components/jelajah/`, `lib/jelajah/`
 - **three.js isolation**: only `components/jelajah/Map3D.tsx`, `components/jelajah/three/*` and `lib/jelajah/three/*` may
   import `three` or `@react-three/*`; `Map3D` is only loaded via `next/dynamic(..., { ssr: false })` from `JelajahHub`, and
   `three/VillageScene3D` only the same way from `ProvinceExperience` (`tests/jelajah/three-isolation.test.ts`). three.js loads on
-  no route except `/jelajah` and `/jelajah/[provinsi]`, and the 2d tier never fetches the three chunk.
+  no route except `/jelajah` and `/jelajah/[provinsi]` and, since Phase 37, `/profile/karakter` (`three/CharacterPreview3D`,
+  only via `next/dynamic` from `components/character/CharacterPage.tsx`), and the 2d tier never fetches the three chunk.
 - Tiers (`lib/jelajah/device-tier.ts`, `use-device-tier.ts`): automatic tier cached in `localStorage['jelajah.autoTier.v1']`,
   user override in `localStorage['jelajah.tier']` (settings menu "Tampilan"); every storage access is in try/catch.
 - Budgets (`lib/jelajah/budget.ts`): 30 fps, 5 MB cold download for /jelajah, 100 draw calls, 100k triangles. The stats
@@ -569,7 +571,10 @@ contract**, houses and the character are replaceable.
   provinces, full and lite, phone and desktop): first view −1.2 % to +4.5 % frame time (mean +1.7 %; always compiled
   in it was +9 to +20 %); looking through a house the branch shows far more of the village than `main`, whose camera
   was pulled into the roof (25 to 37 → 29 to 58 draw calls, at most 31.7k triangles), −34 % to +60 % frame time
-  (desktop software rendering the most). Inside a building's
+  (desktop software rendering the most). **Phase 37 (owner): walls and roofs inside the circle stay faintly visible**:
+  the fade peaks at 1 − `SEE_THROUGH.keep` (0.25 kept, dithered, the same soft edge) outside a building; fully clear
+  only with the camera inside a building's volume (`full` ramps the cap to 1) and within `nearCamera` of the camera
+  (program cache key `nl-see-through-v2`). Inside a building's
   volume (`insideSolid` with `INSIDE_MARGIN` 0.3 m on the Phase 34 solids) the ellipse widens to the whole view and
   everything standing more than 0.3 m above the ground fades too (raised floors, posts; the ground stays), in 0.18 s;
   instant with reduced motion (no animated transitions otherwise). Full and lite tiers alike; the 2d tier has
@@ -644,11 +649,13 @@ village has a gate (gapura), and three Phase 34 findings are fixed. Sulawesi Sel
   windows, louvred shutters, roof frustums and trims); `common.ts` = the build context, the gable roof with sloped
   undersides, soffits and `albedo()`; one builder per style; `gate.ts`; `index.ts` registers the builders.
   `buildVillageGeometry(scene, { lite })`: the lite tier builds the same silhouettes with fewer pieces.
-- **Colours**: the village lights (ambient 1.45 + sun 1.3, ACES) show a vertex colour darker and warmer than its hex
-  (white shows as about #D3C5AE, blue is held back most). `albedo(hex)` inverts the measured curve
-  (`DISPLAY_CURVE` in `common.ts`) so a reference colour shows as sampled; light creams and strong blues cannot be
-  reached under these lights (they clamp: cream bases read light grey-beige, Kepulauan Riau's light blue reads
-  grey-blue). Re-measure the curve if the lights or the tone mapping change.
+- **Colours** (Phase 37 replaces the Phase 35 measured curve): `albedo(hex, lights)` inverts an exact display model
+  (`lib/jelajah/engine/display-color.ts`: Lambert ÷ π, the Khronos PBR Neutral tone mapping, sRGB; average of a top
+  and a front face; checked against real renders within 2.5/255 in `tests/jelajah/display-color.test.ts`) under the
+  village's OWN lights (`villageLights(scene.colors)`, threaded into `addRumahAdat` and `addGate`). Every palette
+  colour now shows within 2/255 of its sample (creams, golds and Kepulauan Riau's blue were up to 40/255 off); only
+  the very top end clamps (the lights show white as about #F3E7D8). If the lights or the tone mapping change, change
+  `VILLAGE_LIGHT` and the model follows (re-run the display-colour test against a fresh render).
 - **Camera contract** ("Village camera (Phase 34)") holds: `houseSolids(h)` uses the footprint and `houseRoofSpan`;
   stairs are solid (the engine has no heights) and their solids reach up to the roof's lowest edge; every roof starts
   more than 1 m above the chest. `tests/jelajah/rumah-adat-houses.test.ts` checks EVERY vertex of every house: below
@@ -684,6 +691,74 @@ village has a gate (gapura), and three Phase 34 findings are fixed. Sulawesi Sel
   +13.3 KB gzip. Village mesh full / lite (triangles): Sumatera Selatan 10.4k / 6.7k, Aceh 8.1k / 4.6k, Jawa Tengah
   9.2k / 8.2k, Kepulauan Riau 15.5k / 8.8k, Sulawesi Selatan 2.9k (was 2.1k to 3.7k on `main`). A house: rumah utama
   3.0k to 4.8k, variant 1.7k to 2.1k. Real phones not measured yet: use `?debug=1`.
+
+### Characters (Phase 37)
+
+Village revision part 3 of 3 (owner): the player is a chibi art-toy character built in code after the design team's
+renders (`docs/design/karakter/<slug>/{laki-laki,perempuan}-3d.jpg`, reading of every image in
+`docs/design/karakter/README.md`; never shipped or used as textures), in the visited province's costume, with the
+user's gender and skin tone; a "Karakter" page under Profil; neutral, brighter village lights.
+
+- **Lights** (`lib/jelajah/engine/village-light.ts`, pure): `NeutralToneMapping` (was ACES), each province's light colours
+  pulled `VILLAGE_LIGHT.neutralize` 0.6 of the way to white (still warm), ambient 2.6 + sun 1.9 (three.js lights are
+  physically based). `villageLights(scene.colors)` feeds `VillageScene3D`, `albedo()` and the character;
+  `PREVIEW_LIGHT_COLORS` is the character page's (about the provinces' average). The background, fog and sky are
+  unchanged (the first view keeps its warm mood). Village shapes are unchanged (`tests/jelajah/village-light-identity.test.ts`:
+  positions, normals and index equal `main`); only house and gate colours changed (fingerprints with reasons).
+- **Pure data** (`lib/character/`, no three.js, no React except the hook): `types.ts` (THE five skin tones of the design
+  team, `SKIN_TONES` #FFDDC8 #FFBD95 #EFAA80 #D18E66 #8B6046, ids 1..5; `Gender` 'laki-laki' | 'perempuan';
+  `DEFAULT_CHOICE` laki-laki + tone 3; `parseChoice` for untrusted data), `provinces.ts` (`CHARACTER_PROVINCES` = the
+  enterable villages west to east, Kepulauan Riau `provisional`; tested equal to `ENTERABLE_PROVINCES`),
+  `animation.ts` (`GAIT`, `gaitWeights`, `cadence`, `poseAt`), `blink.ts` (2 to 6 s apart, 0.18 s, 20 % double, seeded),
+  `preference.ts`, `use-character-choice.ts`, `page.ts` (the page's text and colours).
+- **Body** (`lib/jelajah/three/character/`): `rig.ts` (12 bones, metres, faces +z; head 0.84 m wide, 1.84 m to the top
+  of the head), `builder.ts` (`CharacterBuilder`: primitives placed in model space, painted `{ hex }` | `{ tile }` | `'skin'`,
+  bound to a bone or blended (`skirtBind`: skirts and coat hems follow the thighs); `build()` = ONE skinned geometry,
+  group 0 body = vertex colours × the pattern atlas, group 1 head = the face texture), `body.ts` (head, ears, nose,
+  neck, torso, arms with hands, legs, slippers or sandals, hair styles `boy` | `boyUnderHat` | `bob` | `bun` |
+  `sanggul` | `none`), `face.ts` (a 3-frame canvas: open, half, closed; planar projection of the head's front; the blink
+  only moves the texture offset; the canvas background is the skin through `albedo`), `atlas.ts` (one 512 px canvas,
+  128 px tiles drawn in code: batik parang, songket, meukeutop weave, tanjak, Sumatera Selatan panel / skirt / top,
+  lipa' checks, Kepulauan Riau's provisional check, the meukeutop band), `build.ts` (`buildCharacter(spec)` →
+  `{ mesh, rig, face, triangles, setSkinTone, dispose }`; `buildCharacterGeometry` without a DOM for tests),
+  `animator.ts` (pose → bones, blink → face frame; no allocations per frame). Colours: every sampled hex through
+  `albedoLinear(hex, lights)`, so the rendered skin matches the swatch (the lightest tone's red clamps a few values).
+- **Costumes** (`costumes/<slug>.ts`, registry `costumes/index.ts`, shared parts `costumes/kit.ts`): a `Costume` = per
+  gender the body's paints (top, sleeves, cuffs, collar, trousers or bare legs, footwear, hair) + `add(b)` for headwear,
+  waist cloth / belt, skirt / coat, accessories. `b.lite` drops small pieces (studs, dangles, extra necklaces, jasmine
+  buds) and uses fewer segments: same silhouette and colours. Budget per character 6k triangles full / 3k lite
+  (`tests/character/costumes.test.ts`); measured full 3.7k to 5.9k, lite 1.6k to 2.3k; a build takes a few ms.
+  **Add a province's costume**: (1) put the renders in `docs/design/karakter/<slug>/`, describe them in the README;
+  (2) a file `costumes/<slug>.ts` (palette sampled from the render, `body` paints, `add(b)` from `kit.ts`; new
+  patterns as a tile in `atlas.ts`); (3) register it in `COSTUMES` and the slug in `CHARACTER_PROVINCES`; (4) a
+  headwear case in `components/character/CharacterBadge.tsx` (2D); (5) `pnpm test`; render it next to the reference
+  (Phase 37 report: the scratch render page) in T-pose, back and lite. Kepulauan Riau's outfit is PROVISIONAL.
+- **Village** (`VillageScene3D` `Player`): `buildCharacter({ province: scene.slug, gender, skinTone, lite, lights })`
+  replaces the Kenney model (`player.glb` is no longer downloaded; the file and `assets.player` stay until a cleanup
+  phase). The animation gets the ground speed really moved and the turn rate: idle below 0.05 m/s, walk to 2.2 m/s,
+  run from 3.6 m/s (the village's top speed 4.2 m/s = run; the joystick part-way and **Shift** on the keyboard walk,
+  `SHIFT_WALK` 0.42). Reduced motion: no idle motion and no turn lean; walk, run and blinking stay. The silhouette pass
+  copies draw the LITE build of the character (same bones and silhouette; drawing the full one three times cost up to
+  +17 % frame time in the A/B). `CAMERA_TARGET_HEIGHT` stays 1.1 m; the player collider (0.35 m) is
+  unchanged. `?debug=1`: `window.__nlVillage.character()`. 2d tier: `CharacterBadge` (SVG) in the header card.
+- **Character page** `/profile/karakter` (protected; links "Karakter" on the profile page and in the account menu):
+  `components/character/CharacterPage.tsx` after the design PDF (`docs/design/profil-karakter/`): gender avatars
+  (native radios, the chosen one on a terracotta ring, the other greyscale), "Warna Kulit" swatches (native radios,
+  44 px+), the 3D preview (`CharacterPreview3D`, `next/dynamic`, idle + blink, drag to rotate, the same lights) on a
+  soft glow between two arrow buttons ("Provinsi sebelumnya" / "Provinsi berikutnya"; arrow keys on the focused
+  preview too), the province name in `font-display` in #8B6045 (light) / #D9B28C (dark), a polite live region. Tier 2d,
+  `Save-Data` or `prefers-reduced-data`: a still `CharacterBadge` (three.js never requested). Phones: avatars and
+  swatches in rows above the preview.
+- **Storage**: `localStorage['np_character_v1']` (`{ gender, skinTone }`, try/catch). Account: `GET / PUT
+  /api/users/me/character` (backend, pending deployment), used only with the build flag `NEXT_PUBLIC_CHARACTER_SYNC=true`
+  and a login; then the account wins and the browser's value is the fallback (`resolveChoice`).
+- **Measured** (Phase 37, production builds, `main` and the branch interleaved in one session, headless Chrome + SwiftShader,
+  CPU 4x, 2 rounds, every province, phone 390x844 and desktop 1440x900): full tier first view +1.3 % to +5.7 % frame time
+  (mean +3.1 %), through a house −3.4 % to +3.8 % (after the silhouette copies were switched to the lite build: before,
+  +2.6 % to +17.0 %); lite first view +0.5 % to +4.8 % (mean +1.6 %), through a house −1.3 % to +10.7 %. Draw calls −2
+  everywhere; triangles at most 37.5k (full) / 22.2k (lite). JS: `/jelajah/[provinsi]` +16.8 KB gzip (and `player.glb`
+  is no longer downloaded), `/jelajah` +0.5 KB; `/profile/karakter` 561 KB with the 3D preview, 301 KB on the 2d tier
+  (no three.js). Real phones not measured yet: use `?debug=1`.
 
 ## Games (Phase 17)
 
@@ -919,7 +994,10 @@ the timing log (Phase 36 report, step 0) and fixed; the windows did not need to 
   start screen, Batok only): 4 beats to listen, 8 to tap along; the median tap − heard-beat offset (5 matched taps at
   least, spread ≤ 90 ms, clamped −120 to +250 ms) is stored in `localStorage['games.egrang.beatOffset.v1']` (try/catch)
   and taken off every Batok tap. Why: the touchscreen's own latency and under-reported Bluetooth latency are invisible
-  to the page, so no fixed compensation fits every phone.
+  to the page, so no fixed compensation fits every phone. **Phase 37 (owner)**: while nothing is stored, touch taps
+  (`pointerType` "touch") get `TOUCH_DEFAULT_OFFSET_MS` +30 ms, mouse and keyboard 0 (`tapOffsetMs`); a stored result
+  replaces it for every input (`readStoredBeatOffset` tells "none" from a stored 0). The AI never uses offsets, so its
+  calibration is unchanged.
 - **Debug**: `?debug=1` shows the timing panel (inputs, steps, slips, judged error mean ± sd, audio and visual offset,
   the last five inputs) and `window.__nlEgrang.timing()` returns the log (`lib/games/egrang/timing-log.ts`: per input
   the event time, handler time, applied step and frame, judged time, beat, heard / shown beat, verdict and reason; raw
@@ -1345,6 +1423,7 @@ NEXT_PUBLIC_SHOW_PROT_DOCUMENTS # Optional, build time (Phase 25). "true" shows 
 NEXT_PUBLIC_PROT_RESUBMIT_NOTE  # Optional, build time (Phase 26). "true" only after the backend deploy (Pending deployment item 13): the resubmit sends the note.
 NEXT_PUBLIC_PROT_SELF_REVIEW_RULE # Optional, build time (Phase 26). "true" only after the same deploy: self-review blocked / admin override reason sent.
 NEXT_PUBLIC_UPLOAD_MODE        # Optional, build time (Phase 32). "presigned" = files go straight to S3 and stay private until published (only after the backend runs UPLOAD_MODE=presigned and the bucket is set up, RUNBOOK D.2); anything else = legacy (default).
+NEXT_PUBLIC_CHARACTER_SYNC     # Optional, build time (Phase 37). "true" only after the backend deploy (Pending deployment): the character choice is also kept on the account (GET/PUT /api/users/me/character); anything else = this browser only.
 NP_PROXY_SECRET                # Phase 31, SERVER-ONLY (never NEXT_PUBLIC), read by the proxy (`proxy.ts`) at runtime on Vercel: the shared secret that makes the backend trust x-np-client-ip. Same value as the backend's NP_PROXY_SECRET, >= 32 characters; unset = no client-IP headers.
 ```
 
@@ -1590,6 +1669,18 @@ NP_PROXY_SECRET                # Phase 31, SERVER-ONLY (never NEXT_PUBLIC), read
      the next pad, "Tepat!" / "Terlalu cepat" / "Terlalu lambat" / "Kaki salah" after every step) and an optional
      "Kalibrasi ketukan". (3) The Egrang finish banner reads "JUARA" in gold #D3AF37 with a dark-brown outline. Details
      in the frontend CLAUDE.md "Village camera (Phase 34)" (contract updated) and "Egrang Batok timing (Phase 36)".
+   - Characters (Phase 37, village revision part 3 of 3, owner): the village player is a chibi art-toy character built
+     in code after the design team's renders (`nusantara-play-fe/docs/design/karakter/`; never shipped as images), in
+     the visited province's costume (Aceh, Sumatera Selatan, Jawa Tengah, Sulawesi Selatan after the renders; Kepulauan
+     Riau a PROVISIONAL neutral outfit until its design arrives), in the user's gender and one of the design team's
+     five skin tones, with idle (breathing, weight shift, head), walk and run blended by speed, a turn lean and
+     blinking. A "Karakter" page under Profil (`/profile/karakter`) chooses gender and skin tone and previews each
+     province's costume in 3D (a still picture on the 2d tier). The choice is kept per browser; an account copy
+     (`GET/PUT /api/users/me/character`, table `user_character_preferences`) waits for the deploy behind
+     `NEXT_PUBLIC_CHARACTER_SYNC`. The village lights are more neutral and brighter (Neutral tone mapping), so creams,
+     light blues and skin tones read as in the references. Addendum: Egrang Batok touch taps get +30 ms until a
+     calibration is stored; walls and roofs in the see-through circle stay about 25 % visible. Details in the frontend
+     CLAUDE.md "Characters (Phase 37)".
 10. Real rewards, part 1 (Phase 15, backend only): `nusantara-play-be/src/modules/rewards/`. `RewardsService` is the
     ONLY code that changes XP and Points. Every change is one transaction: `pg_advisory_xact_lock` per user, server-built
     idempotency keys (`PROVINCE_ENTER:{userId}:{provinsiKode}`, `PROT_VIEW:{userId}:{protId}`,
@@ -1682,7 +1773,7 @@ env var in tables. The old team's `docs/deployment-vps.md` was deleted in Phase 
 Nobody has access to the production backend server yet. Frontend changes reach production through Vercel and are not
 listed here unless they wait for the backend. **Do them in this order, following `docs/deploy/RUNBOOK.md`** (section in
 brackets); `docs/deploy/INVENTORY.md` section 1 has the same list as a table with the verification of each item.
-`deploy.sh` runs the migrations (steps 3 to 6b) before the new code starts; 3 to 6a only add objects
+`deploy.sh` runs the migrations (steps 3 to 6c) before the new code starts; 3 to 6a and 6c only add objects
 (`IF NOT EXISTS`), 6b only rewrites string-encoded media values into the same data as real arrays; the old code reads
 both, every `down()` was tested (Phase 31 rehearsal, 6a and 6b in Phases 32 and 33).
 
@@ -1709,6 +1800,8 @@ both, every `down()` was tested (Phase 31 rehearsal, 6a and 6b in Phases 32 and 
    become the real array they hold; correct rows untouched, idempotent, `down()` a documented no-op (the app reads both
    shapes). **Needs the pre-deploy backup** (`deploy.sh` takes it; never `--skip-backup` here). Verify: the count query in
    [B.4] (string-typed values) = 0.
+6c. Migration `1795600000000-CreateUserCharacterPreferences` (Phase 37): table `user_character_preferences` (user, gender,
+   skin tone 1..5; additive, the old code never reads it).
 7. **The new code** [B.4] (one release, `deploy.sh`; `npm ci` in the image adds cookie-parser): Phase 06 fixes (B1
    media ownership and audit, B7 `catatan`, B4/B5 race-safe stock and queue claims, P1 public user shape, P2 no personal
    data in logs, P3 per-user throttling, P4 `avatar_url` rule); Phase 07 to 09 self-hosted auth, cookies, CSRF, lockout,
@@ -1721,7 +1814,8 @@ both, every `down()` was tested (Phase 31 rehearsal, 6a and 6b in Phases 32 and 
    uploaded privately); Phase 33: the generic `/api/upload/*` routes are gone (404), PROT media index deletes remove only
    the record's own files, PROT media written as real jsonb arrays, query logs without parameters, nginx template body
    limit 110 MB. Verify with `smoke.sh`, `reconcile` (exit 0), the 5-failure check [B.4], one legacy photo upload, the
-   item 6b count query (0) and `POST /api/upload/image` → 404.
+   item 6b count query (0) and `POST /api/upload/image` → 404. Phase 37: `GET / PUT /api/users/me/character` (the
+   user's character choice).
 8. **`NP_PROXY_SECRET` in Vercel** (Production, server-only, same value) and redeploy [B.5 step 1]; check with an audited
    admin action that `audit_logs.ip_address` is the admin's own IP.
 9. **`audit_logs` password redaction** (Phase 06 finding; CLAUDE.md used to call the table `audit_log`) with the SQL in
@@ -1731,6 +1825,8 @@ both, every `down()` was tested (Phase 31 rehearsal, 6a and 6b in Phases 32 and 
     403/404 [B.5 step 3]. The other denylist entries wait for the curator (Phase 25 report, section 8).
 11. **Phase 26 Vercel flags** `NEXT_PUBLIC_PROT_RESUBMIT_NOTE=true`, `NEXT_PUBLIC_PROT_SELF_REVIEW_RULE=true` and redeploy
     [B.5 step 4]; never before step 7 (the old DTO rejects `selfReviewOverrideReason`).
+11a. **Phase 37 Vercel flag** `NEXT_PUBLIC_CHARACTER_SYNC=true` and redeploy, never before step 7 (the old backend answers
+   404 for `/users/me/character`; the page then keeps the choice in the browser only, which also is the rollback).
 12. Phase 18 statistics check [B.5 step 5]; daily backup and disk timers [B.5 step 6].
 13. New VPS only: DNS switch of `api.nusantaralegacy.org` with the TTL lowered to 300 the day before [B.6]. Any case: the
     `www` certificate fix in Vercel's domain settings [B.7].
@@ -1992,6 +2088,10 @@ Phases must not add lint errors in the files they touch. Counts below are the wh
 - Backend after Phase 35: unchanged (only CLAUDE.md and the phase report changed).
 - Frontend after Phase 36: unchanged, 32 errors, 61 warnings (all new and touched source and test files have 0 problems).
 - Backend after Phase 36: unchanged (only CLAUDE.md and the phase report changed).
+- Frontend after Phase 37: unchanged, 32 errors, 61 warnings (every new file is clean; the touched `components/ui/UserNav.tsx`
+  keeps its no-img-element warning).
+- Backend after Phase 37: unchanged, 218 errors, 29 warnings (every new file is clean; the touched users controller,
+  module and spec keep their counts).
 - Frontend `pnpm lint`: 44 errors, 87 warnings. Per rule: @typescript-eslint/no-unused-vars 47 (warn), @typescript-eslint/no-explicit-any 39, @next/next/no-img-element 26 (warn), react-hooks/exhaustive-deps 14 (warn), @typescript-eslint/no-empty-object-type 4, react-hooks/set-state-in-effect 1.
 
 ## Decisions log
@@ -2518,6 +2618,17 @@ Phases must not add lint errors in the files they touch. Counts below are the wh
   for the racer who crossed first). Batok: the kendang is scheduled to be heard on the judging clock's beat, every tap
   is judged at its own timestamp, a slip costs exactly one beat, the obstacle window is ±100 ms; the optional
   "Kalibrasi ketukan" exists because a phone's touch latency and Bluetooth audio latency are invisible to the page.
+- 2026-12-04: Characters (Phase 37, owner): the player character is built procedurally in code after the design team's
+  renders (never the images as textures), one skinned mesh per character (body + face groups, a pattern atlas drawn in
+  code), the costume follows the visited province, gender and one of the five design skin tones are the user's choice;
+  Kepulauan Riau wears a provisional neutral outfit until its design arrives. Village speed unchanged (4.2 m/s = run;
+  Shift / a part-way joystick walk). The choice lives in localStorage; the account copy waits behind
+  `NEXT_PUBLIC_CHARACTER_SYNC` for the backend deploy, then the account wins.
+- 2026-12-04: Village lights (Phase 37, owner: "more neutral and slightly brighter"): Neutral tone mapping, light colours
+  60 % towards white, ambient 2.6 + sun 1.9; `albedo()` from an exact display model per province instead of a measured
+  curve. The first view keeps its warm background, fog and sky.
+- 2026-12-04: Phase 37 addendum (owner): Egrang Batok touch taps +30 ms until a calibration is stored (mouse, keyboard 0);
+  the see-through keeps walls and roofs at about 25 % outside a building; the "JUARA!" flash stays for the winner only.
 
 ## Phase workflow
 
