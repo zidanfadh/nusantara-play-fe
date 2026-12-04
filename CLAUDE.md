@@ -565,7 +565,11 @@ contract**, houses and the character are replaceable.
   bamboo canopies + the boundary planting, grown 0.5 m: `segmentBlocked`), and only while one is blocked (or the camera
   is inside a volume) the define is on and the strength ramps in (`SEE_THROUGH.rampTime` 0.12 s, instant with reduced
   motion). Both programs are compiled in the first frames (warm-up). `?debug=1`: `window.__nlVillage.seeThrough()`.
-  Nothing in any first view is between camera and player (tested). Inside a building's
+  Nothing in any first view is between camera and player (tested). Measured (Phase 36 A/B, 3 interleaved rounds, all
+  provinces, full and lite, phone and desktop): first view −1.2 % to +4.5 % frame time (mean +1.7 %; always compiled
+  in it was +9 to +20 %); looking through a house the branch shows far more of the village than `main`, whose camera
+  was pulled into the roof (25 to 37 → 29 to 58 draw calls, at most 31.7k triangles), −34 % to +60 % frame time
+  (desktop software rendering the most). Inside a building's
   volume (`insideSolid` with `INSIDE_MARGIN` 0.3 m on the Phase 34 solids) the ellipse widens to the whole view and
   everything standing more than 0.3 m above the ground fades too (raised floors, posts; the ground stays), in 0.18 s;
   instant with reduced motion (no animated transitions otherwise). Full and lite tiers alike; the 2d tier has
@@ -901,11 +905,13 @@ the timing log (Phase 36 report, step 0) and fixed; the windows did not need to 
   timing (was 0.8 s from the tap: 1 or 2 beats lost). Slip events carry `reason` ('early' | 'late' | 'sameFoot' |
   'beatUsed'), `err`, `beat` and `foot`.
 - **Indicator** (`lib/games/egrang/beat-track.ts` `beatTrackState` = the data, pure and tested; `render.ts`
-  `drawBeatTrack`): two lanes over the "Kiri" / "Kanan" pads (positions measured from the pads), one marker per beat
+  `drawBeatTrack`, thin lane guides and cached marker sprites, no filled lanes: they cost frame time where the canvas is
+  rasterised in software): two lanes over the "Kiri" / "Kanan" pads (positions measured from the pads), one marker per beat
   travelling down to the hit line over three beats, labelled "← Kiri" / "Kanan →" (amber / light blue, text and arrow
   are the cue, never colour alone); "either foot" (first step, after a slip) = an outlined marker in both lanes;
   count-in dots; after a slip the lanes dim, skipped beats are grey "—", the resume beat says "Mulai lagi". The pad of
-  the next foot gets a thick amber border and the word "Berikutnya". After every step a chip "✓ Tepat!",
+  the next foot gets an amber border and the word "Berikutnya" (colour and opacity only: no layout change per step).
+  After every step a chip (one always-mounted element written from the frame loop) "✓ Tepat!",
   "« Terlalu cepat", "» Terlalu lambat", "✕ Kaki salah" (or "⋯ Tunggu…") and the same symbol at the hit line in the
   foot's lane. Reduced motion: markers still move (they carry the timing), no shake, no pad press scale. Batok keeps the
   player in the middle of the screen (`computeView`). Tutorial step 2 and 3, the race hint and the rules text describe it.
@@ -925,7 +931,16 @@ the timing log (Phase 36 report, step 0) and fixed; the windows did not need to 
   (`drawJuaraLabel`; gold on the outline 7.95:1, the outline on the banner's red 3.40:1 and white 16.77:1); the
   "JUARA!" flash appears only when the player crossed first, on an 85 % dark-brown pill (5.0:1 or more on any backdrop).
   "garis finis" in sentences is unchanged.
-- **Measured**: MEASURED_PLACEHOLDER
+- **Measured** (Phase 36, production builds, `main` and the branch interleaved in one session, headless Chrome +
+  SwiftShader, CPU 4x, debug overlays hidden on both): mid-race fps with the computer playing the player's side, Batok
+  portrait 390x844 20.3 → 15.6, landscape 844x390 15.6 → 14.1, desktop 1440x900 9.9 → 9.3; Bambu 17.5 / 17.3 / 10.3 →
+  18.0 / 17.4 / 10.5 (unchanged). The main thread is LESS busy than on `main`; the cost is software raster: the track,
+  the feedback and the pads about 2 to 3 fps after the cheaper drawing (thin lane guides, cached marker sprites, the
+  feedback written from the frame loop, pads without layout changes), about 2 fps not attributed; the `?debug=1`
+  timing panel alone costs about 2 fps (debug only). JS +6.7 KB gzip. Timing (headless, sound on): the beat is heard
+  0 ms from the judging clock (was +27 to +35 ms); taps on the heard beat are judged at +3.7 ms (phone) / +8.5 ms
+  (desktop) (was +37 / +31); a whole race tapped on the heard beat: 77 steps, 0 slips, 4.7 ± 5.9 ms. Real phones not
+  measured yet: use `?debug=1` (fps and the timing panel).
 
 ## Brand, navbar and the Jelajah login gate (Phase 18)
 
