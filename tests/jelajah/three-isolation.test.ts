@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 
 /**
  * three.js must stay out of every route except the 3D tiers of /jelajah and /jelajah/[provinsi]
- * (Phase 10, extended in Phase 11). Static guard on the import graph:
+ * (Phase 10, extended in Phase 11) and, since Phase 37, the character page /profile/karakter (its 3D preview). Static guard on the import graph:
  * - only the 3D views (components/jelajah/Map3D.tsx, components/jelajah/three/*) and the three helpers
  *   (lib/jelajah/three/*) may import three or @react-three;
  * - the three helpers and the scene components are used only by those 3D views;
@@ -64,6 +64,11 @@ describe('three.js isolation', () => {
     expect(read('components/jelajah/ProvinceExperience.tsx')).toMatch(
       /dynamic\(\s*\(\)\s*=>\s*import\('\.\/three\/VillageScene3D'\),\s*\{\s*ssr:\s*false/,
     );
+  });
+
+  it('Phase 37: CharacterPreview3D is loaded only via next/dynamic with ssr: false from the character page', () => {
+    const dynamicUsers = files.filter((f) => /import\(\s*['"][^'"]*three\/CharacterPreview3D['"]\s*\)/.test(read(f)));
+    expect(dynamicUsers).toEqual(['components/character/CharacterPage.tsx']);
   });
 
   it('the 2D views never import the 3D code', () => {
