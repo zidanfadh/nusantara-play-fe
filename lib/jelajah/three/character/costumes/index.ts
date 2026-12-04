@@ -5,6 +5,7 @@
 import { ACEH } from './aceh';
 import { BASE_COSTUME } from './base';
 import { JAWA_TENGAH } from './jawa-tengah';
+import { KEPULAUAN_RIAU } from './kepulauan-riau';
 import { SULAWESI_SELATAN } from './sulawesi-selatan';
 import { SUMATERA_SELATAN } from './sumatera-selatan';
 import type { Costume } from './types';
@@ -12,6 +13,7 @@ import type { Costume } from './types';
 export const COSTUMES: Record<string, Costume> = {
   aceh: ACEH,
   'sumatera-selatan': SUMATERA_SELATAN,
+  'kepulauan-riau': KEPULAUAN_RIAU,
   'jawa-tengah': JAWA_TENGAH,
   'sulawesi-selatan': SULAWESI_SELATAN,
 };
