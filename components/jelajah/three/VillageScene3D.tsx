@@ -90,7 +90,7 @@ import { cameraSolids, clampCameraHeight, insideSolid, occluderSolids, segmentBl
 import { SEE_THROUGH } from '@/lib/jelajah/engine/see-through';
 import { villageLights, type VillageLights } from '@/lib/jelajah/engine/village-light';
 import type { CharacterChoice } from '@/lib/character/types';
-import { buildCharacter, type Character } from '@/lib/jelajah/three/character/build';
+import { buildCharacter, buildCharacterGeometry, type Character } from '@/lib/jelajah/three/character/build';
 import { createAnimator } from '@/lib/jelajah/three/character/animator';
 import { createSeeThrough, type SeeThrough } from '@/lib/jelajah/three/see-through';
 import type { SceneProt } from '@/lib/jelajah/engine/scene-prot';
@@ -766,25 +766,33 @@ function Player({
         gl_Position = projectionMatrix * mvPosition;`,
       );
     };
+    // Phase 37: the two silhouette copies draw the LITE build of the same character (same bones, same silhouette, about
+    // 40 % of the triangles): skinning the full character three times cost frame time in the A/B.
+    const silhouetteGeometry =
+      tier === 'lite'
+        ? null
+        : buildCharacterGeometry({ province: scene.slug, gender: choice.gender, skinTone: choice.skinTone, lite: true, lights }).geometry;
     const copies = skinned.flatMap((mesh) => {
       mesh.renderOrder = 2;
       return [
         [fill, 1],
         [edge, 1.5],
       ].map(([material, order]) => {
-        const copy = mesh.clone();
-        copy.material = material as MeshBasicMaterial;
+        const copy = new SkinnedMesh(silhouetteGeometry ?? mesh.geometry, material as MeshBasicMaterial);
+        copy.bind(mesh.skeleton, mesh.bindMatrix);
+        copy.frustumCulled = false;
         copy.renderOrder = order as number;
         mesh.parent?.add(copy);
         return copy;
       });
     });
     return () => {
+      silhouetteGeometry?.dispose();
       for (const c of copies) c.removeFromParent();
       fill.dispose();
       edge.dispose();
     };
-  }, [ch]);
+  }, [ch, tier, scene.slug, choice.gender, choice.skinTone, lights]);
 
   useEffect(() => {
     const pressed = keys.current;
