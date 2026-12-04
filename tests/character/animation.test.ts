@@ -88,8 +88,9 @@ describe('poses', () => {
 
   it('reduced motion: no idle sway and no turn lean; walking and running stay', () => {
     // Standing, the pose does not move at all over time (the arms keep their static rest angles).
-    const still = flat(poseAt({ ...base, time: 0.3, reducedMotion: true }));
-    for (const time of [1.7, 4.4, 9]) expect(flat(poseAt({ ...base, time, reducedMotion: true }))).toEqual(still);
+    const norm = (xs: number[]) => xs.map((v) => v + 0); // -0 and +0 are the same pose
+    const still = norm(flat(poseAt({ ...base, time: 0.3, reducedMotion: true })));
+    for (const time of [1.7, 4.4, 9]) expect(norm(flat(poseAt({ ...base, time, reducedMotion: true })))).toEqual(still);
     expect(still.slice(0, 11).every((v) => Math.abs(v) < 1e-12)).toBe(true);
     expect(poseAt({ ...base, speed: 4.2, turnRate: 2, reducedMotion: true }).turnRoll).toBe(0);
     const walk = poseAt({ ...base, speed: 1.6, phase: Math.PI / 2, reducedMotion: true });
