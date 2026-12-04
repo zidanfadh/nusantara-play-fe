@@ -16,6 +16,7 @@ import type { GateDef, SceneDefinition } from '@/lib/jelajah/scenes/types';
 import { addGableRoof, GABLE_STYLES } from '../house-roofs';
 import type { Builder } from '../mesh-builder';
 import { placement, v } from '../mesh-builder';
+import { villageLights } from '@/lib/jelajah/engine/village-light';
 import { albedo, gableRoof, gableWall, rakeBoards, soffit } from './common';
 import { beam, bud, crossedFinial, curledHorn, frustumTrims, gableOrnament, plinth, roofFrustum, scallops } from './parts';
 
@@ -44,8 +45,9 @@ export function addGate(b: Builder, g: GateDef, scene: SceneDefinition, lite: bo
   }
 
   const p = RUMAH_ADAT[g.style].palette;
-  const c = Object.fromEntries(Object.entries(p).map(([k, hex]) => [k, albedo(hex)])) as Record<keyof typeof p, Color>;
-  const under = albedo(p.roof).multiplyScalar(0.62);
+  const lights = villageLights(scene.colors);
+  const c = Object.fromEntries(Object.entries(p).map(([k, hex]) => [k, albedo(hex, lights)])) as Record<keyof typeof p, Color>;
+  const under = albedo(p.roof, lights).multiplyScalar(0.62);
 
   switch (g.style) {
     case 'krong-bade': {

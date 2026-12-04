@@ -42,6 +42,7 @@ import {
   Mesh,
   MeshBasicMaterial,
   MeshLambertMaterial,
+  NeutralToneMapping,
   NotEqualStencilFunc,
   OneMinusSrcAlphaFactor,
   PlaneGeometry,
@@ -88,6 +89,7 @@ import {
 import { OrbitGesture } from '@/lib/jelajah/engine/orbit-gesture';
 import { cameraSolids, clampCameraHeight, insideSolid, occluderSolids, segmentBlocked, terrainSolids } from '@/lib/jelajah/engine/camera-volumes';
 import { SEE_THROUGH } from '@/lib/jelajah/engine/see-through';
+import { villageLights } from '@/lib/jelajah/engine/village-light';
 import { createSeeThrough, type SeeThrough } from '@/lib/jelajah/three/see-through';
 import type { SceneProt } from '@/lib/jelajah/engine/scene-prot';
 import { nearestTarget } from '@/lib/jelajah/engine/pavilion';
@@ -1037,6 +1039,7 @@ export default function VillageScene3D(props: VillageScene3DProps) {
   const fog = scene.fog ?? DEFAULT_FOG;
   const cameraFar = Math.max(140, fog.far + 30);
   const [ready, setReady] = useState(false);
+  const lights = useMemo(() => villageLights(scene.colors), [scene]);
   // Start both downloads at once (Suspense would otherwise request them one after the other).
   useState(() => {
     useGLTF.preload(scene.assets.nature, false, true);
@@ -1062,6 +1065,9 @@ export default function VillageScene3D(props: VillageScene3DProps) {
         key={tier}
         dpr={settings.dpr}
         gl={{ antialias: settings.antialias, powerPreference: 'default', stencil: true }}
+        onCreated={({ gl }) => {
+          gl.toneMapping = NeutralToneMapping;
+        }}
         camera={{ fov: 50, near: 0.5, far: cameraFar, position: [0, 10, 25] }}
         aria-label={`Desa virtual 3D ${scene.nama}`}
         role="img"
@@ -1069,8 +1075,9 @@ export default function VillageScene3D(props: VillageScene3DProps) {
       >
         <color attach="background" args={[scene.colors.background]} />
         <fog attach="fog" args={[scene.colors.background, fog.near, fog.far]} />
-        <ambientLight color={scene.colors.ambient} intensity={1.45} />
-        <directionalLight color={scene.colors.sun} position={[-22, 20, 14]} intensity={1.3} />
+        {/* Phase 37: neutral, brighter lights and the Neutral tone mapping (lib/jelajah/engine/village-light.ts). */}
+        <ambientLight color={lights.ambient.color} intensity={lights.ambient.intensity} />
+        <directionalLight color={lights.sun.color} position={[...lights.sun.position]} intensity={lights.sun.intensity} />
         <Suspense fallback={null}>
           <Sky scene={scene} radius={cameraFar * 0.9} />
           <World scene={scene} tier={tier} animate={tier === 'full' && !props.reducedMotion} see={see} />

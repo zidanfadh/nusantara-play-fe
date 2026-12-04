@@ -13,6 +13,7 @@ import { BufferGeometry, CircleGeometry, Color, Matrix4, SphereGeometry } from '
 import { EGRANG_TRACK_HALF_WIDTH, HOUSE_STAIRS_DEPTH, JOGLO_PLINTH, OPEN_HALL_FLOOR, OPEN_HALL_STEPS, STAND_ROOF_TOP, STAND_SIZE } from '@/lib/jelajah/engine/collision';
 import type { GameSoonDef, HouseDef, PavilionDef, SceneDefinition, StandDef } from '@/lib/jelajah/scenes/types';
 import { GAME_SOON_BOARD } from '@/lib/jelajah/engine/game-soon';
+import { villageLights } from '@/lib/jelajah/engine/village-light';
 import { Builder, flat, placement, v } from './mesh-builder';
 
 import { WATER_Y } from './water-level';
@@ -104,7 +105,7 @@ export function soffitColor(roof: string): Color {
 function addHouse(b: Builder, h: HouseDef, scene: SceneDefinition, lite: boolean) {
   // Phase 35: the rumah adat styles have their own builders (lib/jelajah/three/rumah-adat/).
   if (isRumahAdat(h.style)) {
-    addRumahAdat(b, h, lite);
+    addRumahAdat(b, h, lite, villageLights(scene.colors));
     return;
   }
   const c = scene.colors;

@@ -3,6 +3,7 @@
  * village mesh builder at the detail level of the house (rumah utama or variant) and the tier (full or lite).
  * Only imported by lib/jelajah/three/* (three.js isolation).
  */
+import type { VillageLights } from '@/lib/jelajah/engine/village-light';
 import type { RumahAdatStyle } from '@/lib/jelajah/rumah-adat';
 import type { HouseDef } from '@/lib/jelajah/scenes/types';
 import type { Builder } from '../mesh-builder';
@@ -19,9 +20,9 @@ const BUILDERS: Partial<Record<RumahAdatStyle, (ctx: HouseContext) => void>> = {
   'belah-bubung': addBelahBubung,
 };
 
-export function addRumahAdat(b: Builder, h: HouseDef, lite: boolean) {
+export function addRumahAdat(b: Builder, h: HouseDef, lite: boolean, lights?: VillageLights) {
   const style = h.style as RumahAdatStyle;
   const build = BUILDERS[style];
   if (!build) throw new Error(`no builder for the house style ${style}`);
-  build(houseContext(b, h, lite));
+  build(houseContext(b, h, lite, lights));
 }

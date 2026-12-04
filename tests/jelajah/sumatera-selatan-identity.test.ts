@@ -49,6 +49,13 @@ const PHASE_35 = {
  * Phase 35: recorded on main (8702be2) with `houses: []`: the village mesh, the colliders and the blocking decor. (The
  * seeded grass and flower details, which never block, keep their distance from the houses, so they moved with them.)
  */
+/**
+ * Phase 37: the house and gate colours are converted for the neutral village lights (`albedo()`), so the full
+ * village mesh's colours changed; its shape equals main (tests/jelajah/village-light-identity.test.ts), and
+ * MAIN_WITHOUT_HOUSES still holds.
+ */
+const PHASE_37 = { village: '0c712fd42bd28544' };
+
 const MAIN_WITHOUT_HOUSES = { village: 'cd5ba273e02da732', colliders: '58f4b2e92573aad5', blockingDecor: 'e6c6e44fcb93d122' };
 
 /** Phase 35: decor moved aside for the rumah utama: [model, old x, old z, new x, new z]. */
@@ -71,7 +78,7 @@ describe('Sumatera Selatan is unchanged by the Phase 22 engine changes', () => {
   };
 
   it('same merged village mesh, water, colliders, camera framing and scene data', () => {
-    expect(now).toEqual({ ...BEFORE, ...PHASE_34, ...PHASE_35 });
+    expect(now).toEqual({ ...BEFORE, ...PHASE_34, ...PHASE_35, ...PHASE_37 });
   });
 
   it('Phase 35: without the houses and the gate, and with the moved decor put back, everything else is as on main', () => {
