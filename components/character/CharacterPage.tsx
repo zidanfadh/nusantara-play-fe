@@ -20,6 +20,7 @@ import { GENDERS, SKIN_TONES, type Gender, type SkinToneId } from '@/lib/charact
 import { useCharacterChoice } from '@/lib/character/use-character-choice';
 import { useDeviceTier } from '@/lib/jelajah/use-device-tier';
 import { useReducedMotion } from '@/lib/jelajah/use-reduced-motion';
+import { useThemeMode } from '@/lib/jelajah/use-theme-mode';
 
 const CharacterPreview3D = dynamic(() => import('@/components/jelajah/three/CharacterPreview3D'), { ssr: false });
 
@@ -67,10 +68,8 @@ function GenderGroup({ value, skinTone, onChange }: { value: Gender; skinTone: S
           <label key={g.id} className="group flex cursor-pointer flex-col items-center gap-2">
             <input type="radio" name="character-gender" value={g.id} checked={checked} onChange={() => onChange(g.id)} className="peer sr-only" data-testid={`gender-${g.id}`} />
             <span
-              className={`flex h-20 w-20 items-center justify-center overflow-hidden rounded-full border-4 transition peer-focus-visible:ring-4 peer-focus-visible:ring-focus-ring sm:h-24 sm:w-24 ${
-                checked ? 'border-[--character-ring] bg-[--character-ring]' : 'border-[#7A7570] bg-[#8A8580] grayscale'
-              }`}
-              style={{ ['--character-ring' as string]: CHARACTER_PAGE_COLORS.ring }}
+              className={`flex h-20 w-20 items-center justify-center overflow-hidden rounded-full border-4 transition peer-focus-visible:ring-4 peer-focus-visible:ring-focus-ring sm:h-24 sm:w-24 ${checked ? '' : 'grayscale'}`}
+              style={checked ? { borderColor: CHARACTER_PAGE_COLORS.ring, backgroundColor: CHARACTER_PAGE_COLORS.ring } : { borderColor: '#7A7570', backgroundColor: '#8A8580' }}
             >
               <CharacterBadge gender={g.id} skinTone={skinTone} className="mt-3 h-full w-full" />
             </span>
@@ -114,6 +113,7 @@ export function CharacterPage() {
   const { tier } = useDeviceTier();
   const reducedMotion = useReducedMotion();
   const reducedData = useReducedData();
+  const dark = useThemeMode() === 'dark';
   const [province, setProvince] = useState(DEFAULT_PREVIEW_PROVINCE);
   const [announce, setAnnounce] = useState('');
   const current = characterProvince(province);
@@ -162,7 +162,7 @@ export function CharacterPage() {
             <Arrow dir="prev" onClick={() => step(-1)} />
             <div
               className="relative aspect-[3/4] w-full max-w-[300px] rounded-[40%] sm:max-w-[360px]"
-              style={{ background: `radial-gradient(closest-side, ${CHARACTER_PAGE_COLORS.glowInner}, transparent)` }}
+              style={{ background: `radial-gradient(closest-side, ${dark ? CHARACTER_PAGE_COLORS.glowDark : CHARACTER_PAGE_COLORS.glowInner}, transparent)` }}
               tabIndex={0}
               role="group"
               aria-roledescription={CHARACTER_TEXT.previewRole}
@@ -182,7 +182,7 @@ export function CharacterPage() {
             </div>
             <Arrow dir="next" onClick={() => step(1)} />
           </div>
-          <p className="mt-2 text-center font-display text-3xl font-bold uppercase tracking-wide text-[--character-name] sm:text-5xl dark:text-[--character-name-dark]" style={{ ['--character-name' as string]: CHARACTER_PAGE_COLORS.nameLight, ['--character-name-dark' as string]: CHARACTER_PAGE_COLORS.nameDark }} data-testid="character-province">
+          <p className="mt-2 text-center font-display text-3xl font-bold uppercase tracking-wide sm:text-5xl" style={{ color: dark ? CHARACTER_PAGE_COLORS.nameDark : CHARACTER_PAGE_COLORS.nameLight }} data-testid="character-province">
             {current.nama}
           </p>
           {current.provisional && <p className="mt-1 text-center text-sm text-text-muted">{CHARACTER_TEXT.provisional}</p>}

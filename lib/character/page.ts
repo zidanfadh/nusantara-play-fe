@@ -12,8 +12,9 @@ export const CHARACTER_PAGE_COLORS = {
   /** The selected avatar's ring and the arrows (graphics, ≥ 3:1 on the cream background). */
   ring: '#D4621A',
   arrow: '#D4621A',
-  /** The soft radial glow behind the character. */
+  /** The soft radial glow behind the character (light theme: cream; dark theme: a faint amber). */
   glowInner: 'rgba(255, 250, 240, 0.95)',
+  glowDark: 'rgba(244, 174, 82, 0.16)',
 } as const;
 
 export const CHARACTER_TEXT = {

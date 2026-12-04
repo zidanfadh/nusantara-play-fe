@@ -55,7 +55,7 @@ function Model({ province, gender, skinTone, lite, reducedMotion, yaw }: Charact
       </group>
       <mesh rotation-x={-Math.PI / 2} position-y={0.004}>
         <planeGeometry args={[1.25, 0.9]} />
-        <meshBasicMaterial color="#3b2a1a" alphaMap={blob} transparent opacity={0.35} depthWrite={false} side={DoubleSide} toneMapped={false} />
+        <meshBasicMaterial color="#3b2a1a" alphaMap={blob} transparent opacity={0.2} depthWrite={false} side={DoubleSide} toneMapped={false} />
       </mesh>
     </>
   );
