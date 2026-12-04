@@ -22,6 +22,7 @@ export const TILE_IDS = [
   'lipaL',
   'lipaP',
   'kepriSarong',
+  'acehBand',
 ] as const;
 export type TileId = (typeof TILE_IDS)[number];
 
@@ -49,6 +50,7 @@ export const PATTERN_COLORS = {
   sumselTop: { ground: '#DDAE36', motif: '#F2D57E' },
   lipa: { pink: '#D23A82', green: '#2E9A5C', line: '#E5B54C', dark: '#6E2A4A' },
   kepri: { ground: '#B4500F', light: '#F3E1C2' },
+  acehBand: { ground: '#1E1A19', motif: '#CFA44A' },
 } as const;
 
 type Ctx = CanvasRenderingContext2D;
@@ -70,7 +72,7 @@ function draw(id: TileId, g: Ctx, c: C) {
       // Parang: diagonal rows of white S-shaped hooks with dots on a dark brown ground.
       const P = PATTERN_COLORS.parang;
       fill(P.ground);
-      const n = id === 'parang' ? 4 : 6;
+      const n = id === 'parang' ? 7 : 10;
       const step = S / n;
       g.lineCap = 'round';
       for (let k = -n; k < 2 * n; k += 1) {
@@ -106,7 +108,7 @@ function draw(id: TileId, g: Ctx, c: C) {
       fill(P.ground);
       g.strokeStyle = c(P.motif);
       g.lineWidth = 2;
-      const d = id === 'songket' ? S / 6 : S / 4;
+      const d = id === 'songket' ? S / 10 : S / 7;
       for (let k = -8; k < 16; k += 1) {
         g.beginPath();
         g.moveTo(k * d, 0);
@@ -157,9 +159,9 @@ function draw(id: TileId, g: Ctx, c: C) {
       const P = PATTERN_COLORS.tanjak;
       fill(P.ground);
       g.fillStyle = c(P.motif);
-      const d = S / 8;
+      const d = S / 14;
       for (let y = 0; y < S; y += d) for (let x = 0; x < S; x += d) {
-        const o = ((y / d) % 2) * d * 0.5;
+        const o = (Math.round(y / d) % 2) * d * 0.5;
         g.beginPath();
         g.moveTo(x + o + d / 2, y + d * 0.12);
         g.lineTo(x + o + d * 0.88, y + d / 2);
@@ -196,7 +198,7 @@ function draw(id: TileId, g: Ctx, c: C) {
       fill(P.ground);
       g.strokeStyle = c(P.motif);
       g.lineWidth = 4;
-      for (let y = 10; y < S; y += 24) {
+      for (let y = 6; y < S; y += 16) {
         g.beginPath();
         for (let x = 0; x <= S; x += 8) g.lineTo(x, y + ((x / 8) % 2) * 6);
         g.stroke();
@@ -222,7 +224,7 @@ function draw(id: TileId, g: Ctx, c: C) {
     case 'lipaP': {
       // Lipa' sabbe: magenta-pink and green checks with thin gold lines (the girl's sarong is a finer plaid).
       const P = PATTERN_COLORS.lipa;
-      const n = id === 'lipaL' ? 8 : 6;
+      const n = id === 'lipaL' ? 14 : 12;
       const d = S / n;
       for (let y = 0; y < n; y += 1) for (let x = 0; x < n; x += 1) {
         g.fillStyle = c((x + y) % 2 === 0 ? P.pink : id === 'lipaL' ? P.green : P.pink);
@@ -254,14 +256,33 @@ function draw(id: TileId, g: Ctx, c: C) {
       }
       return;
     }
+    case 'acehBand': {
+      // The meukeutop's black band: gold edges and gold scrolls.
+      const P = PATTERN_COLORS.acehBand;
+      fill(P.ground);
+      g.fillStyle = c(P.motif);
+      g.fillRect(0, 4, S, 6);
+      g.fillRect(0, S - 10, S, 6);
+      g.strokeStyle = c(P.motif);
+      g.lineWidth = 4;
+      for (let x = 0; x < S; x += 32) {
+        g.beginPath();
+        g.arc(x + 12, S / 2, 10, Math.PI * 0.2, Math.PI * 1.6);
+        g.stroke();
+        g.beginPath();
+        g.arc(x + 28, S / 2, 7, Math.PI * 1.2, Math.PI * 2.6);
+        g.stroke();
+      }
+      return;
+    }
     case 'kepriSarong': {
       // PROVISIONAL (no design yet): a plain check in the site palette.
       const P = PATTERN_COLORS.kepri;
       fill(P.ground);
       g.fillStyle = c(P.light);
-      for (let k = 0; k < S; k += 32) {
-        g.fillRect(k + 4, 0, 6, S);
-        g.fillRect(0, k + 4, S, 6);
+      for (let k = 0; k < S; k += 16) {
+        g.fillRect(k + 2, 0, 4, S);
+        g.fillRect(0, k + 2, S, 4);
       }
       return;
     }

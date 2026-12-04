@@ -69,7 +69,7 @@ export class CharacterBuilder {
   /** A capsule (rounded limb) from `a` to `b`. */
   capsule(a: Vector3, b: Vector3, radius: number, paint: Paint, bind: Bind, o: { radial?: number; scale?: readonly [number, number] } = {}): void {
     const len = a.distanceTo(b);
-    const geo = new CapsuleGeometry(radius, Math.max(1e-3, len), this.seg(2, 1), o.radial ?? this.seg(9, 6));
+    const geo = new CapsuleGeometry(radius, Math.max(1e-3, len), this.seg(2, 1), o.radial ?? this.seg(8, 6));
     const dir = b.clone().sub(a).normalize();
     const q = new Quaternion().setFromUnitVectors(UP, dir);
     const mid = a.clone().add(b).multiplyScalar(0.5);

@@ -70,7 +70,7 @@ export function skirtBind(top = 0.6, follow = 0.6): Bind {
 function head(b: CharacterBuilder) {
   const [cx, cy, cz] = BODY.head.centre;
   const [rx, ry, rz] = BODY.head.radius;
-  const geo = new SphereGeometry(1, b.seg(28, 16), b.seg(20, 12));
+  const geo = new SphereGeometry(1, b.seg(24, 14), b.seg(16, 10));
   geo.scale(rx, ry, rz);
   // A slightly flatter, wider jaw: pull the lower back in a little (the renders' rounded-square head).
   const pos = geo.getAttribute('position');
@@ -102,8 +102,9 @@ function hair(b: CharacterBuilder, style: HairStyle) {
   b.sphere([cx, cy + 0.01, cz - 0.01], [rx * grow, ry * grow, rz * grow], paint, 'head', { theta: [0, girl ? 1.12 : 1.08], euler: [girl ? -0.18 : -0.26, 0, 0] });
   const front = Math.PI / 2;
   if (style === 'boy' || style === 'boyUnderHat') {
-    // Back and sides to just above the ears, leaving the face open.
+    // Back and sides to just above the ears, leaving the face open, and down to the nape at the back.
     b.sphere([cx, cy, cz - 0.02], [rx * 1.035, ry * 1.035, rz * 1.04], paint, 'head', { theta: [0, 1.75], phi: [front + 1.05, Math.PI * 2 - 2.1] });
+    b.sphere([cx, cy, cz - 0.02], [rx * 1.035, ry * 1.035, rz * 1.04], paint, 'head', { theta: [1.6, 0.62], phi: [front + Math.PI - 1.05, 2.1], h: b.seg(4, 3) });
     // Thick pointed locks hanging over the forehead and the temples (lying on the head, tips down).
     const locks: [number, number][] = [
       // [angle around the head from the front, length]
@@ -117,9 +118,11 @@ function hair(b: CharacterBuilder, style: HairStyle) {
     const n = b.lite ? 4 : locks.length;
     for (const [a, len] of locks.slice(0, n)) {
       const out = new Vector3(Math.sin(a), 0, Math.cos(a));
-      const base: [number, number, number] = [cx + out.x * rx * 0.93, cy + ry * 0.7, cz + out.z * rz * 0.93];
+      // Under a hat the locks start lower (below the band) and are shorter.
+      const hat = style === 'boyUnderHat';
+      const base: [number, number, number] = [cx + out.x * rx * 0.95, cy + ry * (hat ? 0.42 : 0.7), cz + out.z * rz * 0.95];
       const dir = new Vector3(out.x * 0.22, -1, out.z * 0.22);
-      b.cone(base, 0.085, len, paint, 'head', { dir, radial: b.seg(6, 4), scale: [1.6, 0.55], spin: a });
+      b.cone(base, 0.085, hat ? len * 0.62 : len, paint, 'head', { dir, radial: b.seg(6, 4), scale: [1.6, 0.55], spin: a });
     }
     if (style === 'boy') {
       // Spikes on the crown, pointing up and back (hidden under a hat).
@@ -205,7 +208,7 @@ function torso(b: CharacterBuilder, o: BodyOptions) {
     [0.13, 1.022],
     [0.07, 1.035],
   ];
-  b.lathe(profile, o.torso, torsoBind, { depth: T.depthScale });
+  b.lathe(profile, o.torso, torsoBind, { depth: T.depthScale, radial: b.seg(14, 9) });
   // Neck (mostly hidden by the head) and an optional stand collar.
   b.capsule(new Vector3(0, 0.98, -0.005), new Vector3(0, 1.1, 0), BODY.neck.radius, 'skin', 'chest', { radial: b.seg(8, 5) });
   if (o.collar) b.tube(new Vector3(0, 1.0, 0), new Vector3(0, 1.065, 0.004), 0.09, 0.083, { hex: o.collar }, 'chest', { scale: [1, 0.9] });
