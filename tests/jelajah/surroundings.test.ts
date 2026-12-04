@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import { MeshBasicMaterial, Vector3 } from 'three';
 import { CAMERA_PITCH, frameCamera, projectNdc, spawnFramePoints } from '@/lib/jelajah/engine/camera';
-import { cameraAreaWalls, cameraSolids, insideSolid } from '@/lib/jelajah/engine/camera-collision';
+import { cameraSolids, insideSolid } from '@/lib/jelajah/engine/camera-volumes';
 import { sceneColliders } from '@/lib/jelajah/engine/collision';
 import { SIGN_CENTER_Y, SIGN_FADE } from '@/lib/jelajah/engine/sign-text';
 import {
@@ -88,7 +88,7 @@ describe.each(WITH_SURROUNDINGS.map((s) => [s.slug, s] as const))('%s', (_slug, 
     expect(sceneColliders(scene, true)).toEqual(colliders);
   });
 
-  it('the camera area holds every first-view camera, and only planted sides are walled', () => {
+  it('the camera area holds every first-view camera', () => {
     const area = cameraArea(scene);
     for (const aspect of Object.values(VIEWPORTS)) {
       const { cam } = firstViewCamera(scene, aspect);
@@ -98,8 +98,6 @@ describe.each(WITH_SURROUNDINGS.map((s) => [s.slug, s] as const))('%s', (_slug, 
       expect(cam.z).toBeLessThan(area.maxZ);
       expect(insideSolid(cam, cameraSolids(scene, true))).toBe(false);
     }
-    const open = scene.surroundings?.boundary.open ?? [];
-    expect(cameraAreaWalls(scene).length).toBe(4 - open.length);
     const w = scene.walkable;
     expect(area.minX).toBeLessThan(w.minX);
     expect(area.maxX).toBeGreaterThan(w.maxX);

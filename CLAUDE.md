@@ -541,21 +541,49 @@ contract**, houses and the character are replaceable.
   hint "Geser layar untuk melihat sekeliling" (+ a touch / desktop second line; `lib/jelajah/engine/orbit-hint.ts`,
   `localStorage['jelajah.orbitHintSeen.v1']`, try/catch) after the controls hint; "Mengerti" or turning the camera
   closes it. Test hook `window.__nlVillage` (`view`, `setView`, `player`, `teleport`) in development and with `?debug=1`.
-- **Camera collision** (`lib/jelajah/engine/camera-collision.ts`, `tests/jelajah/camera-collision.test.ts`): every
-  solid is a prism with heights (house body = the player collider up to the eaves + roof with `HOUSE_ROOF_OVERHANG`
-  0.9 m; stands and roofed pavilions body + roof; blocking decor with trunk heights from `MODEL_HEIGHT`, measured from
-  `v1/nature.glb`; the sign; the boat's hull, rig and bowsprit; terraces) or a cone (mountains). The camera stops
-  `CAMERA_CLEARANCE` 0.35 m before the first solid on the ray from the chest, rises (`LIFT_STEP` 5° up to 83°) when
-  that is closer than `MIN_CAMERA_DISTANCE` 2.5 m (the head is never clipped), and as a last resort waits beyond the
-  obstacle (above a roof; the silhouette shows the player). In or up is immediate, back out glides (0.3 s). The ray
-  always rises, so the camera never goes below the ground. **Rule**: up to the chest a solid is never wider than the
-  player's collider (wider parts start above it), otherwise the target would be inside it (tested for every standable
-  spot). **New houses (part 2)**: keep `HouseDef` width / depth / floor / wall / roof heights honest, or replace
-  `houseSolids()`; roofs must fit inside the overhang. **New character (part 3)**: change `CAMERA_TARGET_HEIGHT`, check
-  `MIN_CAMERA_DISTANCE` against the head and `PLAYER_RADIUS` against the solids rule.
+- **The camera never moves by itself** (Phase 36, owner: the Phase 34 collision "suddenly adjusts itself when there is
+  an object; users get confused and dizzy"). The camera collision is REMOVED: nothing pulls the camera in or lifts it
+  over houses, stands, pavilions, gates, decor or the boundary, and the camera area has no walls any more. The camera
+  moves ONLY from user input (drag, pinch, wheel, keys, reset), the entry glide and the smooth follow of the walking
+  player. The one automatic change: a plain height clamp, never below the ground, the rice terraces or a mountain slope
+  + `CAMERA_GROUND_CLEARANCE` 0.5 m (`clampCameraHeight` / `cameraFloor` in `lib/jelajah/engine/camera-volumes.ts`).
+  Pitch and distance limits, the first view and the reset are unchanged. Tested from every walkable spot, yaw, pitch
+  and zoom (`tests/jelajah/camera-volumes.test.ts`). Do not add camera corrections back; make things see-through.
+- **See-through** (`lib/jelajah/engine/see-through.ts` = the rule and its numbers `SEE_THROUGH`, pure and tested;
+  `lib/jelajah/three/see-through.ts` = the same formula as GLSL, `tests/jelajah/see-through.test.ts` keeps them equal):
+  a fragment of the shared village material (the merged village mesh with houses, stands, pavilions and gate; the
+  surroundings; every instanced decor and boundary model, trees and canopies included) and of the "Game segera hadir"
+  text fades when it is in front of the player's chest (from 0.15, fully 0.5 m), its line of sight carried on to the
+  player's depth passes inside a soft ellipse round the chest (`radius` 2.4 m wide, 1.3x as high, fully faded inside
+  55 %) AND that line of sight is still above the ground at the player (so the ground, paths and floors in front of
+  the player never fade). Anything within 0.6 to 1.5 m of the camera fades too. The fade is DITHERED (4x4 Bayer,
+  `discard`): one `onBeforeCompile` on the shared material, one program, no extra draw call, the opaque pass and the
+  silhouette pass unchanged; ONE uniform set written once per frame (`createSeeThrough().update`). **Compiled in only
+  while needed**: a `discard` shader loses the early depth test (+9 to +20 % frame time in the first view in the Phase 36
+  A/B, with nothing fading), so the code sits behind the define `NL_SEE_THROUGH` (`setActive`); each frame the camera
+  → player segments (feet 0.3, chest 1.1, head 1.9 m) are tested against `occluderSolids` (the volumes + tree and
+  bamboo canopies + the boundary planting, grown 0.5 m: `segmentBlocked`), and only while one is blocked (or the camera
+  is inside a volume) the define is on and the strength ramps in (`SEE_THROUGH.rampTime` 0.12 s, instant with reduced
+  motion). Both programs are compiled in the first frames (warm-up). `?debug=1`: `window.__nlVillage.seeThrough()`.
+  Nothing in any first view is between camera and player (tested). Measured (Phase 36 A/B, 3 interleaved rounds, all
+  provinces, full and lite, phone and desktop): first view −1.2 % to +4.5 % frame time (mean +1.7 %; always compiled
+  in it was +9 to +20 %); looking through a house the branch shows far more of the village than `main`, whose camera
+  was pulled into the roof (25 to 37 → 29 to 58 draw calls, at most 31.7k triangles), −34 % to +60 % frame time
+  (desktop software rendering the most). Inside a building's
+  volume (`insideSolid` with `INSIDE_MARGIN` 0.3 m on the Phase 34 solids) the ellipse widens to the whole view and
+  everything standing more than 0.3 m above the ground fades too (raised floors, posts; the ground stays), in 0.18 s;
+  instant with reduced motion (no animated transitions otherwise). Full and lite tiers alike; the 2d tier has
+  none. **New houses / character**: keep `HouseDef` sizes honest (the inside test), change `CAMERA_TARGET_HEIGHT` and,
+  for a much taller character, `SEE_THROUGH.radius`. The player colliders are unchanged.
+- **Volumes** (`camera-volumes.ts`, formerly `camera-collision.ts`): every solid is a prism with heights (house body =
+  the player collider up to the eaves + roof with `HOUSE_ROOF_OVERHANG` 0.9 m; stands and roofed pavilions body +
+  roof; blocking decor with trunk heights from `MODEL_HEIGHT`, measured from `v1/nature.glb`; the sign; the boat's
+  hull, rig and bowsprit; terraces) or a cone (mountains). Used only for the inside test and (terraces, mountains) the
+  height clamp. **Rule** (kept): up to the chest a solid is never wider than the player's collider (wider parts start
+  above it; tested for every standable spot).
 - **Camera area** (`surroundings.ts` `cameraArea`): walkable + `CAMERA_AREA_MARGIN` 4 m, grown to hold every first-view
-  camera; walled (`cameraAreaWalls`, 10 m high) on every side with boundary planting, so the camera looks at the boundary
-  from inside the village.
+  camera; the boundary planting stands outside it. Since Phase 36 it is not walled: a camera zoomed out beyond it sees
+  the boundary from outside, and the planting between it and the player is see-through.
 - **Scenes from every side**: every roof is closed from below (downward soffits, `addSoffit`, colour
   `soffitColor`; invisible from above), the boat's bulwarks have an inside (`bulwarkColor`). `SceneDefinition.surroundings`
   (every province, tested): `boundary` (seed, shrub and tree models, `open` sides where water or a landmark is the
@@ -793,23 +821,25 @@ preselects): **Bambu** (tall bamboo stilts: keep the swaying body balanced, a ba
   Bambu `tilt = amp · sin(phase)` (1.0 s swing; left foot ideal at the left extreme, right foot at the right; the first
   step of a walk starts the swing on that foot; good steps settle the amplitude and nudge the phase, bad or same-foot
   steps kick it; it also grows by itself while walking; |tilt| ≥ 1 = fall: 35 % tipping over, 65 % climbing back up);
-  Batok beats every 0.42 s (each beat carries one step, ±130 ms window, ±45 ms "perfect", ±75 ms on an obstacle; out of
-  the window, a used beat or the same foot twice = slip). A perfect step gives a ×1.12 stride ("Langkah mantap!").
+  Batok beats every 0.42 s (each beat carries one step, ±130 ms window, ±45 ms "perfect", ±100 ms on an obstacle
+  (Phase 36; was ±75); out of the window, a used beat or the same foot twice = slip, which costs exactly one beat
+  since Phase 36, see "Egrang Batok timing (Phase 36)"). A perfect step gives a ×1.12 stride ("Langkah mantap!").
   `simulate` / `playRace(variant, seed, [controller, controller])` are the headless runners. Invariants tested:
   determinism (also after cloning mid-race), no progress without steps, steps ignored during the countdown and the
   penalties, a fall / slip always costs its penalty time, finish once, end once, shared input and race code.
 - **Input** (`input.ts`, tests `egrang-input.test.ts`): taps (left / right half of the play area, every pointerdown is
   one step, multitouch-safe, `touch-action: none`) and keys (← / → and A / L, key repeat ignored) map to a foot and go
   through ONE `queueStep(queue, foot, simTime)` stamped with the event's own time (`event.timeStamp` → simulation time,
-  pauses taken out); the loop drains the queue per fixed step, so a step is judged at the 1/120 s in which it happened
-  whatever the frame rate. Tested: taps, arrow keys and A/L give identical races; 60 fps and uneven frames too.
+  pauses taken out); the loop drains the queue per fixed step and (Phase 36) the engine judges every step at its OWN
+  moment inside that step (`StepInput.at`); a second input within 80 ms is dropped (one tap never counts twice).
+  Tested: taps, arrow keys and A/L give identical races; 60 fps, 15 fps and uneven frames too.
 - **AI** (`ai.ts`, tests `egrang-ai.test.ts`): the same model; it plans each step for the alternate foot's ideal moment
   (the needle's gold mark / the next beat) and executes it with timing noise. `TYPICAL_HUMAN` (documented: ±75 ms
   Bambu / ±55 ms Batok, slightly late, a hesitation every 16 to 20 steps, the same foot twice 1 in 50, ~0.35 to 0.4 s
   reaction) and each level = that model with its errors scaled by `LEVEL_SCALE` (Bambu 1.15 / 1 / 0.92, Batok
   1.12 / 1 / 0.92). Calibration (300 seeded races per level): player wins Bambu 78.0 / 47.3 / 28.3 %, Batok
-  76.7 / 48.0 / 29.7 % (targets 75 / 50 / 30 ± 10); the typical player's race takes about 43 to 44 s with about 3 falls
-  (Bambu) or 4 slips (Batok).
+  77.0 / 47.7 / 29.7 % since Phase 36 (Phase 23: 76.7 / 48.0 / 29.7; targets 75 / 50 / 30 ± 10); the typical player's
+  race takes about 43 s with about 3 falls (Bambu) or 3.7 slips (Batok).
 - **Look** (`render.ts`): backdrops matching the Jelajah villages (Bambu: volcano, rice terraces, bamboo, a hut; Batok:
   sea, islands, a pinisi-like boat, palms), day in the light theme and dusk in the dark one (MutationObserver on the
   `dark` class). The sky and far landmark are a static canvas; the middle band is a parallax tile (one drawImage per
@@ -818,25 +848,27 @@ preselects): **Bambu** (tall bamboo stilts: keep the swaying body balanced, a ba
   the player's head, so the racers never hide each other. Player: red sarong with dots and a red iket; computer: blue
   sarong with stripes and a dark peci (colour AND pattern, cached `CanvasPattern`). Particles batched per colour.
   Balance arc (Bambu) at the bottom centre above the tap pads (needle, gold marks at the swing's ends, the next foot's
-  glows, red ends = fall); rhythm ring (Batok) at the player's feet (a gold ring closing onto the beat, the next foot's
-  name). Reduced motion: no camera shake, a third of the particles. Portrait zooms in (w / 4.6 px per m); landscape
+  glows, red ends = fall); Batok: the beat track over the pads (Phase 36, replaced the rhythm ring; the player stands
+  in the middle of the screen so the lanes never cross it). Reduced motion: no camera shake, a third of the particles. Portrait zooms in (w / 4.6 px per m); landscape
   phones (≤ 500 px high) get a slimmer HUD, smaller pads and the message over the track.
 - **Sound** (`lib/games/egrang/sound.ts`, `use-egrang-sound.ts`): the Phase 21 engine, loaded with
   `import('@/lib/audio/runtime')` on /main/egrang only, same mute key, same autoplay rule and `SoundControls` in the game
   toolbar ("Nyalakan suara" when blocked; "Mulai main" and a tap on the track also unlock it unless muted). New sounds in
   `lib/audio/core.ts`: `bamboo` (hollow knock), `batok` (coconut-shell tok), `thud` (fall / lighter slip). Batok: a
-  kendang on every beat (dang odd, tak even), scheduled ≤ 200 ms ahead from the simulation clock; Bambu: a soft dang at
+  kendang on every beat (dang odd, tak even), since Phase 36 scheduled to be HEARD on the beat (≤ 0.5 s ahead) and
+  counting in during the countdown instead of the per-second taks; Bambu: a soft dang at
   each of the player's sway extremes (follows the needle); countdown taks, start signal (dang + bonang), finish gong
   for the player, end phrase (rising saron = win, two falling bonang notes otherwise). The computer's sounds are quieter
   and panned. Paused with dialogs / the tutorial, suspended when the tab is hidden.
-- **Page**: fixed-step accumulator, interpolated drawing, at most 12 steps per frame, DPR capped at 2, paused while the
+- **Page**: fixed-step accumulator, interpolated drawing, at most 60 steps per frame (Phase 36; was 12), DPR capped at 2, paused while the
   tab is hidden or the tutorial or a dialog is open (the simulation clock pauses too). No `backdrop-blur` over the canvas
   (it made every frame re-blur the scene). Tutorial: 3 steps per variant, skippable,
   `localStorage['games.egrang.tutorialSeen.v1']` (comma-separated variants); settings
   `localStorage['games.egrang.settings.v1']` (variant, level); every access in try/catch.
 - **Debug**: `?debug=1` shows fps (2 s average, dpr, canvas size) and exposes `window.__nlEgrang` (`stage`, `world`,
   `step(foot)`, `autoplay(level | null)` = the AI plays the player's side, `fps`, `renderWav()` = the race so far as a
-  base64 48 kHz WAV, time 0 = countdown start); `&canvas=cpu` switches to a CPU-backed canvas for comparison.
+  base64 48 kHz WAV, time 0 = countdown start; Phase 36: `timing()` = the Batok timing log); `&canvas=cpu` switches to
+  a CPU-backed canvas for comparison.
 - **Links**: `/main` card after Gasing (registry order), `prefetch={false}`; `?from=jelajah` → "Kembali ke peta";
   Jawa Tengah's practice track opens `/main/egrang?varian=bambu&from=jelajah-jawa-tengah`, Sulawesi Selatan's
   `?varian=batok&from=jelajah-sulawesi-selatan` (both "Kembali ke desa"); the intro bumper has a "Main Egrang" button.
@@ -848,6 +880,67 @@ preselects): **Bambu** (tall bamboo stilts: keep the swaying body balanced, a ba
   canvas reaches 54 fps here, the CPU-backed canvas and dpr 1 do not help: this environment's raster/composite
   limit (Phase 22's 3D scenes measured 13 to 17). Real phones not measured yet: use `?debug=1`. Offline race WAVs
   (53 s, ≤ 8 voices): peak −3.2 dBFS (Bambu) / −4.4 dBFS (Batok), no clipping.
+
+### Egrang Batok timing (Phase 36)
+
+Boss review: "missed steps with correct tempo", getting stuck, an unclear timing indicator. Root causes measured with
+the timing log (Phase 36 report, step 0) and fixed; the windows did not need to change except the obstacle's.
+
+- **One clock**: the judging clock is the simulation clock (`simAt`); the kendang is scheduled to be HEARD at each
+  beat's moment on it (`lib/games/egrang/audio-clock.ts` `whenHeardAt`: `getOutputTimestamp`, else `currentTime` minus
+  the full `outputLatency`/`baseLatency`; `use-egrang-sound.ts` `atHeard`). The Phase 21 `outputLead` (latency − one
+  frame, at most 80 ms) is no longer used by the game; it was heard 27 to 35 ms late here. The beat track is drawn for
+  the moment the frame reaches the screen (`simAt(now)` + a smoothed frame interval), so markers touch the line when
+  the beat is heard. Count-in: the kendang plays on the beat grid during the countdown (`firstCountInBeat`, beats k < 0;
+  beat 0 = the start signal), steps still count only from beat 1.
+- **Each step at its own moment**: `queueStep` keeps the event's time (`event.timeStamp` → simulation time minus the
+  calibrated offset), `takeInputs` returns it, `stepWorld` judges at `StepInput.at` (kept inside the fixed step);
+  Bambu judges the sway phase at that moment too. Without `at` (AI, headless runners) nothing changed, so the AI
+  calibration is unchanged. One physical tap never counts twice (`DUPLICATE_WINDOW` 80 ms, any foot: two fingers, a
+  touch and a key). Stalls up to `MAX_LAG_SECONDS` 0.5 s are caught up (`MAX_STEPS_PER_FRAME` 60) instead of
+  shifting the beat grid; a longer stall is skipped like a pause.
+- **Windows** (`TUNING.batok`): step ±130 ms, perfect ±45 ms, obstacle ±100 ms (was ±75 ms). **Slip** (`rules.ts`
+  `batok.penaltyBeats` 1): the beat after the slipped one is skipped (inputs on it are `ignored` with feedback
+  "Tunggu…"), the shell is back when the next beat's window opens (`RacerState.resumeBeat`), whatever the slip's
+  timing (was 0.8 s from the tap: 1 or 2 beats lost). Slip events carry `reason` ('early' | 'late' | 'sameFoot' |
+  'beatUsed'), `err`, `beat` and `foot`.
+- **Indicator** (`lib/games/egrang/beat-track.ts` `beatTrackState` = the data, pure and tested; `render.ts`
+  `drawBeatTrack`, thin lane guides and cached marker sprites, no filled lanes: they cost frame time where the canvas is
+  rasterised in software): two lanes over the "Kiri" / "Kanan" pads (positions measured from the pads), one marker per beat
+  travelling down to the hit line over three beats, labelled "← Kiri" / "Kanan →" (amber / light blue, text and arrow
+  are the cue, never colour alone); "either foot" (first step, after a slip) = an outlined marker in both lanes;
+  count-in dots; after a slip the lanes dim, skipped beats are grey "—", the resume beat says "Mulai lagi". The pad of
+  the next foot gets an amber border and the word "Berikutnya" (colour and opacity only: no layout change per step).
+  After every step a chip (one always-mounted element written from the frame loop) "✓ Tepat!",
+  "« Terlalu cepat", "» Terlalu lambat", "✕ Kaki salah" (or "⋯ Tunggu…") and the same symbol at the hit line in the
+  foot's lane. Reduced motion: markers still move (they carry the timing), no shake, no pad press scale. Batok keeps the
+  player in the middle of the screen (`computeView`). Tutorial step 2 and 3, the race hint and the rules text describe it.
+- **Kalibrasi ketukan** (optional; `lib/games/egrang/calibration.ts`, `components/games/egrang/CalibrationSheet.tsx`,
+  start screen, Batok only): 4 beats to listen, 8 to tap along; the median tap − heard-beat offset (5 matched taps at
+  least, spread ≤ 90 ms, clamped −120 to +250 ms) is stored in `localStorage['games.egrang.beatOffset.v1']` (try/catch)
+  and taken off every Batok tap. Why: the touchscreen's own latency and under-reported Bluetooth latency are invisible
+  to the page, so no fixed compensation fits every phone.
+- **Debug**: `?debug=1` shows the timing panel (inputs, steps, slips, judged error mean ± sd, audio and visual offset,
+  the last five inputs) and `window.__nlEgrang.timing()` returns the log (`lib/games/egrang/timing-log.ts`: per input
+  the event time, handler time, applied step and frame, judged time, beat, heard / shown beat, verdict and reason; raw
+  pointerdown / touchstart / mousedown / click counts).
+- **Tests**: `tests/games/egrang-timing.test.ts` (timestamp judging, slip recovery, heard-time scheduling, calibration,
+  indicator states, timing log), `egrang-input.test.ts` (duplicates, 15 fps / uneven frames, a 300 ms stall),
+  `egrang-juara.test.ts`.
+- **Finish label** (owner): the banner reads "JUARA" (`FINISH_LABEL`) in #D3AF37 with a #2A1A0E outline
+  (`drawJuaraLabel`; gold on the outline 7.95:1, the outline on the banner's red 3.40:1 and white 16.77:1); the
+  "JUARA!" flash appears only when the player crossed first, on an 85 % dark-brown pill (5.0:1 or more on any backdrop).
+  "garis finis" in sentences is unchanged.
+- **Measured** (Phase 36, production builds, `main` and the branch interleaved in one session, headless Chrome +
+  SwiftShader, CPU 4x, debug overlays hidden on both): mid-race fps with the computer playing the player's side, Batok
+  portrait 390x844 20.3 → 15.6, landscape 844x390 15.6 → 14.1, desktop 1440x900 9.9 → 9.3; Bambu 17.5 / 17.3 / 10.3 →
+  18.0 / 17.4 / 10.5 (unchanged). The main thread is LESS busy than on `main`; the cost is software raster: the track,
+  the feedback and the pads about 2 to 3 fps after the cheaper drawing (thin lane guides, cached marker sprites, the
+  feedback written from the frame loop, pads without layout changes), about 2 fps not attributed; the `?debug=1`
+  timing panel alone costs about 2 fps (debug only). JS +6.7 KB gzip. Timing (headless, sound on): the beat is heard
+  0 ms from the judging clock (was +27 to +35 ms); taps on the heard beat are judged at +3.7 ms (phone) / +8.5 ms
+  (desktop) (was +37 / +31); a whole race tapped on the heard beat: 77 steps, 0 slips, 4.7 ± 5.9 ms. Real phones not
+  measured yet: use `?debug=1` (fps and the timing panel).
 
 ## Brand, navbar and the Jelajah login gate (Phase 18)
 
@@ -1487,6 +1580,16 @@ NP_PROXY_SECRET                # Phase 31, SERVER-ONLY (never NEXT_PUBLIC), read
      "PROT … sedang dalam proses kurasi" banner is one compact line on landscape phones. Performance within budget
      (A/B). Riau's reference is committed, Riau has no village yet. Details in the frontend CLAUDE.md "Rumah adat
      (Phase 35)".
+   - Quick fixes from the boss's review (Phase 36): (1) the village camera never moves by itself any more (the Phase 34
+     camera collision "suddenly adjusts itself when there is an object; users get confused and dizzy"): it moves only
+     with the user's input and the walking player, never below the ground; whatever stands between the camera and the
+     player (walls, roofs, trees) fades in a soft see-through circle around the player instead, and a camera inside a
+     building sees through it. (2) Egrang Batok: steps on the correct tempo no longer miss: the kendang is heard exactly
+     on the beat that judges the steps, every tap is judged at its own moment, one tap never counts twice, a slip costs
+     exactly one beat; a rhythm-game beat track ("Kiri" / "Kanan" markers reaching a line over the pads, "Berikutnya" on
+     the next pad, "Tepat!" / "Terlalu cepat" / "Terlalu lambat" / "Kaki salah" after every step) and an optional
+     "Kalibrasi ketukan". (3) The Egrang finish banner reads "JUARA" in gold #D3AF37 with a dark-brown outline. Details
+     in the frontend CLAUDE.md "Village camera (Phase 34)" (contract updated) and "Egrang Batok timing (Phase 36)".
 10. Real rewards, part 1 (Phase 15, backend only): `nusantara-play-be/src/modules/rewards/`. `RewardsService` is the
     ONLY code that changes XP and Points. Every change is one transaction: `pg_advisory_xact_lock` per user, server-built
     idempotency keys (`PROVINCE_ENTER:{userId}:{provinsiKode}`, `PROT_VIEW:{userId}:{protId}`,
@@ -1887,6 +1990,8 @@ Phases must not add lint errors in the files they touch. Counts below are the wh
 - Backend after Phase 34: unchanged (only CLAUDE.md and the phase report changed).
 - Frontend after Phase 35: unchanged, 32 errors, 61 warnings (all 43 new and touched source and test files have 0 problems).
 - Backend after Phase 35: unchanged (only CLAUDE.md and the phase report changed).
+- Frontend after Phase 36: unchanged, 32 errors, 61 warnings (all new and touched source and test files have 0 problems).
+- Backend after Phase 36: unchanged (only CLAUDE.md and the phase report changed).
 - Frontend `pnpm lint`: 44 errors, 87 warnings. Per rule: @typescript-eslint/no-unused-vars 47 (warn), @typescript-eslint/no-explicit-any 39, @next/next/no-img-element 26 (warn), react-hooks/exhaustive-deps 14 (warn), @typescript-eslint/no-empty-object-type 4, react-hooks/set-state-in-effect 1.
 
 ## Decisions log
@@ -2406,6 +2511,13 @@ Phases must not add lint errors in the files they touch. Counts below are the wh
   info, warning and error in `app/globals.css` (6.2:1 to 6.7:1). The Toaster keeps sonner's light theme in both site
   themes (unchanged). axe is run once a toast is fully shown (sonner fades toasts in over 400 ms; mid-fade text is
   measured as low contrast).
+- 2026-12-03: Village camera (Phase 36, owner): the camera never corrects itself for objects (the Phase 34 collision
+  is removed); the player stays visible through a dithered see-through circle on the shared village material instead,
+  and a camera inside a building sees through it. Only a height clamp above the ground and the terrain remains.
+- 2026-12-03: Egrang (Phase 36, owner): the finish label is "JUARA" (#D3AF37, dark-brown #2A1A0E outline; the flash only
+  for the racer who crossed first). Batok: the kendang is scheduled to be heard on the judging clock's beat, every tap
+  is judged at its own timestamp, a slip costs exactly one beat, the obstacle window is ±100 ms; the optional
+  "Kalibrasi ketukan" exists because a phone's touch latency and Bluetooth audio latency are invisible to the page.
 
 ## Phase workflow
 

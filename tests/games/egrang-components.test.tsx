@@ -7,7 +7,7 @@ import { RACER_STYLES, ROW, SWATCH_CSS, computeView, figureHeight, toScreen } fr
 import { StartScreen } from '@/components/games/egrang/StartScreen';
 import { Tutorial } from '@/components/games/egrang/Tutorial';
 import { createAi } from '@/lib/games/egrang/ai';
-import { playRace } from '@/lib/games/egrang/engine';
+import { firstCountInBeat, playRace } from '@/lib/games/egrang/engine';
 import { backLinkFor } from '@/lib/games/egrang/from-link';
 import { BAMBU_PULSE, batokPulse, egrangSoundList, endPhrase, eventSounds, raceCueSheet, stepRef } from '@/lib/games/egrang/sound';
 import { ARCHIVE_RECORDS, RULES_CURATOR_NOTE, TUTORIAL_STEPS, VARIANT_TEXTS } from '@/lib/games/egrang/texts';
@@ -102,7 +102,7 @@ describe('egrang sound cues (Phase 23)', () => {
     expect(theirs).toHaveLength(1);
     expect(theirs[0].gain).toBeLessThan(mine[0].gain);
     expect(eventSounds('bambu', { type: 'fall', side: 0, x: 3 })[0].ref).toEqual({ id: 'thud', v: 0 });
-    expect(eventSounds('batok', { type: 'slip', side: 0, x: 3, obstacle: null })[0].ref).toEqual({ id: 'thud', v: 1 });
+    expect(eventSounds('batok', { type: 'slip', side: 0, foot: 'L', x: 3, obstacle: null, reason: 'late', err: 0.2, beat: 3 })[0].ref).toEqual({ id: 'thud', v: 1 });
     expect(eventSounds('batok', { type: 'finish', side: 0, time: 40 })[0].ref.id).toBe('gong');
     expect(endPhrase(0).map((s) => s.ref.id)).toEqual(['saron', 'saron', 'saron']);
     expect(endPhrase(1).map((s) => s.ref.id)).toEqual(['bonang', 'bonang']);
@@ -119,7 +119,9 @@ describe('egrang sound cues (Phase 23)', () => {
       const cues = raceCueSheet(v, 3, events, v === 'bambu' ? [3.5, 4, 4.5] : []);
       const keys = new Set(egrangSoundList(v).map((r) => JSON.stringify(r)));
       for (const c of cues) expect(keys.has(JSON.stringify(c.ref)), JSON.stringify(c.ref)).toBe(true);
-      expect(cues.filter((c) => c.beat === 'countdown')).toHaveLength(3);
+      // Phase 36: Batok counts in on the beat grid (7 beats in 3 s) instead of the three per-second taks.
+      if (v === 'batok') expect(cues.filter((c) => c.beat.startsWith('count-in'))).toHaveLength(-firstCountInBeat(3));
+      else expect(cues.filter((c) => c.beat === 'countdown')).toHaveLength(3);
       if (v === 'batok') expect(cues.some((c) => c.beat.startsWith('beat'))).toBe(true);
       else expect(cues.filter((c) => c.beat === 'sway')).toHaveLength(3);
       for (let i = 1; i < cues.length; i += 1) expect(cues[i].at).toBeGreaterThanOrEqual(cues[i - 1].at);

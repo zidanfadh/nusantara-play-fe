@@ -16,7 +16,7 @@
 import type { SoundRef } from '@/lib/audio/core';
 import { bemStep, GONG_HZ } from '@/lib/audio/pitch';
 import type { Cue } from '@/lib/audio/scheduler';
-import { TUNING, beatTime } from './engine';
+import { TUNING, beatTime, firstCountInBeat } from './engine';
 import type { Foot, RaceEvent, RaceWinner, Side, Variant } from './types';
 
 export const EGRANG_SOUND_GROUP = 'egrang';
@@ -90,6 +90,14 @@ export function batokPulse(k: number): GameSound {
   return k % 2 === 1 ? { ref: { id: 'dang' }, gain: 0.32 } : { ref: { id: 'tak' }, gain: 0.22 };
 }
 
+/**
+ * Phase 36: the count-in, the kendang on the beat grid during the countdown (beats k < 0; beat 0 is the start
+ * signal), a little softer than the race beats, so the player hears the tempo before the first step.
+ */
+export function batokCountIn(k: number): GameSound {
+  return Math.abs(k) % 2 === 1 ? { ref: { id: 'dang' }, gain: 0.24 } : { ref: { id: 'tak' }, gain: 0.17 };
+}
+
 /** Bambu's calmer pulse at a sway extreme. */
 export const BAMBU_PULSE: GameSound = { ref: { id: 'dang' }, gain: 0.16 };
 
@@ -142,7 +150,12 @@ export function raceCueSheet(variant: Variant, countdown: number, events: readon
       beat,
     });
   };
-  for (let s = 0; s < countdown - 1e-9; s += 1) add(s, countdownSounds(), 'countdown');
+  // Phase 36: Batok counts in on the beat grid instead of the per-second taks.
+  if (variant === 'batok') {
+    for (let k = firstCountInBeat(countdown); k < 0; k += 1) add(countdown + beatTime(k), batokCountIn(k), `count-in ${k}`);
+  } else {
+    for (let s = 0; s < countdown - 1e-9; s += 1) add(s, countdownSounds(), 'countdown');
+  }
   const end = events.find((e) => e.event.type === 'end');
   const endT = end ? end.t : events.length ? events[events.length - 1].t : countdown;
   if (variant === 'batok') {

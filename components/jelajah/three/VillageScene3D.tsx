@@ -19,8 +19,13 @@
  *
  * Phase 34: the follow camera orbits the player (lib/jelajah/engine/orbit.ts: yaw 360°, clamped pitch, zoom; drag,
  * pinch, wheel, Q/E and comma/period, R), movement is relative to the camera's yaw. Yaw 0 + default pitch + zoom 1 is
- * exactly the Phase 12 view. Camera collision (lib/jelajah/engine/camera-collision.ts): the camera stops in front of
- * houses, stands and other solids, or rises over them, and never goes below the ground.
+ * exactly the Phase 12 view.
+ *
+ * Phase 36 (owner): the camera never moves by itself. No collision any more: only the user's input and the smooth
+ * follow of the walking player move it, plus one height clamp (never below the ground, the terraces or a mountain;
+ * lib/jelajah/engine/camera-volumes.ts). Whatever stands between the camera and the player fades in a soft dithered
+ * circle around the player instead (lib/jelajah/engine/see-through.ts, lib/jelajah/three/see-through.ts: one shader
+ * change on the shared village material, one uniform set per frame); inside a building's volume it covers the view.
  */
 import { Suspense, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
@@ -73,7 +78,6 @@ import {
   keyYawOf,
   orbitCameraPosition,
   orbitDistance,
-  orbitRayDirection,
   resetOrbit,
   RESET_VIEW_CODE,
   ROTATE_LEFT_CODES,
@@ -82,7 +86,9 @@ import {
   type OrbitState,
 } from '@/lib/jelajah/engine/orbit';
 import { OrbitGesture } from '@/lib/jelajah/engine/orbit-gesture';
-import { CAMERA_CLEARANCE, cameraSolids, clearDistance, resolveCamera } from '@/lib/jelajah/engine/camera-collision';
+import { cameraSolids, clampCameraHeight, insideSolid, occluderSolids, segmentBlocked, terrainSolids } from '@/lib/jelajah/engine/camera-volumes';
+import { SEE_THROUGH } from '@/lib/jelajah/engine/see-through';
+import { createSeeThrough, type SeeThrough } from '@/lib/jelajah/three/see-through';
 import type { SceneProt } from '@/lib/jelajah/engine/scene-prot';
 import { nearestTarget } from '@/lib/jelajah/engine/pavilion';
 import type { StandContent } from '@/lib/jelajah/engine/stands';
@@ -104,8 +110,8 @@ const WALK_SPEED = 4.2; // m/s at full input
 const TURN_SPEED = 10; // rad/s
 /** Camera follow smoothing (seconds, critically damped). */
 const FOLLOW_SMOOTH_TIME = 0.16;
-/** Phase 34: after an obstacle, the camera glides back out (and down) this smoothly; moving in or up is immediate. */
-const COLLISION_RELEASE_TIME = 0.3;
+/** Phase 36: heights on the player (feet, chest, head; metres) checked for something between them and the camera. */
+const SEE_SAMPLE_HEIGHTS = [0.3, 1.1, 1.9] as const;
 /** Hidden-player silhouette: the site's primary colour (light theme --color-primary) and a light edge. */
 const SILHOUETTE_COLOR = '#9E3C24';
 const SILHOUETTE_OPACITY = 0.82;
@@ -183,14 +189,20 @@ interface AnimatedInstances {
 }
 
 /** Static village: merged procedural mesh, water, instanced Nature Kit models and blob shadows. */
-function World({ scene, tier, animate }: { scene: SceneDefinition; tier: 'full' | 'lite'; animate: boolean }) {
+function World({ scene, tier, animate, see }: { scene: SceneDefinition; tier: 'full' | 'lite'; animate: boolean; see: SeeThrough }) {
   const { scene: nature } = useGLTF(scene.assets.nature, false, true);
 
   // Phase 35: the lite tier builds the rumah adat houses with fewer ornament pieces (same silhouettes).
   const village = useMemo(() => buildVillageGeometry(scene, { lite: tier === 'lite' }), [scene, tier]);
   const surroundings = useMemo(() => buildSurroundingsGeometry(scene), [scene]);
   const water = useMemo(() => buildWaterGeometry(scene, tier === 'full'), [scene, tier]);
-  const material = useMemo(() => new MeshLambertMaterial({ vertexColors: true }), []);
+  // Phase 36: the ONE shared material of the village, the surroundings, the decor and the boundary is see-through
+  // around the player.
+  const material = useMemo(() => {
+    const m = new MeshLambertMaterial({ vertexColors: true });
+    see.apply(m);
+    return m;
+  }, [see]);
   const decor = useMemo(() => scene.decor.filter((d) => tier === 'full' || !d.detail), [scene, tier]);
   const waterRef = useRef<Mesh>(null);
 
@@ -459,13 +471,14 @@ function Sky({ scene, radius }: { scene: SceneDefinition; radius: number }) {
  * Phase 22: the text of the "Game segera hadir" board, one plane in front of the board (the post and the board's back
  * are in the merged village mesh). Facing the board's rotation, not the camera: it is a sign in the scene.
  */
-function GameSoonBoard({ scene }: { scene: SceneDefinition }) {
+function GameSoonBoard({ scene, see }: { scene: SceneDefinition; see: SeeThrough }) {
   const g = scene.gameSoon;
   const mesh = useMemo(() => {
     if (!g) return null;
     const material = new MeshBasicMaterial({ map: createNoticeTexture(GAME_SOON_TITLE), toneMapped: false });
+    see.apply(material);
     return buildGameSoonText(g, material);
-  }, [g]);
+  }, [g, see]);
   useEffect(
     () => () => {
       if (!mesh) return;
@@ -603,6 +616,8 @@ export interface VillageDebugHook {
   setView: (view: { yaw?: number; pitch?: number; zoom?: number }) => void;
   player: () => { x: number; z: number };
   teleport: (x: number, z: number) => void;
+  /** Phase 36: whether the see-through is compiled in, its strength and whether the camera is inside a volume. */
+  seeThrough: () => { active: boolean; strength: number; full: number };
 }
 
 declare global {
@@ -625,7 +640,8 @@ function Player({
   onInteract,
   reducedMotion,
   debug,
-}: Pick<
+  see,
+}: { see: SeeThrough } & Pick<
   VillageScene3DProps,
   | 'scene'
   | 'tier'
@@ -646,9 +662,21 @@ function Player({
   const { actions } = useAnimations(gltf.animations, group);
   const size = useThree((s) => s.size);
   const colliders = useMemo(() => sceneColliders(scene, tier === 'full'), [scene, tier]);
+  // Phase 36: the volumes only tell when the camera is inside a building (the see-through then covers the view); the
+  // terrain gives the camera's height clamp. Neither moves the camera otherwise.
   const solids = useMemo(() => cameraSolids(scene, tier === 'full'), [scene, tier]);
-  /** Phase 34: the pitch and distance the collision allowed last frame (null = not yet). */
-  const collision = useRef<{ pitch: number; distance: number } | null>(null);
+  const terrain = useMemo(() => terrainSolids(scene), [scene]);
+  // Phase 36: what can stand between the camera and the player (solids, tree canopies, the boundary planting of this
+  // tier): the see-through is compiled in only while one of them does.
+  const occluders = useMemo(
+    () => occluderSolids(scene, tier === 'full', boundaryDecor(scene).filter((d) => tier === 'full' || !d.detail)),
+    [scene, tier],
+  );
+  /**
+   * Phase 36: see-through state: the share of the view it covers (0 = the circle, 1 = all), its strength (ramps in and
+   * out), the warm-up frames (both shader programs are compiled while the village loads), a scratch vector.
+   */
+  const seeState = useRef({ full: 0, strength: 0, warmup: 3, chest: new Vector3() });
   const state = useRef({
     pos: [scene.spawn.x, scene.spawn.z] as Vec2,
     heading: scene.spawn.rotation,
@@ -821,11 +849,12 @@ function Player({
         state.current.pos = resolveMove([x, z], [0, 0], colliders, scene.walkable);
         state.current.snapped = false;
       },
+      seeThrough: () => ({ active: see.active, strength: seeState.current.strength, full: seeState.current.full }),
     };
     return () => {
       delete window.__nlVillage;
     };
-  }, [debug, orbitRef, frame.distance, colliders, scene.walkable]);
+  }, [debug, orbitRef, frame.distance, colliders, scene.walkable, see]);
 
   // Entry glide from a higher view (full tier only, never with reduced motion); any input skips it.
   const intro = useRef({ active: tier === 'full' && !reducedMotion, elapsed: 0 });
@@ -912,27 +941,34 @@ function Player({
         if (pose.done) i.active = false;
       }
     }
-    // Camera collision: in front of the first solid on the ray from the chest, or higher when that is too close.
-    // Moving in or up is immediate (never inside a wall), moving back out or down glides; the eased pose is checked
-    // again so it never enters a solid either.
+    // Phase 36: the camera stands exactly where the orbit puts it (no collision); only its height is clamped to the
+    // ground and the terrain. What stands in front of the player is made see-through instead.
     const feet = [f.x.value, f.z.value] as const;
-    const rayDir = (pp: number) => orbitRayDirection(view.yaw, pp, distance, frame.fov);
-    const allowed = resolveCamera(feet, pitch, distance, solids, rayDir);
-    const last = collision.current;
-    let camPitch = allowed.pitch;
-    let camDistance = allowed.distance;
-    if (last && !reducedMotion) {
-      if (allowed.pitch < last.pitch) camPitch = approach(last.pitch, allowed.pitch, COLLISION_RELEASE_TIME, dt);
-      if (allowed.distance > last.distance) camDistance = approach(last.distance, allowed.distance, COLLISION_RELEASE_TIME, dt);
-      if (camPitch !== allowed.pitch) {
-        const origin = { x: feet[0], y: CAMERA_TARGET_HEIGHT, z: feet[1] };
-        camDistance = Math.min(camDistance, Math.max(clearDistance(origin, rayDir(camPitch), camDistance, solids, CAMERA_CLEARANCE), allowed.distance));
-      }
-    }
-    collision.current = { pitch: camPitch, distance: camDistance };
-    const p = orbitCameraPosition(feet, view.yaw, camPitch, camDistance, frame.fov);
+    const p = clampCameraHeight(orbitCameraPosition(feet, view.yaw, pitch, distance, frame.fov), terrain);
     cam.position.set(p.x, p.y, p.z);
-    cam.rotation.set(-camPitch, view.yaw, 0, 'YXZ');
+    cam.rotation.set(-pitch, view.yaw, 0, 'YXZ');
+    const see3 = seeState.current;
+    const inside = insideSolid(p, solids);
+    const fullTarget = inside ? 1 : 0;
+    see3.full = reducedMotion ? fullTarget : approach(see3.full, fullTarget, SEE_THROUGH.insideTime, dt);
+    // Anything between the camera and the player's feet, chest or head (volumes grown by a margin, so the fade is in
+    // place before the player is covered)?
+    let blocked = inside;
+    for (const y of SEE_SAMPLE_HEIGHTS) {
+      if (blocked) break;
+      blocked = segmentBlocked(p, { x: s.pos[0], y, z: s.pos[1] }, occluders);
+    }
+    const strengthTarget = blocked ? 1 : 0;
+    see3.strength = reducedMotion ? strengthTarget : approach(see3.strength, strengthTarget, SEE_THROUGH.rampTime, dt);
+    if (see3.warmup > 0) {
+      // Compile both programs during the first frames (the loading screen covers them), so switching never stalls.
+      see.setActive(see3.warmup % 2 === 1);
+      see3.warmup -= 1;
+    } else {
+      see.setActive(see3.strength > 1e-3);
+    }
+    see3.chest.set(s.pos[0], CAMERA_TARGET_HEIGHT, s.pos[1]);
+    see.update(cam, see3.chest, 0, see3.full, see3.strength);
     if (reportedYaw.current !== view.yaw) {
       reportedYaw.current = view.yaw;
       latest.current.onViewYaw?.(view.yaw);
@@ -1008,6 +1044,8 @@ export default function VillageScene3D(props: VillageScene3DProps) {
     return true;
   });
   const [stats, setStats] = useState<DebugStats | null>(null);
+  // Phase 36: the see-through's one shared uniform set (the materials read it, the player writes it every frame).
+  const [see] = useState(createSeeThrough);
   const { onReady, onAutoFallback } = props;
   const showStats = IS_DEV || props.debug;
   const handleReady = useMemo(
@@ -1035,10 +1073,11 @@ export default function VillageScene3D(props: VillageScene3DProps) {
         <directionalLight color={scene.colors.sun} position={[-22, 20, 14]} intensity={1.3} />
         <Suspense fallback={null}>
           <Sky scene={scene} radius={cameraFar * 0.9} />
-          <World scene={scene} tier={tier} animate={tier === 'full' && !props.reducedMotion} />
+          <World scene={scene} tier={tier} animate={tier === 'full' && !props.reducedMotion} see={see} />
           <Signs scene={scene} stands={props.stands} />
-          <GameSoonBoard scene={scene} />
+          <GameSoonBoard scene={scene} see={see} />
           <Player
+            see={see}
             scene={scene}
             tier={tier}
             joystickRef={props.joystickRef}

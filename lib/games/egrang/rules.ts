@@ -19,6 +19,11 @@ export interface EgrangVariantRules {
    * Batok: seconds lost when a shell slips off the foot ("lepas") and the racer stumbles.
    */
   penaltySeconds: number;
+  /**
+   * Batok (Phase 36): beats skipped after a slip; the racer may step again from the beat after them. Replaces
+   * `penaltySeconds` when set (a slip then always costs the same number of beats, whatever its timing).
+   */
+  penaltyBeats?: number;
   /** Small stones and puddles on the track that need a well-timed step. */
   obstacles: number;
 }
@@ -48,7 +53,7 @@ export const ATURAN_DASAR: EgrangRules = {
   slope: true,
   timeLimitSeconds: 180,
   bambu: { trackLength: 64, penaltySeconds: 1.7, obstacles: 4 },
-  batok: { trackLength: 52, penaltySeconds: 0.8, obstacles: 4 },
+  batok: { trackLength: 52, penaltySeconds: 0.8, penaltyBeats: 1, obstacles: 4 },
 };
 
 /** The ruleset the game uses. */
