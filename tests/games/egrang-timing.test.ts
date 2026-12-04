@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { DT, TUNING, beatTime, createWorld, firstCountInBeat, stepWorld, wrapAngle, idealPhase } from '@/lib/games/egrang/engine';
 import { ATURAN_DASAR } from '@/lib/games/egrang/rules';
 import { whenHeardAt } from '@/lib/games/egrang/audio-clock';
-import { CALIBRATION, calibrationResult, clampOffset, clearBeatOffset, readBeatOffset, saveBeatOffset } from '@/lib/games/egrang/calibration';
+import { CALIBRATION, calibrationResult, clampOffset, clearBeatOffset, readBeatOffset, readStoredBeatOffset, saveBeatOffset, tapOffsetMs, TOUCH_DEFAULT_OFFSET_MS } from '@/lib/games/egrang/calibration';
 import { beatTrackState, TRACK_TIMING } from '@/lib/games/egrang/beat-track';
 import { heardPerfOf, joinTiming, summarizeTiming, type BeatLogEntry, type StepLogEntry } from '@/lib/games/egrang/timing-log';
 import type { Foot, RaceEvent, World } from '@/lib/games/egrang/types';
@@ -173,6 +173,24 @@ describe('Kalibrasi ketukan', () => {
     expect(() => saveBeatOffset(10, broken)).not.toThrow();
     expect(() => clearBeatOffset(broken)).not.toThrow();
     expect(readBeatOffset(null)).toBe(0);
+  });
+
+  it('Phase 37: touch taps get +30 ms while nothing is calibrated; a stored calibration replaces it for every input', () => {
+    expect(TOUCH_DEFAULT_OFFSET_MS).toBe(30);
+    expect(tapOffsetMs('touch', null)).toBe(30);
+    expect(tapOffsetMs('mouse', null)).toBe(0);
+    expect(tapOffsetMs('key', null)).toBe(0);
+    expect(tapOffsetMs('pen', null)).toBe(0);
+    expect(tapOffsetMs('touch', 57)).toBe(57);
+    expect(tapOffsetMs('touch', 0)).toBe(0);
+    expect(tapOffsetMs('mouse', 57)).toBe(57);
+    const mem = new Map<string, string>();
+    const store = { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => void mem.set(k, v), removeItem: (k: string) => void mem.delete(k) };
+    expect(readStoredBeatOffset(store)).toBeNull();
+    saveBeatOffset(0, store);
+    expect(readStoredBeatOffset(store)).toBe(0);
+    mem.set(CALIBRATION.storageKey, '9999');
+    expect(readStoredBeatOffset(store)).toBeNull();
   });
 });
 
