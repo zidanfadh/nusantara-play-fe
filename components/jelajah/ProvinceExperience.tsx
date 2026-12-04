@@ -45,6 +45,7 @@ import { StandPanel, type PanelContent } from './StandPanel';
 import { StandPrompt } from './StandPrompt';
 import { TierMenu } from './TierMenu';
 import { WebGLBoundary } from './WebGLBoundary';
+import { useCharacterChoice } from '@/lib/character/use-character-choice';
 
 const VillageScene3D = dynamic(() => import('./three/VillageScene3D'), {
   ssr: false,
@@ -83,6 +84,8 @@ function DemoBadge() {
 
 export function ProvinceExperience({ scene }: { scene: SceneDefinition }) {
   const { tier, choice, autoTier, choose, fallBack } = useDeviceTier();
+  // Phase 37: the user's character (gender, skin tone); the costume follows this province.
+  const { choice: character } = useCharacterChoice();
   const debug = useDebugFlag();
   // Automatic fallback (Phase 13): only while the tier is automatic; a manual choice is never overridden.
   const onAutoFallback = useCallback(
@@ -292,6 +295,7 @@ export function ProvinceExperience({ scene }: { scene: SceneDefinition }) {
           stands={stands}
           onOpen={(i, el) => openStand(i, el)}
           scene={scene}
+          character={character}
           extra={game && gameHref ? <GameCard game={game} href={gameHref} variant={gameVariant} /> : scene.gameSoon ? <GameSoonCard /> : undefined}
         />
         {panel && <div className="fixed inset-0 z-30 md:pointer-events-none [&>aside]:pointer-events-auto">{panelView}</div>}
@@ -327,6 +331,7 @@ export function ProvinceExperience({ scene }: { scene: SceneDefinition }) {
             reducedMotion={reducedMotion}
             debug={debug}
             onAutoFallback={choice === 'auto' ? onAutoFallback : undefined}
+            character={character}
           />
         </WebGLBoundary>
       ) : null}
