@@ -8,7 +8,10 @@ import { WARUNG_LOOKS } from '@/components/games/dapur-rasa/warung-art';
 import { withoutGameSpots } from './fingerprint-helpers';
 
 /** Phase 39: the Warung Dapur Rasa in every village. */
-describe.each(SCENES.map((s) => [s.slug, s] as const))('%s: Warung Dapur Rasa', (_slug, scene) => {
+describe.each(SCENES.map((s) => [s.slug, s] as const))('%s: Warung Dapur Rasa', (_slug, full) => {
+  // Phase 40: the Lapangan Galasin follows the warung (tests/jelajah/court-spots.test.ts compares the warung-only scene
+  // with the full one); here the scene as it was in Phase 39, with the warung as its only further spot.
+  const scene = { ...full, gameSpots: full.gameSpots!.filter((g) => g.style === 'warung') };
   // Aceh's sign was part of the mesh's middle: compare the prefix without it (the sign's own fingerprints: province-identity).
   const before = scene.slug === 'aceh' ? { ...withoutGameSpots(scene), gameSoon: undefined } : withoutGameSpots(scene);
   const w = scene.gameSpots![0];

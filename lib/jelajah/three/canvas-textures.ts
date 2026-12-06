@@ -6,6 +6,7 @@
 import { CanvasTexture, SRGBColorSpace } from 'three';
 import { GAME_SOON_CANVAS } from '@/lib/jelajah/engine/game-soon';
 import { fitSignText, SIGN_CANVAS, SIGN_TEXT_BOX, wrapLines } from '@/lib/jelajah/engine/sign-text';
+import { signCanvasSize, type SpotSignFrame } from '@/lib/jelajah/engine/spot-sign';
 
 export { SIGN_CANVAS };
 
@@ -111,6 +112,49 @@ export function createNoticeTexture(text: string): CanvasTexture {
     const fit = fitSignText(text, measure, { width: W - 56, height: H - 40 }, 2, [72, 64, 56]);
     ctx.font = `700 ${fit.fontPx}px ${FONT}`;
     const top = H / 2 + 2 - ((fit.lines.length - 1) * fit.lineHeightPx) / 2;
+    fit.lines.forEach((l, k) => ctx.fillText(l, W / 2, top + k * fit.lineHeightPx));
+  }
+  const texture = new CanvasTexture(canvas);
+  texture.colorSpace = SRGBColorSpace;
+  texture.anisotropy = 4;
+  return texture;
+}
+
+/**
+ * Phase 40: the text of a game spot's sign (spot-sign.ts): the warung's name in cream on its dark-brown board with a thin
+ * amber rule (the board's own colours), the court's like a stand sign (cream, terracotta frame). Neutral UI text only.
+ */
+export function createSpotSignTexture(f: Pick<SpotSignFrame, 'text' | 'look' | 'width' | 'height'>): CanvasTexture {
+  const { width: W, height: H } = signCanvasSize(f);
+  const canvas = document.createElement('canvas');
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    const dark = f.look === 'dark';
+    if (dark) {
+      ctx.fillStyle = '#2A1A0E';
+      ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = '#F4AE52';
+      ctx.fillRect(10, H - 12, W - 20, 4);
+    } else {
+      roundRect(ctx, 5, 5, W - 10, H - 10, 18);
+      ctx.fillStyle = '#FDF6E8';
+      ctx.fill();
+      ctx.lineWidth = 8;
+      ctx.strokeStyle = '#9E3C24';
+      ctx.stroke();
+    }
+    ctx.fillStyle = dark ? '#FEF3E2' : '#2B211B';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const measure = (t: string, px: number) => {
+      ctx.font = `700 ${px}px ${FONT}`;
+      return ctx.measureText(t).width;
+    };
+    const fit = fitSignText(f.text, measure, { width: W - 40, height: H - 24 }, dark ? 1 : 2, [64, 56, 48, 42, 36]);
+    ctx.font = `700 ${fit.fontPx}px ${FONT}`;
+    const top = H / 2 + (dark ? -2 : 2) - ((fit.lines.length - 1) * fit.lineHeightPx) / 2;
     fit.lines.forEach((l, k) => ctx.fillText(l, W / 2, top + k * fit.lineHeightPx));
   }
   const texture = new CanvasTexture(canvas);

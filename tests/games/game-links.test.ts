@@ -55,7 +55,7 @@ describe('game links (Phase 22, multi-game pavilions)', () => {
       // Phase 39: every village has a Warung Dapur Rasa
       'dapur-rasa': ['aceh', 'sumatera-selatan', 'kepulauan-riau', 'jawa-tengah', 'sulawesi-selatan'],
       // Phase 40: the villages with a validated Lapangan Galasin
-      galasin: [],
+      galasin: ['aceh', 'sumatera-selatan', 'kepulauan-riau', 'jawa-tengah', 'sulawesi-selatan'],
     });
     for (const game of JELAJAH_GAMES) {
       for (const slug of GAME_LINK_PROVINCES[game]) {
