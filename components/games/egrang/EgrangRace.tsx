@@ -55,7 +55,6 @@ import {
   drawMid,
   createBeatTrackCache,
   drawBeatTrack,
-  drawRacer,
   drawTag,
   drawTrackCached,
   dustPuff,
@@ -590,11 +589,10 @@ export function EgrangRace({ settings, seed, reducedMotion, debug, dialogOpen, b
       // Back lane first.
       const looks = looksRef.current;
       for (const side of [1, 0] as const) {
-        if (variant === 'bambu' && looks) {
-          const row = side === 0 ? ROW.player : ROW.computer;
-          const [bx, by] = toScreen(view, cam, renderX[side], row, 0, w.track);
-          drawFlatRacer(ctx, { bx, by, k: view.ppm * view.rows[row].s, pose: poseOf(side), anim: anims[side], now: renderT, real: now / 1000, variant, track: w.track, look: looks[side] });
-        } else drawRacer(ctx, view, w.track, cam, poseOf(side), anims[side], renderT, variant);
+        if (!looks) continue;
+        const row = side === 0 ? ROW.player : ROW.computer;
+        const [bx, by] = toScreen(view, cam, renderX[side], row, 0, w.track);
+        drawFlatRacer(ctx, { bx, by, k: view.ppm * view.rows[row].s, pose: poseOf(side), anim: anims[side], now: renderT, real: now / 1000, variant, track: w.track, look: looks[side] });
       }
       drawEffects(ctx, view, w.track, cam, fx);
       // Tags and indicators.
