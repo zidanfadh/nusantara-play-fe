@@ -106,7 +106,7 @@ it; see "Brand, navbar and the Jelajah login gate (Phase 18)".
 | Marketplace | `types/marketplace.ts` | `lib/api/marketplace.ts` | `hooks/useMarketplace.ts` | `components/marketplace/` | `app/(protected)/marketplace/` |
 | Jelajah | `lib/jelajah/data.ts` | `lib/jelajah/data.ts` (via `apiClient`) | `lib/jelajah/use-*.ts` | `components/jelajah/` | `app/jelajah/` |
 | Games | `lib/games/congklak/*.ts`, `lib/games/gasing/*.ts`, `lib/games/egrang/*.ts` | none (games record nothing) | none | `components/games/` | `app/main/` |
-| Characters | `lib/character/types.ts` | `lib/api/character.ts` | `lib/character/use-character-choice.ts` | `components/character/`, `components/jelajah/three/CharacterPreview3D.tsx` | `app/(protected)/profile/karakter/` |
+| Characters | `lib/character/types.ts`, `lib/character/flat/` (2D, Phase 38) | `lib/api/character.ts` | `lib/character/use-character-choice.ts` | `components/character/`, `components/jelajah/three/CharacterPreview3D.tsx` | `app/(protected)/profile/karakter/`, `app/dev/karakter-2d/` (dev gallery) |
 
 ## Jelajah Nusantara (Phases 10 to 13)
 
@@ -169,12 +169,12 @@ on a loopback host), shortened texts), `help-hint.ts` (controls hint shown once,
   houses ("terinspirasi rumah limas", never described otherwise) and the stand pavilions into ONE vertex-coloured mesh;
   `model-bake.ts` bakes the Nature Kit materials to vertex colours for one `InstancedMesh` per model; `canvas-textures.ts` draws
   the stand signs (canvas sprites, not drei `<Html>`) and the blob shadow. One directional + one ambient light, no realtime
-  shadows. The player (Kenney mini character, idle/walk) has a fixed-pitch follow camera and a silhouette pass (opaque render
+  shadows. The player (Kenney mini character until Phase 37; now the procedural character, "Characters (Phase 37)") has a fixed-pitch follow camera and a silhouette pass (opaque render
   order scene 0 → fill 1 → edge 1.5 → player 2, `depthFunc: GreaterDepth`, stencil) so it stays visible behind roofs. Lite tier
   drops decor marked `detail` and the water streaks. Measured (dev overlay, spawn, 1440x900): Phase 11 full 43 draw calls /
   17.7k triangles, lite 34 / 9.2k; Phase 12 full 45 / 18.7k, lite 37 / 10.3k.
-- **Assets** (`public/jelajah/assets/v1/`, versioned folder; bump to `v2/` instead of changing files in place): `nature.glb` and
-  `player.glb`, built by `pnpm jelajah:assets --nature <dir> --characters <dir>` from packs downloaded to D: (never committed
+- **Assets** (`public/jelajah/assets/v1/`, versioned folder; bump to `v2/` instead of changing files in place): `nature.glb`
+  (Phase 38: `player.glb`, `assets.player` and `--characters` removed), built by `pnpm jelajah:assets --nature <dir>` from packs downloaded to D: (never committed
   raw): meshopt (decoded by drei `useGLTF`), textures <= 1024 px as WebP, no KTX2. **Only CC0 packs**; every pack and the exact
   files used are recorded in `public/jelajah/assets/ASSET_LICENSES.md` (licence checked in the pack's own licence file).
 - **Budget**: `pnpm check:jelajah` fails if a scene's asset files exceed 8 MB in total (or are missing) or any texture in
@@ -731,23 +731,28 @@ user's gender and skin tone; a "Karakter" page under Profil; neutral, brighter v
   **Add a province's costume**: (1) put the renders in `docs/design/karakter/<slug>/`, describe them in the README;
   (2) a file `costumes/<slug>.ts` (palette sampled from the render, `body` paints, `add(b)` from `kit.ts`; new
   patterns as a tile in `atlas.ts`); (3) register it in `COSTUMES` and the slug in `CHARACTER_PROVINCES`; (4) a
-  headwear case in `components/character/CharacterBadge.tsx` (2D); (5) `pnpm test`; render it next to the reference
-  (Phase 37 report: the scratch render page) in T-pose, back and lite. Kepulauan Riau's outfit is PROVISIONAL.
+  flat 2D costume (`lib/character/flat/costumes/<slug>.ts`, "2D characters (Phase 38)"; replaced the Phase 37
+  `CharacterBadge` headwear case); (5) `pnpm test`; render it next to the reference (Phase 37 report: the scratch render
+  page) in T-pose, back and lite. Kepulauan Riau's outfit is PROVISIONAL.
 - **Village** (`VillageScene3D` `Player`): `buildCharacter({ province: scene.slug, gender, skinTone, lite, lights })`
-  replaces the Kenney model (`player.glb` is no longer downloaded; the file and `assets.player` stay until a cleanup
-  phase). The animation gets the ground speed really moved and the turn rate: idle below 0.05 m/s, walk to 2.2 m/s,
-  run from 3.6 m/s (the village's top speed 4.2 m/s = run; the joystick part-way and **Shift** on the keyboard walk,
-  `SHIFT_WALK` 0.42). Reduced motion: no idle motion and no turn lean; walk, run and blinking stay. The silhouette pass
+  replaces the Kenney model (Phase 38: `player.glb` and `assets.player` removed). The animation gets the ground speed
+  really moved and the turn rate: idle below 0.05 m/s, walk to 2.2 m/s, run from 3.6 m/s (the village's top speed
+  4.2 m/s = run). **Phase 38 (owner)**: the keyboard WALKS by default and runs while **Shift** is held
+  (`lib/jelajah/engine/input.ts` `keyboardInput`, `KEY_WALK` 0.42); the joystick part-way walks, fully runs (unchanged);
+  the help hint says both. Reduced motion: no idle motion and no turn lean; walk, run and blinking stay. The silhouette pass
   copies draw the LITE build of the character (same bones and silhouette; drawing the full one three times cost up to
   +17 % frame time in the A/B). `CAMERA_TARGET_HEIGHT` stays 1.1 m; the player collider (0.35 m) is
-  unchanged. `?debug=1`: `window.__nlVillage.character()`. 2d tier: `CharacterBadge` (SVG) in the header card.
+  unchanged. `?debug=1`: `window.__nlVillage.character()`. 2d tier: the flat 2D character's bust (`FlatCharacter`, Phase
+  38; was `CharacterBadge`) in the header card.
 - **Character page** `/profile/karakter` (protected; links "Karakter" on the profile page and in the account menu):
   `components/character/CharacterPage.tsx` after the design PDF (`docs/design/profil-karakter/`): gender avatars
   (native radios, the chosen one on a terracotta ring, the other greyscale), "Warna Kulit" swatches (native radios,
   44 px+), the 3D preview (`CharacterPreview3D`, `next/dynamic`, idle + blink, drag to rotate, the same lights) on a
   soft glow between two arrow buttons ("Provinsi sebelumnya" / "Provinsi berikutnya"; arrow keys on the focused
-  preview too), the province name in `font-display` in #8B6045 (light) / #D9B28C (dark), a polite live region. Tier 2d,
-  `Save-Data` or `prefers-reduced-data`: a still `CharacterBadge` (three.js never requested). Phones: avatars and
+  preview too), the province name in plain **Cinzel** (Phase 38, owner: as the PDF; `components/character/cinzel.ts`,
+  loaded on this page only) in #8B6045 (light) / #D9B28C (dark), a polite live region. Tier 2d, `Save-Data` or
+  `prefers-reduced-data`: the flat 2D character as a still (Phase 38; three.js never requested). The gender avatars
+  are the flat 2D characters' busts in the plain white T-shirt (Phase 38). Phones: avatars and
   swatches in rows above the preview.
 - **Storage**: `localStorage['np_character_v1']` (`{ gender, skinTone }`, try/catch). Account: `GET / PUT
   /api/users/me/character` (backend, pending deployment), used only with the build flag `NEXT_PUBLIC_CHARACTER_SYNC=true`
@@ -759,6 +764,61 @@ user's gender and skin tone; a "Karakter" page under Profil; neutral, brighter v
   everywhere; triangles at most 37.5k (full) / 22.2k (lite). JS: `/jelajah/[provinsi]` +16.8 KB gzip (and `player.glb`
   is no longer downloaded), `/jelajah` +0.5 KB; `/profile/karakter` 561 KB with the 3D preview, 301 KB on the 2d tier
   (no three.js). Real phones not measured yet: use `?debug=1`.
+
+### 2D characters (Phase 38)
+
+The flat 2D versions of the player characters for the mini games (owner; design team: "Flat vector solid color tanpa
+outline/stroke untuk bagian in game mini game", `docs/design/karakter/rekomendasi-konsep-art-style-karakter.pdf` page
+2, and the `<slug>/{laki-laki,perempuan}-2d.jpg` references, read in the Phase 38 report). Built in code (path data,
+no image files; the references are never shipped or traced): flat solid colours, no strokes, no gradients, the same
+chibi proportions and confident half-closed eyes as the references. Pure TypeScript in `lib/character/flat/` (no
+React, no three.js, no API), so any game can use it.
+
+- **Skeleton and poses** (`skeleton.ts`): 15 bones (pelvis → torso → head; upper / lower arm and hand; thigh / shin /
+  foot), model units with the skull top at 100 (y down, x = 0 between the feet, the character's left at +x). Shapes are
+  authored in the rest pose; a pose (`FlatPose`) = bone angles (rad, clockwise on screen; lifting the LEFT arm outwards
+  is negative), an optional whole-figure offset / rotation, arms `behind` the body, `expression`, `blink` frame.
+  `reachArm` / `reachLeg` = two-bone IK (a hand on a stilt, a foot on a shell; the sole stays level). Ready poses
+  (`poses.ts`): `standPose`, `referencePose` (arms out like the references), `walkPose(phase)` (knee lifts, IK),
+  `cheerPose(t)` (fists up beside the head: chibi arms cannot reach over it), `disappointedPose(t)`.
+- **Parts** (`body.ts`, `costumes/`): parts on bones in a fixed layer order (`LAYERS`: hair behind, arms behind, legs,
+  bottoms, torso, arms, hands, head, hair, face, headwear, chest jewellery); dynamic parts follow the legs and arms
+  (`kit.ts` `skirt()`: the hem's corners sit outside the legs at the hem height; a sleeve drape that always hangs
+  down). Small flat patterns (`patterns.ts`: parang, songket, zigzag bands, lipa' check, the meukeutop weave, a check)
+  as tiles with a scale. Same-colour neighbouring shapes are merged at build time.
+- **Face** (`face.ts`): brows, lids, eye whites, irises (glancing aside like the references), the lash flick for the
+  girls, the mouth; expressions `neutral` (the confident look), `happy`, `surprised`, `tired` (+ a sweat drop); blink
+  frames 0 / 1 / 2 from `lib/character/blink.ts` (the 3D character's rhythm). Nose and cheeks are static.
+- **Inputs**: `buildFlatCharacter({ province, gender, skinTone, headwearTint })`: the costume of the province (Aceh,
+  Sumatera Selatan, Jawa Tengah, Sulawesi Selatan after the 2D references, both genders; Kepulauan Riau PROVISIONAL like
+  in 3D; `plain` = the avatars' white T-shirt, also the fallback), one of the five skin tones, `headwearTint: 'alt'` =
+  the headwear's second colour set (silver for gold, indigo for brown batik). In React, the user's choice comes from
+  the existing `useCharacterChoice()` (this browser today; the account behind `NEXT_PUBLIC_CHARACTER_SYNC` later).
+- **Render API**: `flatCharacterSvg(ch, pose, { uid, viewBox, flip, label })` / `flatSvgModel` → static SVG (no DOM;
+  `components/character/FlatCharacter.tsx` for React, `crop="bust"` for badges: the character page's avatars and still
+  picture, the villages' 2d-tier badge since Phase 38). `drawFlatCharacter(ctx, ch, pose, { x, y, scale, flip, rot },
+  cache)` → canvas at any size (cached `Path2D`s and pattern tiles; returns the bone matrices for props).
+  `createFlatCanvasCache({ bitmap: true })` for games: a pose that holds for two frames is drawn as ONE cached image;
+  while the limbs move, the runs of head / torso parts are cached images and only the limbs and hems are filled (this
+  is what kept Egrang within +10 % frame time where the canvas is rasterised in software).
+- **How a mini game uses them**: build the characters once per racer / player (`buildFlatCharacter`), one canvas cache
+  each (`createFlatCanvasCache({ bitmap: true })`), a `createBlink(seed)` each stepped with real time
+  (`stepBlink(state, dt)` → `pose.blink`); per frame make a pose (a ready pose or IK to your props), pick the
+  expression, call `drawFlatCharacter` and draw the props around it (the returned matrices give the hands' positions).
+  Keep the torso still while racing (the head and torso runs stay cached); move the figure with `x` / `y` / `rot`.
+  Distinguish two characters by more than colour (a name tag, a patterned marker, `headwearTint`). Example:
+  `components/games/egrang/racers.ts`. Games may import only `use-character-choice`, `types`, `blink` and `flat`
+  from `lib/character` (`tests/games/games-record-nothing.test.ts`).
+- **Gallery** `/dev/karakter-2d` (development, or `?debug=1` in production; a login page like the other non-public
+  routes): every character next to its reference, two skin tones (selectable), the expressions, walk, cheer and the alt
+  headwear. The references come from `app/dev/karakter-2d/referensi/[slug]/[file]/route.ts`, which answers only in
+  development; `next.config.ts` excludes `docs/**` from that route's trace (tested).
+- **Add a province**: the 2D references in `docs/design/karakter/<slug>/`, a file `lib/character/flat/costumes/<slug>.ts`
+  (palette sampled from the reference; body helpers from `body.ts` and `kit.ts`), register it in `costumes/index.ts`,
+  `pnpm test` (`tests/character/flat-costumes.test.ts` renders every gender and tone, checks the patterns, the alt
+  tint), then compare in the gallery.
+- **Tests**: `tests/character/flat-core.test.ts` (bones, rest pose, determinism, IK, skin tones, faces, blink rhythm,
+  poses, draw order, the canvas renderer and its caches), `flat-costumes.test.ts`, `flat-gallery.test.tsx`.
 
 ## Games (Phase 17)
 
@@ -920,8 +980,8 @@ preselects): **Bambu** (tall bamboo stilts: keep the swaying body balanced, a ba
   `dark` class). The sky and far landmark are a static canvas; the middle band is a parallax tile (one drawImage per
   copy); each lane's surface, obstacles and lines are pre-rendered strips (`buildLaneCaches`, at most 8192 device px
   wide). Lanes are STACKED: the computer's path lies further back, higher and smaller (scale 0.56) with its feet above
-  the player's head, so the racers never hide each other. Player: red sarong with dots and a red iket; computer: blue
-  sarong with stripes and a dark peci (colour AND pattern, cached `CanvasPattern`). Particles batched per colour.
+  the player's head, so the racers never hide each other. Racers: the flat 2D characters since Phase 38 (see "Egrang
+  racers (Phase 38)"). Particles batched per colour.
   Balance arc (Bambu) at the bottom centre above the tap pads (needle, gold marks at the swing's ends, the next foot's
   glows, red ends = fall); Batok: the beat track over the pads (Phase 36, replaced the rhythm ring; the player stands
   in the middle of the screen so the lanes never cross it). Reduced motion: no camera shake, a third of the particles. Portrait zooms in (w / 4.6 px per m); landscape
@@ -1020,6 +1080,33 @@ the timing log (Phase 36 report, step 0) and fixed; the windows did not need to 
   (desktop) (was +37 / +31); a whole race tapped on the heard beat: 77 steps, 0 slips, 4.7 ± 5.9 ms. Real phones not
   measured yet: use `?debug=1` (fps and the timing panel).
 
+### Egrang racers (Phase 38)
+
+The racers are the flat 2D characters (Canva "Tampilan Baru Egrang Bambu / Batok": "Pake karakter baru"); only their
+look and props changed: rules, timings, the AI and its calibration, the Phase 36 Batok timing, the touch default, the
+JUARA banner, the sounds and the layout are untouched (the engine never imports the racers; `figureHeight` unchanged).
+
+- `components/games/egrang/racers.ts`: player = the user's gender and skin tone (`useCharacterChoice()` in
+  `EgrangGame`) in the variant's costume (`VARIANT_PROVINCE`: Bambu = Jawa Tengah, Batok = Sulawesi Selatan); computer =
+  the other gender, a skin tone two steps away (`otherTone`), `headwearTint: 'alt'`. Never colour alone: the
+  "Komputer" / "Kamu" tags, the lane markers under the racers (`LANE_MARKERS`: player red with dots, computer blue with
+  stripes; the HUD chips and the rules legend use the same) and the different headwear. 1 model unit = `UNIT_M` 0.016 m
+  (1.6 m tall, as the old racers). Built when the choice or the variant changes, never restarting a race.
+- Animation: the visual foot animation (`RacerAnim`, moved here from `render.ts`) places the feet by IK on the stilts'
+  foot rests (Bambu: poles stand on the feet's ground points, the hands hold them by IK; the sway is the whole-figure
+  rotation) or on the shells (Batok: short quick steps on the beat, the hands hold the strings, rising with the foot;
+  on a slip the shell slides away). Faces: neutral, a short smile after a perfect step, surprised in a fall or a slip,
+  tired while climbing back; after the finish a cheer for the racer who crossed first ("JUARA"; Bambu keeps one hand
+  on a stilt) and disappointment for the other. Blinking throughout (real time, also while paused).
+- Props drawn by the game as flat fills (poles with nodes and foot rests, two-tone shells, the strings as thin lines).
+- Tests: `tests/games/egrang-racers.test.ts`; the Phase 23 look test now checks the lane markers.
+- **Measured** (Phase 38, production builds, `main` and the branch interleaved in one session, headless Chrome +
+  SwiftShader, CPU 4x, 3 rounds, the computer model playing the player's side, debug overlays hidden): mid-race frame
+  time Batok +1.3 % (portrait 390x844), +2.8 % (landscape 844x390), +3.0 % (desktop 1440x900); Bambu +3.6 / +3.6 /
+  +0.0 % (mean +2.4 %, target ≤ +10 %). The first version without the figure cache cost +27 % (Batok portrait).
+  `/main/egrang` JS +16.5 KB gzip (293.2 → 309.8 KB portrait). The village (Jawa Tengah) is unchanged within noise
+  (same draw calls and triangles). Real phones not measured yet: use `?debug=1`.
+
 ## Brand, navbar and the Jelajah login gate (Phase 18)
 
 - **Brand**: `lib/brand.ts` has `SITE_NAME` ("Nusantara Legacy"), `SITE_TAGLINE`, `SITE_DESCRIPTION` and
@@ -1028,7 +1115,8 @@ the timing log (Phase 36 report, step 0) and fixed; the windows did not need to 
   the bumper all read it. `<html lang="id">`. `tests/config/brand.test.ts` fails if "Nusantara Virtual" appears in
   `app/`, `components/`, `lib/` or `public/`. "Tur Virtual" is a feature name, not the brand. Since Phase 27 the name is
   shown as the logotype (see "Visual identity (Phase 27)").
-- **Navbar links** (`components/ui/nav-links.ts`, one list for every menu): app navbar Menu, Kalender, Jelajah, Game
+- **Navbar links** (`components/ui/nav-links.ts`, one list for every menu): app navbar Menu, Kalender, Jelajah, Game, Profil (Phase 38, owner: as in the profile design; `/profile`, current on `/profile` and
+  `/profile/karakter`, not prefetched)
   (desktop from `md`; below `md` a menu button next to the theme toggle opens the same links, closes on a link, Esc
   or an outside click); landing navbar "Tur Virtual" and "Game" from `md` (section anchors from `xl`) and in a
   second row below the bar on phones (`main` starts at 7.5rem there). `prefetch={false}` for `/jelajah`,
@@ -1184,7 +1272,9 @@ Legacy.png`; `Referensi Peta Indonesia.png`, the 3D low-poly map for the NEXT ph
   (`font-sans`, body and UI), Cinzel Decorative Bold (`font-display`, the logotype and a few large display headings:
   hero, section and page titles, large stat figures; never body text, buttons, labels or forms;
   `tests/config/fonts.test.ts`), Geist Mono (`font-mono`). Cinzel Decorative is shipped unsubsetted (its OFL has a
-  Reserved Font Name). No `next/font/google`.
+  Reserved Font Name). Phase 38: plain Cinzel Bold (latin subset, its OFL has no Reserved Font Name) only for the
+  character page's province name, declared in `components/character/cinzel.ts` (not the root layout, so no other
+  page preloads it). No `next/font/google`.
 - **Logotype**: `components/brand/Logotype.tsx`, `<Logotype variant="gradient|dark|light|cream|auto" as=... />`, `SITE_NAME`
   as live text in Cinzel Decorative. `gradient` = vertical #D4621A (top) → #F4AE52 (bottom), per line
   (`box-decoration-break: clone`), dark backgrounds only, solid amber without `background-clip: text`; `dark` =
@@ -1681,6 +1771,17 @@ NP_PROXY_SECRET                # Phase 31, SERVER-ONLY (never NEXT_PUBLIC), read
      light blues and skin tones read as in the references. Addendum: Egrang Batok touch taps get +30 ms until a
      calibration is stored; walls and roofs in the see-through circle stay about 25 % visible. Details in the frontend
      CLAUDE.md "Characters (Phase 37)".
+   - 2D characters and the new Egrang look (Phase 38, owner): the player characters also exist as flat 2D vector
+     characters for the mini games (`nusantara-play-fe/lib/character/flat/`; flat solid colours, no outlines, after the
+     design team's 2D references, never shipped as images): a small 2D skeleton whose poses games animate, a face with
+     blinking and four expressions, the five skin tones, every province's costume (Kepulauan Riau provisional), drawn on
+     a canvas at any size or as a static SVG; a dev-only gallery `/dev/karakter-2d`. Egrang's racers are these
+     characters (the player = the user's gender and skin tone in the variant's costume, Bambu = Jawa Tengah, Batok =
+     Sulawesi Selatan; the computer = the other gender with another skin tone and headwear, its own tag and lane marker),
+     walking on stilts or coconut shells, falling, cheering at "JUARA", disappointed when losing; rules, timing and AI
+     unchanged. Small fixes: "Profil" in the navbar, the village keyboard walks by default and Shift runs, the character
+     page's province name in plain Cinzel, the unused `player.glb` removed. Details in the frontend CLAUDE.md "2D
+     characters (Phase 38)" and "Egrang racers (Phase 38)".
 10. Real rewards, part 1 (Phase 15, backend only): `nusantara-play-be/src/modules/rewards/`. `RewardsService` is the
     ONLY code that changes XP and Points. Every change is one transaction: `pg_advisory_xact_lock` per user, server-built
     idempotency keys (`PROVINCE_ENTER:{userId}:{provinsiKode}`, `PROT_VIEW:{userId}:{protId}`,
@@ -2092,6 +2193,9 @@ Phases must not add lint errors in the files they touch. Counts below are the wh
   keeps its no-img-element warning).
 - Backend after Phase 37: unchanged, 218 errors, 29 warnings (every new file is clean; the touched users controller,
   module and spec keep their counts).
+- Frontend after Phase 38: unchanged, 32 errors, 61 warnings (all new and touched source and test files have 0 problems;
+  the removed `CharacterBadge.tsx` had none).
+- Backend after Phase 38: unchanged (only CLAUDE.md and the phase report changed).
 - Frontend `pnpm lint`: 44 errors, 87 warnings. Per rule: @typescript-eslint/no-unused-vars 47 (warn), @typescript-eslint/no-explicit-any 39, @next/next/no-img-element 26 (warn), react-hooks/exhaustive-deps 14 (warn), @typescript-eslint/no-empty-object-type 4, react-hooks/set-state-in-effect 1.
 
 ## Decisions log
@@ -2629,6 +2733,19 @@ Phases must not add lint errors in the files they touch. Counts below are the wh
   curve. The first view keeps its warm background, fog and sky.
 - 2026-12-04: Phase 37 addendum (owner): Egrang Batok touch taps +30 ms until a calibration is stored (mouse, keyboard 0);
   the see-through keeps walls and roofs at about 25 % outside a building; the "JUARA!" flash stays for the winner only.
+- 2026-12-06: 2D characters (Phase 38, owner): the mini games use flat 2D characters built in code after the design team's
+  2D references (never the images; flat solid colours, no strokes), on a 2D skeleton with IK; the user's gender and
+  skin tone come from the Phase 37 choice (games may READ it through `useCharacterChoice()`; nothing about a game is
+  sent, item 11 holds). Egrang: player = the user's character in the variant's costume (Bambu = Jawa Tengah, Batok =
+  Sulawesi Selatan), computer = the other gender, a skin tone two steps away, the "alt" headwear (silver / indigo),
+  told apart by tag, patterned lane marker and headwear, never colour alone. Canvas drawing caches the held figure as
+  one image and the head / torso as images while the limbs move (Egrang A/B within +10 % frame time).
+- 2026-12-06: Phase 38 review decisions (owner): "Profil" is a navbar link (current on `/profile` and
+  `/profile/karakter`); the village keyboard walks by default and runs with Shift (the joystick unchanged); the
+  character page's province name is plain Cinzel (self-hosted, OFL, latin subset; the logotype keeps Cinzel
+  Decorative); the unused `player.glb`, `assets.player` and the Kenney Mini Characters licence entry are removed (scene
+  data fingerprints updated; a test proves only that field changed). The flat 2D character also replaces the Phase 37
+  SVG badge (avatars, the page's still picture, the villages' 2d tier).
 
 ## Phase workflow
 
