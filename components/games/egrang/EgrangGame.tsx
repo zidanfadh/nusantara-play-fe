@@ -17,6 +17,7 @@ import { loadSettings, parseVariantParam, saveSettings, type EgrangSettings } fr
 import { GAME_TITLE, UI, VARIANT_TEXTS } from '@/lib/games/egrang/texts';
 import { useReducedMotion } from '@/lib/jelajah/use-reduced-motion';
 import { EgrangRace } from './EgrangRace';
+import { useCharacterChoice } from '@/lib/character/use-character-choice';
 import { AboutSheet, RulesSheet } from './InfoSheets';
 import { CalibrationSheet } from './CalibrationSheet';
 import { readBeatOffset } from '@/lib/games/egrang/calibration';
@@ -38,6 +39,8 @@ export function EgrangGame() {
   const debug = params.get('debug') === '1';
   const preselect = parseVariantParam(params.get('varian'));
   const reducedMotion = useReducedMotion();
+  // Phase 38: the player's racer is the user's character (Phase 37 choice: this browser; the account later).
+  const { choice: character } = useCharacterChoice();
   // Settings come from localStorage, so the page renders only after hydration (like congklak and gasing).
   const mounted = useSyncExternalStore(noopSubscribe, () => true, () => false);
 
@@ -140,6 +143,7 @@ export function EgrangGame() {
         </div>
       </div>
       <EgrangRace
+        character={character}
         key={seed}
         settings={running}
         seed={seed}

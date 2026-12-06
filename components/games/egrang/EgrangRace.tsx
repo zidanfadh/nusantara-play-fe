@@ -73,6 +73,8 @@ import {
   type RacerAnim,
   type View,
 } from './render';
+import { animFace, animSlip, createRacerLooks, drawFlatRacer, stepLooks, type RacerLook, type RacerPose as FlatRacerPose } from './racers';
+import type { CharacterChoice } from '@/lib/character/types';
 import { Tutorial } from './Tutorial';
 import type { EgrangSound } from './use-egrang-sound';
 
@@ -107,6 +109,8 @@ interface Props {
   dialogOpen: boolean;
   backLink: { href: string; label: string } | null;
   sound: EgrangSound;
+  /** Phase 38: the user's character (gender, skin tone) for the player's racer. */
+  character: CharacterChoice;
   onRestart: () => void;
   onSettings: () => void;
 }
@@ -127,7 +131,7 @@ function isDarkTheme(): boolean {
   return document.documentElement.classList.contains('dark');
 }
 
-export function EgrangRace({ settings, seed, reducedMotion, debug, dialogOpen, backLink, sound, onRestart, onSettings }: Props) {
+export function EgrangRace({ settings, seed, reducedMotion, debug, dialogOpen, backLink, sound, character, onRestart, onSettings }: Props) {
   const variant = settings.variant;
   const wrapRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -146,6 +150,8 @@ export function EgrangRace({ settings, seed, reducedMotion, debug, dialogOpen, b
   const overlayTimer = useRef<number | null>(null);
   const timingRef = useRef<TimingState | null>(null);
   const timingTextRef = useRef<HTMLPreElement>(null);
+  /** Phase 38: the two racers' flat 2D characters (rebuilt when the choice or the variant changes, never the race). */
+  const looksRef = useRef<[RacerLook, RacerLook] | null>(null);
 
   const [stage, setStage] = useState<Stage>('countdown');
   const [count, setCount] = useState<string | null>(null);
@@ -167,6 +173,10 @@ export function EgrangRace({ settings, seed, reducedMotion, debug, dialogOpen, b
   const [tutorialOpen, setTutorialOpen] = useState(() => !tutorialSeen(variant));
   const [inputMode, setInputMode] = useState<'touch' | 'keyboard'>('touch');
   const compact = useSyncExternalStore(subscribeCompact, isCompact, () => false);
+
+  useEffect(() => {
+    looksRef.current = createRacerLooks(variant, character);
+  }, [variant, character]);
 
   useEffect(() => {
     pausedRef.current = tutorialOpen || dialogOpen;
@@ -346,6 +356,8 @@ export function EgrangRace({ settings, seed, reducedMotion, debug, dialogOpen, b
           case 'step': {
             const r = w.racers[e.side];
             animStep(anims[e.side], e.foot, r.x + r.stride, t, variant);
+            // Phase 38: a perfect step shows a short smile.
+            if (e.perfect) animFace(anims[e.side], 'happy', t, 0.35);
             const seedN = w.steps * 2 + e.side;
             if (e.obstacle === 'genangan') splash(fx, e.side, r.x + r.stride + 0.2, seedN);
             else dustPuff(fx, e.side, r.x + r.stride + 0.2, 0.4 + e.quality * 0.4, dark, seedN);
@@ -386,6 +398,7 @@ export function EgrangRace({ settings, seed, reducedMotion, debug, dialogOpen, b
             break;
           }
           case 'slip': {
+            animSlip(anims[e.side], e.foot, t);
             if (e.obstacle === 'genangan') splash(fx, e.side, e.x + 0.2, w.steps);
             else dustPuff(fx, e.side, e.x + 0.2, 0.8, dark, w.steps);
             if (e.side === 0) {
@@ -559,6 +572,11 @@ export function EgrangRace({ settings, seed, reducedMotion, debug, dialogOpen, b
         // Length of the current penalty phase (s), for the fall / climb / stumble animation.
         const penalty = DEFAULT_RULES[variant].penaltySeconds;
         const pen = r.phaseTotal > 0 ? r.phaseTotal : variant === 'bambu' ? penalty * (r.phase === 'fallen' ? TUNING.bambu.fallShare : 1 - TUNING.bambu.fallShare) : penalty;
+        const o = w.racers[side === 0 ? 1 : 0];
+        // Phase 38: the result pose: a cheer for the racer who crossed first ("JUARA"), disappointment for the other.
+        let outcome: FlatRacerPose['outcome'] = 'racing';
+        if (w.result) outcome = w.result.winner === side || w.result.winner === 'draw' ? 'won' : 'lost';
+        else if (r.finishT !== null) outcome = o.finishT === null || r.finishT <= o.finishT ? 'won' : 'lost';
         return {
           side,
           x: renderX[side],
@@ -566,11 +584,18 @@ export function EgrangRace({ settings, seed, reducedMotion, debug, dialogOpen, b
           phase: r.phase,
           progress: r.phase === 'walking' || r.phase === 'finished' ? 0 : 1 - r.phaseLeft / pen,
           finished: r.finishT !== null,
+          outcome,
         };
       };
       // Back lane first.
-      drawRacer(ctx, view, w.track, cam, poseOf(1), anims[1], renderT, variant);
-      drawRacer(ctx, view, w.track, cam, poseOf(0), anims[0], renderT, variant);
+      const looks = looksRef.current;
+      for (const side of [1, 0] as const) {
+        if (variant === 'bambu' && looks) {
+          const row = side === 0 ? ROW.player : ROW.computer;
+          const [bx, by] = toScreen(view, cam, renderX[side], row, 0, w.track);
+          drawFlatRacer(ctx, { bx, by, k: view.ppm * view.rows[row].s, pose: poseOf(side), anim: anims[side], now: renderT, real: now / 1000, variant, track: w.track, look: looks[side] });
+        } else drawRacer(ctx, view, w.track, cam, poseOf(side), anims[side], renderT, variant);
+      }
       drawEffects(ctx, view, w.track, cam, fx);
       // Tags and indicators.
       const hh = headHeight(variant);
@@ -683,6 +708,7 @@ export function EgrangRace({ settings, seed, reducedMotion, debug, dialogOpen, b
       const renderT = w.t - DT + alpha * DT;
       animUpdate(anims[0], renderT, dtReal);
       animUpdate(anims[1], renderT, dtReal);
+      if (looksRef.current) stepLooks(looksRef.current, dtReal);
       if (!pausedRef.current) updateEffects(fx, dtReal);
       draw(renderX, renderT, dtReal, now);
       updateHud(renderX);

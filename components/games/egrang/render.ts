@@ -696,51 +696,9 @@ export function drawJuaraLabel(ctx: CanvasRenderingContext2D, x: number, y: numb
 
 // ---- racers ----------------------------------------------------------------------------------------------
 
-/** Render-side walking animation of one racer (visual only; the engine never reads it). */
-export interface RacerAnim {
-  plant: Record<Foot, number>;
-  swing: { foot: Foot; from: number; to: number; start: number; dur: number } | null;
-  /** Lean added by the last step, decays (Batok has no sway). */
-  bob: number;
-  slipX: number;
-}
-
-export function createRacerAnim(x: number): RacerAnim {
-  return { plant: { L: x - 0.12, R: x + 0.12 }, swing: null, bob: 0, slipX: 0 };
-}
-
-/** A step was taken: the foot swings from its old plant to just ahead of where the body glides to. */
-export function animStep(a: RacerAnim, foot: Foot, bodyTarget: number, now: number, variant: Variant): void {
-  if (a.swing) a.plant[a.swing.foot] = a.swing.to;
-  const ahead = variant === 'bambu' ? 0.28 : 0.18;
-  a.swing = { foot, from: a.plant[foot], to: bodyTarget + ahead, start: now, dur: variant === 'bambu' ? 0.28 : 0.2 };
-  a.bob = 1;
-}
-
-export function animReset(a: RacerAnim, x: number): void {
-  a.plant = { L: x - 0.12, R: x + 0.12 };
-  a.swing = null;
-  a.bob = 0;
-}
-
-export function animUpdate(a: RacerAnim, now: number, dt: number): void {
-  if (a.swing && now - a.swing.start >= a.swing.dur) {
-    a.plant[a.swing.foot] = a.swing.to;
-    a.swing = null;
-  }
-  a.bob = Math.max(0, a.bob - dt * 4);
-}
-
-/** Ground x and lift (m) of a foot right now. */
-function footAt(a: RacerAnim, foot: Foot, now: number): [number, number] {
-  const s = a.swing;
-  if (s && s.foot === foot) {
-    const t = Math.min(1, Math.max(0, (now - s.start) / s.dur));
-    const e = t * t * (3 - 2 * t);
-    return [s.from + (s.to - s.from) * e, Math.sin(Math.PI * t) * 0.22];
-  }
-  return [a.plant[foot], 0];
-}
+// Phase 38: the visual foot animation moved to racers.ts (shared with the flat 2D racers).
+export { animReset, animStep, animUpdate, createRacerAnim, footAt, type RacerAnim } from './racers';
+import { footAt, type RacerAnim } from './racers';
 
 export interface RacerPose {
   side: Side;

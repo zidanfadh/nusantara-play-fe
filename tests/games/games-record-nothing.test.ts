@@ -57,4 +57,17 @@ describe('games record nothing (Phase 17)', () => {
       expect(src, f).not.toMatch(/from\s+['"]react['"]|localStorage|document\.|window\./);
     }
   });
+
+  it('Phase 38: games may read the player character (the Phase 37 choice), and nothing about a game is sent', () => {
+    const allowed = new Set(['@/lib/character/use-character-choice', '@/lib/character/types', '@/lib/character/blink', '@/lib/character/flat', '@/lib/character/flat/render-canvas']);
+    for (const f of GAME_FILES) {
+      const src = readFileSync(join(root, f), 'utf8');
+      for (const m of src.matchAll(/from\s+['"](@\/lib\/character[^'"]*)['"]/g)) expect(allowed.has(m[1]), `${f}: ${m[1]}`).toBe(true);
+    }
+    // The hook reaches the account only to READ the user's own character, only behind NEXT_PUBLIC_CHARACTER_SYNC and a
+    // login; it never receives game data (choose() is called from the character page only).
+    const hook = readFileSync(join(root, 'lib/character/use-character-choice.ts'), 'utf8');
+    expect(hook).toMatch(/const sync = CHARACTER_SYNC && signedIn;/);
+    for (const f of GAME_FILES) expect(readFileSync(join(root, f), 'utf8'), f).not.toMatch(/\bchoose\(|putAccountCharacter/);
+  });
 });
