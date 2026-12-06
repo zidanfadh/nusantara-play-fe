@@ -123,9 +123,9 @@ export function footPart(side: Side, skin: string, style: 'slipper' | 'sandal', 
   if (style === 'slipper') {
     shapes.push(shape(path().M(fx - 5.2, 0).Q(fx - 5.6, y + 1.2, fx, y + 1).Q(fx + 5.6, y + 1.2, fx + 5.2, 0).Z(), colour));
   } else {
-    shapes.push(shape(path().roundRect(fx - 5.4, -1.6, 10.8, 1.8, 0.9), colour));
-    shapes.push(shape(path().ellipse(fx, y + 4.2, 4.2, 2.6), skin));
-    shapes.push(shape(path().roundRect(fx - 4.4, y + 2.6, 8.8, 2.2, 1.1), colour));
+    shapes.push(shape(path().roundRect(fx - 5.8, -1.9, 11.6, 1.9, 0.9), colour));
+    shapes.push(shape(path().ellipse(fx, -3.6, 5, 2.9), skin));
+    shapes.push(shape(path().roundRect(fx - 5, -5.6, 10, 2.3, 1.1), colour));
   }
   return part(`foot${side}`, side === 'L' ? 'footL' : 'footR', 'leg', ...shapes);
 }

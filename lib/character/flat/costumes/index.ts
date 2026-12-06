@@ -4,11 +4,13 @@
  */
 import { JAWA_TENGAH } from './jawa-tengah';
 import { PLAIN } from './plain';
+import { SULAWESI_SELATAN } from './sulawesi-selatan';
 import type { FlatCostume } from './kit';
 
 export const FLAT_COSTUMES: Readonly<Record<string, FlatCostume>> = {
   plain: PLAIN,
   'jawa-tengah': JAWA_TENGAH,
+  'sulawesi-selatan': SULAWESI_SELATAN,
 };
 
 export function flatCostume(province: string): FlatCostume {
