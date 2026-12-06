@@ -43,7 +43,16 @@ export type SoundId =
   // Phase 23 (egrang)
   | 'bamboo'
   | 'batok'
-  | 'thud';
+  | 'thud'
+  // Phase 39 (dapur rasa)
+  | 'sizzle'
+  | 'bubble'
+  | 'crackle'
+  | 'clink'
+  | 'coin'
+  | 'buzz'
+  | 'puff'
+  | 'murmur';
 
 /**
  * A sound and its parameters: `hz` pitch, `notes` chord or arpeggio (Hz), `len` length in seconds (beds,
@@ -680,6 +689,121 @@ export function soundCore() {
     return finish([out], sr, 0.05);
   }
 
+  /**
+   * Phase 39 (Dapur Rasa) kitchen sounds. Sizzle (goreng): bright hiss with a slow flutter and many tiny oil pops,
+   * `len` s, faded in and out (it plays while an item cooks and is faded out when it leaves the stove).
+   */
+  function sizzle(sr: number, len: number, rnd: () => number): Channels {
+    const ph = rnd() * 6;
+    const chs = stereoNoise(sr, len, rnd, (ch) => {
+      filter(ch, sr, 'highpass', 2600, 0.7);
+      filter(ch, sr, 'lowpass', 9500, 0.7);
+      shape(ch, sr, (t) => Math.min(1, t / 0.12) * Math.min(1, Math.max(0, len - t) / 0.3) * (0.5 + 0.25 * Math.sin(t * 7.3 + ph) + 0.15 * Math.sin(t * 13.1 + ph * 2)));
+    });
+    const pops = Math.floor(len * 16);
+    for (let i = 0; i < pops; i += 1) {
+      const at = rnd() * Math.max(0.01, len - 0.4) + 0.1;
+      mix(chs[i % 2], burst(sr, rnd, 0.02, 2600 + rnd() * 3200, 2.2, 0.003), 0.6 + rnd() * 0.8, at, sr);
+    }
+    return finish(chs, sr, 0.2);
+  }
+
+  /** Bubbling pot (rebus / kukus): a low rumble and many little rising blips. */
+  function bubble(sr: number, len: number, rnd: () => number): Channels {
+    const out = samples(sr, len);
+    mix(out, filter(noise(out.length, rnd), sr, 'lowpass', 320, 0.7), 0.35);
+    const n = Math.floor(len * 10);
+    for (let i = 0; i < n; i += 1) {
+      const at = rnd() * Math.max(0.01, len - 0.15);
+      const f0 = 280 + rnd() * 520;
+      mix(out, glide(sr, 0.07, (t) => f0 * (1 + t * 16), ad(0.004, 0.025)), 0.35 + rnd() * 0.45, at, sr);
+    }
+    shape(out, sr, (t) => Math.min(1, t / 0.2) * Math.min(1, Math.max(0, len - t) / 0.3));
+    return finish([out], sr, 0.2);
+  }
+
+  /** Crackle (bakar): a soft charcoal roar with random sharp crackles. */
+  function crackle(sr: number, len: number, rnd: () => number): Channels {
+    const ph = rnd() * 5;
+    const chs = stereoNoise(sr, len, rnd, (ch) => {
+      filter(ch, sr, 'lowpass', 700, 0.6);
+      shape(ch, sr, (t) => 0.45 * Math.min(1, t / 0.2) * Math.min(1, Math.max(0, len - t) / 0.3) * (0.75 + 0.25 * Math.sin(t * 3.1 + ph)));
+    });
+    const n = Math.floor(len * 11);
+    for (let i = 0; i < n; i += 1) {
+      const at = rnd() * Math.max(0.01, len - 0.4) + 0.1;
+      mix(chs[i % 2], burst(sr, rnd, 0.012, 1500 + rnd() * 2800, 3, 0.0018), 0.9 + rnd() * 0.9, at, sr);
+    }
+    return finish(chs, sr, 0.2);
+  }
+
+  /** Plate clink: an item landing on an enamel plate (bright, short, two metallic modes). */
+  function clink(sr: number, v: number, rnd: () => number): Channels {
+    const f = 2300 + v * 260 + rnd() * 80;
+    const out = samples(sr, 0.25);
+    addMode(out, sr, f, 1, 0.05, 0, 0.0004);
+    addMode(out, sr, f * 1.73, 0.45, 0.03, 0, 0.0004);
+    addMode(out, sr, 1180 + v * 60, 0.3, 0.04, 0, 0.0008);
+    mix(out, burst(sr, rnd, 0.015, 4000, 2, 0.002), 0.35);
+    return finish([out], sr, 0.03);
+  }
+
+  /** Coins: three quick bright metallic taps, a little higher each time. */
+  function coin(sr: number, rnd: () => number): Channels {
+    const out = samples(sr, 0.5);
+    for (let k = 0; k < 3; k += 1) {
+      const f = 3150 + k * 260 + rnd() * 60;
+      addMode(out, sr, f, 0.9, 0.06, k * 0.065, 0.0004);
+      addMode(out, sr, f * 1.5, 0.35, 0.04, k * 0.065, 0.0004);
+    }
+    return finish([out], sr, 0.05);
+  }
+
+  /** A soft "wrong" buzz: two detuned low tones through a lowpass, short and gentle. */
+  function buzz(sr: number): Channels {
+    const len = 0.42;
+    const out = samples(sr, len);
+    for (const f of [146, 152]) {
+      let ph = 0;
+      for (let i = 0; i < out.length; i += 1) {
+        ph += f / sr;
+        out[i] += 0.5 * (2 * (ph - Math.floor(ph)) - 1);
+      }
+    }
+    filter(out, sr, 'lowpass', 900, 0.7);
+    shape(out, sr, (t) => Math.min(1, t / 0.02) * Math.max(0, 1 - t / len));
+    return finish([out], sr, 0.05);
+  }
+
+  /** Puff: a burnt item smoking out (a soft noise breath sweeping down). */
+  function puff(sr: number, rnd: () => number): Channels {
+    const len = 0.6;
+    const out = noise(Math.ceil(len * sr), rnd);
+    filter(out, sr, 'lowpass', (t) => 1400 * Math.exp(-t / 0.25) + 180, 0.8);
+    shape(out, sr, ad(0.03, 0.17));
+    return finish([out], sr, 0.05);
+  }
+
+  /**
+   * Warung murmur (ambience): several low "voices", noise through moving formant bands with a syllable-like
+   * amplitude (3 to 6 Hz), no words; `len` s, faded at both ends so copies can overlap.
+   */
+  function murmur(sr: number, len: number, rnd: () => number): Channels {
+    const chs: Channels = [samples(sr, len), samples(sr, len)];
+    for (let v = 0; v < 6; v += 1) {
+      const f0 = 320 + rnd() * 420;
+      const rate = 3 + rnd() * 3;
+      const ph = rnd() * 6;
+      const voice = noise(chs[0].length, rnd);
+      filter(voice, sr, 'bandpass', (t) => f0 * (1 + 0.25 * Math.sin(t * 1.7 + ph)), 4);
+      shape(voice, sr, (t) => Math.max(0, Math.sin(t * rate * Math.PI + ph)) * (0.5 + 0.5 * Math.sin(t * 0.37 + ph)));
+      mix(chs[v % 2], voice, 0.6);
+      mix(chs[(v + 1) % 2], voice, 0.25);
+    }
+    for (const ch of chs) shape(ch, sr, swell(len, 1, 1));
+    return finish(chs, sr, 0.3);
+  }
+
   /** UI tick: a tiny bright click. */
   function tick(sr: number): Channels {
     const out = samples(sr, 0.06);
@@ -694,7 +818,7 @@ export function soundCore() {
    * browser resamples every buffer to the output rate when it plays.
    */
   function rateFor(id: SoundId, base: number): number {
-    return id === 'pad' || id === 'drone' || id === 'gong' || id === 'wind' || id === 'gust' || id === 'swell' || id === 'gasing' ? base / 2 : base;
+    return id === 'pad' || id === 'drone' || id === 'gong' || id === 'wind' || id === 'gust' || id === 'swell' || id === 'gasing' || id === 'murmur' || id === 'bubble' ? base / 2 : base;
   }
 
   /** Renders a sound at sample rate `sr`. Deterministic: the random numbers are seeded from its key. */
@@ -756,6 +880,22 @@ export function soundCore() {
         return batokTok(sr, ref.v || 0, rnd);
       case 'thud':
         return thud(sr, ref.v || 0, rnd);
+      case 'sizzle':
+        return sizzle(sr, len, rnd);
+      case 'bubble':
+        return bubble(sr, len, rnd);
+      case 'crackle':
+        return crackle(sr, len, rnd);
+      case 'clink':
+        return clink(sr, ref.v || 0, rnd);
+      case 'coin':
+        return coin(sr, rnd);
+      case 'buzz':
+        return buzz(sr);
+      case 'puff':
+        return puff(sr, rnd);
+      case 'murmur':
+        return murmur(sr, len, rnd);
       default:
         return tick(sr);
     }

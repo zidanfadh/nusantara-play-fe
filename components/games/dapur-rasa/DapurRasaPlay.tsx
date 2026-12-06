@@ -158,6 +158,8 @@ export function DapurRasaPlay({ settings, seed, character, reducedMotion, debug,
     let dpr = 1;
     let dark = isDarkTheme();
     let autoplay: ((g: Readonly<GameState>) => Input[]) | null = null;
+    // ?debug=1: the round's events, for the offline WAV render
+    const record: { t: number; event: GameEvent }[] = [];
 
     const drawStatic = () => {
       bctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -197,6 +199,7 @@ export function DapurRasaPlay({ settings, seed, character, reducedMotion, debug,
     };
     const handle = (e: GameEvent) => {
       sound.current?.event(e, s);
+      if (debug) record.push({ t: s.time, event: e });
       switch (e.type) {
         case 'arrive':
           say(ANNOUNCE.arrive(e.seat, dishName(menu.province, e.customer.dish), recipeText(menu.province, e.customer.dish), e.customer.special, e.customer.costume !== menu.province));
@@ -365,11 +368,22 @@ export function DapurRasaPlay({ settings, seed, character, reducedMotion, debug,
           skipTo: (t: number) => {
             while (s.time < t && !s.over) {
               const inputs = autoplay ? autoplay(s) : [];
-              for (const e of stepGame(s, inputs)) if (e.type === 'over' || e.type === 'jamSibuk') handle(e);
+              for (const e of stepGame(s, inputs)) {
+                if (e.type === 'over' || e.type === 'jamSibuk') handle(e);
+                else record.push({ t: s.time, event: e });
+              }
             }
           },
           fps: () => (fpsTimes.length > 1 ? ((fpsTimes.length - 1) * 1000) / (fpsTimes[fpsTimes.length - 1] - fpsTimes[0]) : 0),
           layout: () => L,
+          /** Offline WAV of the round so far (base64, 48 kHz stereo; WAV time 0 = the round's start). */
+          renderWav: async () => {
+            const [{ renderOffline, toBase64 }, { roundCueSheet, dapurSoundList }] = await Promise.all([import('@/lib/audio/offline'), import('@/lib/games/dapur-rasa/sound')]);
+            const cues = roundCueSheet(record, menu.stations, starsFor(s.score, s.difficulty, s.served.length));
+            const seconds = Math.max(5, (cues.length ? cues[cues.length - 1].at / 1000 : s.time) + 6);
+            const out = await renderOffline({ cues, sounds: dapurSoundList(menu.stations), seconds });
+            return { wav: toBase64(out.wav), seconds, cues: out.cues, peakVoices: out.peakVoices };
+          },
         }
       : null;
     if (hook) (window as unknown as { __nlDapur?: unknown }).__nlDapur = hook;

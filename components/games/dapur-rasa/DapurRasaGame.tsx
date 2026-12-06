@@ -52,7 +52,7 @@ export function DapurRasaGame() {
   const [rulesOpen, setRulesOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [withTutorial, setWithTutorial] = useState(false);
-  const sound = useDapurSound();
+  const sound = useDapurSound(MENUS[phase === 'play' ? running.province : settings.province].stations);
 
   const setSettings = (s: DapurSettings) => {
     setSettingsState(s);
