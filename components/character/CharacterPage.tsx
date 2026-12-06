@@ -12,7 +12,7 @@ import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { ChevronLeft } from 'lucide-react';
-import { CharacterBadge } from './CharacterBadge';
+import { FlatCharacter } from './FlatCharacter';
 // Phase 38 (owner): the province name in plain Cinzel, as in the design PDF.
 import { cinzel } from './cinzel';
 import { CHARACTER_PAGE_COLORS, CHARACTER_TEXT } from '@/lib/character/page';
@@ -73,7 +73,8 @@ function GenderGroup({ value, skinTone, onChange }: { value: Gender; skinTone: S
               className={`flex h-20 w-20 items-center justify-center overflow-hidden rounded-full border-4 transition peer-focus-visible:ring-4 peer-focus-visible:ring-focus-ring sm:h-24 sm:w-24 ${checked ? '' : 'grayscale'}`}
               style={checked ? { borderColor: CHARACTER_PAGE_COLORS.ring, backgroundColor: CHARACTER_PAGE_COLORS.ring } : { borderColor: '#7A7570', backgroundColor: '#8A8580' }}
             >
-              <CharacterBadge gender={g.id} skinTone={skinTone} className="mt-3 h-full w-full" />
+              {/* Phase 38: the flat 2D character in the plain white T-shirt (as the design's avatars). */}
+              <FlatCharacter province="plain" gender={g.id} skinTone={skinTone} crop="bust" className="mt-2 h-full w-full" />
             </span>
             <span className={`text-sm font-medium ${checked ? 'text-primary-text' : 'text-text-muted'}`}>{g.label}</span>
           </label>
@@ -178,7 +179,8 @@ export function CharacterPage() {
               )}
               {still && (
                 <div className="absolute inset-0 flex items-center justify-center" data-testid="character-still">
-                  <CharacterBadge gender={choice.gender} skinTone={choice.skinTone} province={province} className="w-4/5" />
+                  {/* Phase 38: the flat 2D character (whole figure) instead of the Phase 37 head badge. */}
+                  <FlatCharacter province={province} gender={choice.gender} skinTone={choice.skinTone} pose="reference" className="h-[90%] w-auto" />
                 </div>
               )}
             </div>
