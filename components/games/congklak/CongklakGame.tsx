@@ -10,6 +10,7 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { ArrowLeft, BookOpen, FastForward, RotateCcw, Settings2 } from 'lucide-react';
+import { useCharacterChoice } from '@/lib/character/use-character-choice';
 import type { AiClient } from '@/lib/games/congklak/ai-client';
 import { createAiClient } from '@/lib/games/congklak/ai-client';
 import { describeMove, playerNames, resultHeading, turnText } from '@/lib/games/congklak/announce';
@@ -30,6 +31,7 @@ import {
   type Player,
 } from '@/lib/games/congklak/state';
 import { useReducedMotion } from '@/lib/jelajah/use-reduced-motion';
+import { BoardPlayer, boardPlayerLooks, type BoardReaction } from './BoardPlayers';
 import { CongklakBoard, type HandView } from './CongklakBoard';
 import { RulesSheet } from './RulesSheet';
 import { NO_DATA_NOTE, StartScreen, type Starter } from './StartScreen';
@@ -53,7 +55,18 @@ interface Animation {
   captureFlash: number[];
   timer: number | null;
   done: () => void;
+  /** Phase 40: who is sowing (the characters' reactions). */
+  mover: Player;
 }
+
+/** Phase 40: a held reaction of the characters ("Tembak!", "Main lagi!") until `until` (ms, performance.now). */
+interface HeldReaction {
+  r: [BoardReaction | null, BoardReaction | null];
+  until: number;
+}
+
+/** How long "Tembak!" / "Main lagi!" stay (ms). */
+const REACTION_MS = 1400;
 
 /** Minimum "thinking" time of the computer, so its moves are readable. */
 const THINK_MS = { normal: 550, cepat: 300, tanpa: 250 } as const;
@@ -106,6 +119,12 @@ export function CongklakGame() {
   const [selected, setSelected] = useState<number | null>(null);
   /** The settings of the running game (changing the start screen never affects it). */
   const [running, setRunning] = useState<CongklakSettings>(settings);
+  // Phase 40: the players as flat 2D characters beside the board (BoardPlayers.tsx)
+  const { choice: character } = useCharacterChoice();
+  const [gameSeed, setGameSeed] = useState(0);
+  const looks = useMemo(() => boardPlayerLooks(character, gameSeed), [character, gameSeed]);
+  const [held, setHeld] = useState<HeldReaction>({ r: [null, null], until: 0 });
+  const heldTimer = useRef<number | null>(null);
 
   const gameRef = useRef(game);
   const anim = useRef<Animation | null>(null);
@@ -131,9 +150,18 @@ export function CongklakGame() {
       ai.current = null;
       if (anim.current?.timer) window.clearTimeout(anim.current.timer);
       if (endTimer.current) window.clearTimeout(endTimer.current);
+      if (heldTimer.current) window.clearTimeout(heldTimer.current);
     },
     [],
   );
+
+  /** Phase 40: show a reaction for REACTION_MS ("Tembak!" for the capturer, surprise for the other). */
+  const react = useCallback((mover: Player, kind: 'capture' | 'extra') => {
+    const r: HeldReaction['r'] = kind === 'capture' ? (mover === 0 ? ['capture', 'surprised'] : ['surprised', 'capture']) : mover === 0 ? ['extra', null] : [null, 'extra'];
+    setHeld({ r, until: performance.now() + REACTION_MS });
+    if (heldTimer.current) window.clearTimeout(heldTimer.current);
+    heldTimer.current = window.setTimeout(() => setHeld({ r: [null, null], until: 0 }), REACTION_MS);
+  }, []);
 
   const finishAnimation = useCallback(() => {
     const a = anim.current;
@@ -162,13 +190,15 @@ export function CongklakGame() {
       flash = [e.pit, e.opposite, e.store];
       a.captureFlash = [e.pit, e.opposite, e.store];
     } else if (e.type === 'sweep') flash = [...e.pits, e.store];
+    if (e.type === 'capture') react(a.mover, 'capture');
+    else if (e.type === 'extra-turn') react(a.mover, 'extra');
     const pits = a.pits;
     const captureFlash = a.captureFlash;
     setView((v) => ({ pits, hand, flash, flashKey: v.flashKey + 1, captureFlash }));
     const delay = eventDelayMs(e, a.sown, running.speed);
     if (delay === 0) step();
     else a.timer = window.setTimeout(step, delay);
-  }, [finishAnimation, running.speed]);
+  }, [finishAnimation, running.speed, react]);
 
   const playMove = useCallback(
     (hole: number) => {
@@ -197,6 +227,9 @@ export function CongklakGame() {
       };
       setMessage('');
       if (instant) {
+        // no animation: the reactions at once
+        if (result.events.some((e) => e.type === 'capture')) react(current.toMove, 'capture');
+        else if (result.events.some((e) => e.type === 'extra-turn')) react(current.toMove, 'extra');
         setView((v) => ({
           pits: [...result.state.pits],
           hand: null,
@@ -216,11 +249,12 @@ export function CongklakGame() {
         captureFlash: [],
         timer: null,
         done,
+        mover: current.toMove,
       };
       setView((v) => ({ ...v, captureFlash: [] }));
       step();
     },
-    [instant, names, step],
+    [instant, names, step, react],
   );
 
   const playPit = useCallback(
@@ -254,6 +288,8 @@ export function CongklakGame() {
       const first: Player = starter === 'pertama' ? 0 : starter === 'kedua' ? 1 : Math.random() < 0.5 ? 0 : 1;
       const initial = createInitialState(first);
       gameRef.current = initial;
+      setGameSeed(Math.floor(Math.random() * 2147483647));
+      setHeld({ r: [null, null], until: 0 });
       setRunning(s);
       setGame(initial);
       setView((v) => ({ pits: [...initial.pits], hand: null, flash: [], flashKey: v.flashKey + 1, captureFlash: [] }));
@@ -302,6 +338,18 @@ export function CongklakGame() {
   }
 
   const toMove = game.toMove;
+  const sowFrame: BoardReaction = view.flashKey % 2 ? 'sowA' : 'sowB';
+  const mover = anim.current?.mover ?? null;
+  /** Phase 40: what each character does now (BoardPlayers.tsx). */
+  const reactionOf = (p: Player): BoardReaction => {
+    if (game.over && !animating && game.winner !== null) return game.winner === 'draw' ? 'draw' : game.winner === p ? 'win' : 'lose';
+    const h = held.r[p];
+    if (h) return h;
+    if (animating && mover === p) return sowFrame;
+    if (!animating && !game.over && toMove === p) return 'turn';
+    return 'idle';
+  };
+  const turnOf = (p: Player) => !game.over && !animating && toMove === p;
   let status: string;
   if (animating) status = 'Menabur…';
   else if (phase === 'end' || game.over) status = 'Permainan selesai';
@@ -381,7 +429,9 @@ export function CongklakGame() {
         <span className={!game.over && !animating && toMove === 1 ? 'text-foreground' : 'text-primary-text'}>{status}</span>
       </p>
 
-      <div className="relative mt-1 min-h-0 flex-1">
+      <div className="relative mt-1 flex min-h-0 flex-1 items-stretch gap-1 sm:gap-2">
+        <BoardPlayer look={looks[1]} name={names[1]} reaction={reactionOf(1)} active={turnOf(1)} left />
+        <div className="relative min-h-0 min-w-0 flex-1">
         <CongklakBoard
           geometry={geometry}
           pits={view.pits}
@@ -397,41 +447,44 @@ export function CongklakGame() {
           captureFlash={view.captureFlash}
           reducedMotion={reducedMotion}
         />
+        {/* Phase 40: the result covers the board only, so the characters' win / lose reactions stay in view */}
+          {phase === 'end' && game.winner !== null && (
+            <div className="absolute inset-0 flex items-center justify-center bg-background/70 p-2 backdrop-blur-sm sm:p-4" data-testid="congklak-end">
+              <section className="w-full max-w-sm rounded-2xl border border-border bg-card p-4 text-center text-card-foreground shadow-xl sm:p-5" aria-labelledby="congklak-result">
+                <h2 id="congklak-result" ref={endHeadingRef} tabIndex={-1} className="text-2xl font-extrabold text-primary-text outline-none">
+                  {resultHeading(game.winner, names, running.mode)}
+                </h2>
+                <p className="mt-2 text-sm text-muted-foreground">
+                  {names[0]} {s0} biji · {names[1]} {s1} biji
+                </p>
+                <div className="mt-4 flex flex-col gap-2">
+                  <button
+                    type="button"
+                    onClick={() => startGame(running)}
+                    data-testid="congklak-main-lagi"
+                    className="rounded-xl bg-primary px-5 py-3 font-bold text-primary-foreground hover:bg-primary/90 focus:outline-none focus-visible:ring-4 focus-visible:ring-ring"
+                  >
+                    Main lagi
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPhase('start')}
+                    className="rounded-xl border border-border px-5 py-2.5 font-semibold hover:bg-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    Ubah pengaturan
+                  </button>
+                  {back && (
+                    <Link href={back.href} className="rounded-xl px-5 py-2 text-sm font-semibold text-muted-foreground hover:bg-muted hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                      {back.label}
+                    </Link>
+                  )}
+                </div>
+              </section>
+            </div>
+          )}
+        </div>
+        <BoardPlayer look={looks[0]} name={names[0]} reaction={reactionOf(0)} active={turnOf(0)} left={false} />
 
-        {phase === 'end' && game.winner !== null && (
-          <div className="absolute inset-0 flex items-center justify-center bg-background/70 p-4 backdrop-blur-sm" data-testid="congklak-end">
-            <section className="w-full max-w-sm rounded-2xl border border-border bg-card p-5 text-center text-card-foreground shadow-xl" aria-labelledby="congklak-result">
-              <h2 id="congklak-result" ref={endHeadingRef} tabIndex={-1} className="text-2xl font-extrabold text-primary-text outline-none">
-                {resultHeading(game.winner, names, running.mode)}
-              </h2>
-              <p className="mt-2 text-sm text-muted-foreground">
-                {names[0]} {s0} biji · {names[1]} {s1} biji
-              </p>
-              <div className="mt-4 flex flex-col gap-2">
-                <button
-                  type="button"
-                  onClick={() => startGame(running)}
-                  data-testid="congklak-main-lagi"
-                  className="rounded-xl bg-primary px-5 py-3 font-bold text-primary-foreground hover:bg-primary/90 focus:outline-none focus-visible:ring-4 focus-visible:ring-ring"
-                >
-                  Main lagi
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setPhase('start')}
-                  className="rounded-xl border border-border px-5 py-2.5 font-semibold hover:bg-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                >
-                  Ubah pengaturan
-                </button>
-                {back && (
-                  <Link href={back.href} className="rounded-xl px-5 py-2 text-sm font-semibold text-muted-foreground hover:bg-muted hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-                    {back.label}
-                  </Link>
-                )}
-              </div>
-            </section>
-          </div>
-        )}
       </div>
 
       <div className="mt-1 flex min-h-[2.75rem] items-center gap-2">

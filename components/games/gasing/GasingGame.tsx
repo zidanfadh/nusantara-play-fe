@@ -10,6 +10,7 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useState, useSyncExternalStore } from 'react';
 import { ArrowLeft, BookOpen, Info, RotateCcw, Settings2 } from 'lucide-react';
+import { useCharacterChoice } from '@/lib/character/use-character-choice';
 import { backLinkFor } from '@/lib/games/gasing/from-link';
 import { loadSettings, saveSettings, type GasingSettings } from '@/lib/games/gasing/settings';
 import { GAME_TITLE, UI } from '@/lib/games/gasing/texts';
@@ -32,6 +33,8 @@ export function GasingGame() {
   const back = backLinkFor(params.get('from'));
   const debug = params.get('debug') === '1';
   const reducedMotion = useReducedMotion();
+  // Phase 40: the player's flat 2D character beside the arena (the default one when nothing is saved)
+  const { choice: character } = useCharacterChoice();
   // Settings come from localStorage, so the page renders only after hydration (like congklak).
   const mounted = useSyncExternalStore(noopSubscribe, () => true, () => false);
 
@@ -122,6 +125,7 @@ export function GasingGame() {
         key={seed}
         settings={running}
         seed={seed}
+        character={character}
         reducedMotion={reducedMotion}
         debug={debug}
         dialogOpen={rulesOpen || aboutOpen}
