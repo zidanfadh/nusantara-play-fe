@@ -122,12 +122,13 @@ export function weave(id: string, colours: readonly string[], stud: string, scal
 }
 
 /** A simple two-tone check (Kepulauan Riau's provisional sarong). */
-export function check(id: string, bg: string, line: string): PatternDef {
+export function check(id: string, bg: string, line: string, scale = 0.7): PatternDef {
   return {
     id,
     w: 7,
     h: 7,
     bg,
+    scale,
     shapes: [
       { d: d(path().rect(0, 2.5, 7, 1.6)), fill: line },
       { d: d(path().rect(2.5, 0, 1.6, 7)), fill: line },

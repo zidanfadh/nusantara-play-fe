@@ -41,7 +41,9 @@ describe('flat 2D costumes (Phase 38)', () => {
       const b = buildFlatCharacter({ province, gender: g.id, skinTone: 2, headwearTint: 'alt' });
       const svgA = flatCharacterSvg(a, referencePose());
       const svgB = flatCharacterSvg(b, referencePose());
-      expect(svgA).not.toBe(svgB);
+      // Costumes without headwear (Kepulauan Riau's provisional outfit) have nothing to tint.
+      if (a.parts.some((p) => p.layer === 'headwear')) expect(svgA).not.toBe(svgB);
+      else expect(svgA).toBe(svgB);
       const top = (ch: typeof a) => ch.parts.find((p) => p.id === 'top')!.shapes.map((s) => JSON.stringify(s.fill));
       expect(top(a)).toEqual(top(b));
     }
@@ -51,6 +53,14 @@ describe('flat 2D costumes (Phase 38)', () => {
     const ch = buildFlatCharacter({ province: 'tidak-ada', gender: 'laki-laki', skinTone: 1 });
     expect(ch.parts.find((p) => p.id === 'top')).toBeTruthy();
     expect(ch.provisional).toBe(false);
+  });
+
+  it('every province with a character has a 2D costume; Kepulauan Riau is provisional like in 3D', () => {
+    for (const p of CHARACTER_PROVINCES) {
+      expect(FLAT_COSTUMES[p.slug], p.slug).toBeTruthy();
+      const ch = buildFlatCharacter({ province: p.slug, gender: 'perempuan', skinTone: 3 });
+      expect(ch.provisional).toBe(!!p.provisional);
+    }
   });
 
   it('known province slugs only', () => {
