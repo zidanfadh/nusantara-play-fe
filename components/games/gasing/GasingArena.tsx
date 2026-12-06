@@ -618,7 +618,7 @@ export function GasingArena({ settings, seed, character, reducedMotion, debug, d
   );
 
   const dots = (
-    <div className="flex items-center justify-center gap-1.5" aria-label={ui ? `${UI.roundOf(ui.round)}. ${matchSummary(ui.wins)}` : undefined} data-testid="gasing-round-dots">
+    <div className="flex items-center justify-center gap-1.5" role="img" aria-label={ui ? `${UI.roundOf(ui.round)}. ${matchSummary(ui.wins)}` : undefined} data-testid="gasing-round-dots">
       {Array.from({ length: 3 }, (_, i) => {
         const r = ui?.results.filter((x) => x.winner !== 'draw')[i];
         const bg = r ? (r.winner === 0 ? SWATCH_CSS[0] : SWATCH_CSS[1]) : undefined;
@@ -670,7 +670,8 @@ export function GasingArena({ settings, seed, character, reducedMotion, debug, d
           <div className="pointer-events-none absolute left-2 top-2" data-testid="gasing-banner">
             <span
               className="rounded-full px-3 py-1 text-sm font-bold text-white shadow"
-              style={{ background: bannerSide === 0 ? TOP_STYLES[0].band1 : bannerSide === 1 ? TOP_STYLES[1].band1 : 'rgba(30,20,10,0.7)' }}
+              // Phase 40 (axe, existing): the player's red darkened for white text (#A8321F, 6:1); the tops keep their colours
+              style={{ background: bannerSide === 0 ? '#A8321F' : bannerSide === 1 ? TOP_STYLES[1].band1 : 'rgba(30,20,10,0.7)' }}
             >
               {banner}
             </span>
