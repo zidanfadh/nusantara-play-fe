@@ -8,7 +8,20 @@ import type { FaceFrame } from '../blink';
 import { footPart, hairParts, handPart, headParts, lowerSleeve, neckPart, part, shape, shinPart, thighPart, upperSleeve } from './body';
 import { flatCostume } from './costumes';
 import { faceShapes } from './face';
+import { unionBox } from './path';
 import type { Expression, FlatCharacter, FlatCharacterSpec, Part, Shape } from './types';
+
+/** Consecutive shapes with the same paint drawn as one (one fill instead of several; the order is unchanged). */
+export function mergeShapes(shapes: readonly Shape[]): Shape[] {
+  const out: Shape[] = [];
+  const same = (a: Shape['fill'], b: Shape['fill']) => (typeof a === 'string' || typeof b === 'string' ? a === b : a.pattern === b.pattern);
+  for (const s of shapes) {
+    const last = out[out.length - 1];
+    if (last && same(last.fill, s.fill)) out[out.length - 1] = { d: last.d + s.d, fill: last.fill, box: unionBox(last.box, s.box) };
+    else out.push(s);
+  }
+  return out;
+}
 
 export function buildFlatCharacter(spec: FlatCharacterSpec): FlatCharacter {
   const skin = skinHex(spec.skinTone);
@@ -29,6 +42,7 @@ export function buildFlatCharacter(spec: FlatCharacterSpec): FlatCharacter {
     parts.push(footPart(side, skin, c.feet.style, c.feet.colour));
   }
   parts.push(...c.parts);
+  for (const p of parts) p.shapes = mergeShapes(p.shapes);
   const cache = new Map<string, Shape[]>();
   return {
     spec,
@@ -42,7 +56,7 @@ export function buildFlatCharacter(spec: FlatCharacterSpec): FlatCharacter {
       const key = `${expression}:${frame}`;
       let shapes = cache.get(key);
       if (!shapes) {
-        shapes = faceShapes(expression, frame, skin, spec.gender);
+        shapes = mergeShapes(faceShapes(expression, frame, skin, spec.gender));
         cache.set(key, shapes);
       }
       return shapes;

@@ -22,6 +22,8 @@ import {
   type FlatPose,
 } from '@/lib/character/flat';
 import { apply } from '@/lib/character/flat/skeleton';
+import { faceShapes } from '@/lib/character/flat/face';
+import { mergeShapes } from '@/lib/character/flat/build';
 
 /** A canvas context that only records what the renderer does (node has no canvas). */
 function fakeCtx() {
@@ -136,12 +138,17 @@ describe('flat 2D characters: body, face and skin tones (Phase 38)', () => {
   it('every expression and blink frame gives a face; the blink closes the eyes', () => {
     const ch = buildFlatCharacter({ province: 'plain', gender: 'perempuan', skinTone: 4 });
     for (const e of EXPRESSIONS) {
-      for (const f of [0, 1, 2] as FaceFrame[]) expect(ch.face(e, f).length).toBeGreaterThan(3);
+      for (const f of [0, 1, 2] as FaceFrame[]) {
+        expect(faceShapes(e, f, ch.skin, 'perempuan').length).toBeGreaterThan(3);
+        expect(ch.face(e, f).length).toBeGreaterThan(0);
+      }
     }
-    const whites = (f: FaceFrame) => ch.face('neutral', f).filter((s) => s.fill === '#FBF7F2').length;
+    // Raw shapes (the character merges same-colour neighbours for drawing).
+    const whites = (f: FaceFrame) => faceShapes('neutral', f, ch.skin, 'perempuan').filter((s) => s.fill === '#FBF7F2').length;
     expect(whites(0)).toBe(2);
     expect(whites(1)).toBe(2);
     expect(whites(2)).toBe(0);
+    expect(ch.face('neutral', 2).some((s) => s.fill === '#FBF7F2')).toBe(false);
     // Expressions differ from each other and the cache returns the same shapes.
     const keys = EXPRESSIONS.map((e) => ch.face(e, 0).map((s) => s.d).join('|'));
     expect(new Set(keys).size).toBe(EXPRESSIONS.length);
@@ -219,6 +226,67 @@ describe('flat 2D characters: renderers (Phase 38)', () => {
     expect(calls.fill - before).toBe(shapes);
     // The context's transform is restored after drawing.
     expect(ctx.getTransform()).toMatchObject({ a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 });
+  });
+
+  it('merges only neighbouring shapes of the same paint, keeping the order', () => {
+    const box = { x0: 0, y0: 0, x1: 1, y1: 1 };
+    const m = mergeShapes([
+      { d: 'A', fill: '#111111', box },
+      { d: 'B', fill: '#111111', box },
+      { d: 'C', fill: '#222222', box },
+      { d: 'D', fill: '#111111', box },
+      { d: 'E', fill: { pattern: 'p' }, box },
+      { d: 'F', fill: { pattern: 'p' }, box },
+    ]);
+    expect(m.map((s) => s.d)).toEqual(['AB', 'C', 'D', 'EF']);
+  });
+
+  it('figure cache: a held pose is drawn as ONE image; moving limbs keep the head and torso as cached images', () => {
+    const ch = buildFlatCharacter({ province: 'jawa-tengah', gender: 'laki-laki', skinTone: 3 });
+    const cache = createFlatCanvasCache({ bitmap: true });
+    cache.makePath = fakePath;
+    const made: { w: number; h: number }[] = [];
+    const g = { ...fakeCtx().ctx, clearRect: () => {} } as unknown as CanvasRenderingContext2D;
+    (globalThis as unknown as { OffscreenCanvas: unknown }).OffscreenCanvas = class {
+      width: number;
+      height: number;
+      constructor(w: number, h: number) {
+        this.width = w;
+        this.height = h;
+        made.push({ w, h });
+      }
+      getContext() {
+        return g;
+      }
+    };
+    try {
+      const { ctx, calls } = fakeCtx();
+      const still = standPose();
+      drawFlatCharacter(ctx, ch, still, { x: 0, y: 0, scale: 2 }, cache);
+      // First frame of a pose: drawn in layers (the static runs become images, the limbs are filled).
+      expect(cache.rebuilds).toBe(0);
+      const fillsMoving = calls.fill;
+      expect(fillsMoving).toBeGreaterThan(0);
+      drawFlatCharacter(ctx, ch, still, { x: 0, y: 0, scale: 2 }, cache);
+      expect(cache.rebuilds).toBe(1);
+      const before = { fill: calls.fill, img: calls.drawImage };
+      drawFlatCharacter(ctx, ch, still, { x: 30, y: 10, scale: 2, rot: 0.2 }, cache);
+      // Held pose: exactly one image, no path fill (moving and rotating the figure does not redraw it).
+      expect(calls.fill - before.fill).toBe(0);
+      expect(calls.drawImage - before.img).toBe(1);
+      expect(cache.rebuilds).toBe(1);
+      // A step: only the limbs change; the static runs are reused (no new offscreen canvas).
+      const n = made.length;
+      const step = standPose();
+      step.angles = { ...step.angles, thighL: 0.3, upperArmR: 0.5 };
+      drawFlatCharacter(ctx, ch, step, { x: 0, y: 0, scale: 2 }, cache);
+      expect(made.length).toBe(n);
+      // A blink changes the face: the head run is redrawn.
+      drawFlatCharacter(ctx, ch, { ...step, blink: 2 }, { x: 0, y: 0, scale: 2 }, cache);
+      expect(made.length).toBeGreaterThan(n);
+    } finally {
+      delete (globalThis as unknown as { OffscreenCanvas?: unknown }).OffscreenCanvas;
+    }
   });
 
   it('places the figure: the ground point at (x, y), mirrored with flip, scaled', () => {

@@ -64,7 +64,7 @@ export function createRacerLooks(variant: Variant, choice: CharacterChoice): [Ra
   const province = VARIANT_PROVINCE[variant];
   const mk = (gender: Gender, skinTone: SkinToneId, tint: 'default' | 'alt', seed: number): RacerLook => ({
     character: buildFlatCharacter({ province, gender, skinTone, headwearTint: tint }),
-    cache: createFlatCanvasCache({ sprites: true }),
+    cache: createFlatCanvasCache({ bitmap: true }),
     blink: createBlink(seed),
     frame: 0,
   });
@@ -315,7 +315,9 @@ export function drawFlatRacer(ctx: Ctx, d: DrawRacerInput): void {
   let fp: FlatPose;
   if (pose.outcome === 'won') fp = cheerPose(d.real);
   else if (pose.outcome === 'lost') fp = disappointedPose(d.real);
-  else fp = { angles: { torso: bambu ? 0 : -anim.bob * 0.04 } };
+  // The torso stays still while racing (the renderer keeps the head and torso as cached bitmaps then); the lean of a
+  // step is the whole-figure rotation (bodyMotion).
+  else fp = { angles: {} };
   fp.expression = exp;
   fp.blink = exp === 'happy' ? 0 : look.frame;
   const back: Foot = anim.swing ? otherFoot(anim.swing.foot) : 'L';
