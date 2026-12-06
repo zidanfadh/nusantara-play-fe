@@ -124,11 +124,16 @@ function buildTicket(menu: MenuDef, c: Customer, w: number, h: number, px: numbe
   const inset = c.special ? 4 : 2;
   // the name across the top
   const fs = Math.max(10, Math.min(14, w * 0.11, h * 0.17));
+  // special customer / guest badge on the top right corner: the name keeps clear of it
+  const badge = c.special ? '★' : c.costume !== menu.province ? 'Tamu' : null;
+  ctx.font = `800 ${Math.max(9, fs * 0.75)}px ${FONT}`;
+  const badgeW = badge ? (ctx.measureText?.(badge).width ?? badge.length * 7) + 10 : 0;
   ctx.fillStyle = INK;
   ctx.font = `800 ${fs}px ${FONT}`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'top';
-  ctx.fillText(dishName(menu.province, dish.id), w / 2, inset + 3, w - 2 * inset - 6);
+  const nameRoom = w - 2 * inset - 6 - (badge ? badgeW + 2 : 0);
+  ctx.fillText(dishName(menu.province, dish.id), inset + 3 + nameRoom / 2, inset + 3, nameRoom);
   const top = inset + fs * 1.3 + 4;
   const room = h - top - inset - 3;
   // the dish picture on the left, the components in a 2x2 grid on the right
@@ -162,15 +167,13 @@ function buildTicket(menu: MenuDef, c: Customer, w: number, h: number, px: numbe
     }
   });
   // special customer / guest: a badge on the top corner (a shape and a word, not colour alone)
-  if (c.special || c.costume !== menu.province) {
-    const label = c.special ? '★' : 'Tamu';
+  if (badge) {
     ctx.font = `800 ${Math.max(9, fs * 0.75)}px ${FONT}`;
-    const bw = (ctx.measureText?.(label).width ?? label.length * 7) + 10;
-    roundRect(ctx, w - bw - 1, -1, bw, fs * 1.25, 6, c.special ? '#7A5A00' : '#3F6E9E');
+    roundRect(ctx, w - badgeW - 1, -1, badgeW, fs * 1.25, 6, c.special ? '#7A5A00' : '#3F6E9E');
     ctx.fillStyle = '#FFFFFF';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(label, w - bw / 2 - 1, fs * 0.6);
+    ctx.fillText(badge, w - badgeW / 2 - 1, fs * 0.6);
   }
   return cv;
 }
