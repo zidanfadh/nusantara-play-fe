@@ -41,6 +41,10 @@ describe('game links (Phase 22, multi-game pavilions)', () => {
     expect(gameHref('dapur-rasa', 'jelajah')).toBe('/main/dapur-rasa?from=jelajah');
     expect(gameHref('congklak', 'jelajah-sumatera-selatan', undefined, 'sumatera-selatan')).toBe('/main/congklak?from=jelajah-sumatera-selatan');
     expect(gameHref('dapur-rasa', undefined, undefined, 'x&y=1')).toBe('/main/dapur-rasa');
+    // Phase 40: Galasin is set in the village's province too
+    expect(gameHref('galasin', 'jelajah-aceh', undefined, 'aceh')).toBe('/main/galasin?provinsi=aceh&from=jelajah-aceh');
+    expect(gameHref('galasin', undefined, 'bambu', 'x&y=1')).toBe('/main/galasin');
+    expect(gameHref('congklak', undefined, undefined, 'aceh')).toBe('/main/congklak');
   });
 
   it('a province is allowlisted only on the pages of the games its village opens', () => {
@@ -50,6 +54,8 @@ describe('game links (Phase 22, multi-game pavilions)', () => {
       egrang: ['jawa-tengah', 'sulawesi-selatan'],
       // Phase 39: every village has a Warung Dapur Rasa
       'dapur-rasa': ['aceh', 'sumatera-selatan', 'kepulauan-riau', 'jawa-tengah', 'sulawesi-selatan'],
+      // Phase 40: the villages with a validated Lapangan Galasin
+      galasin: [],
     });
     for (const game of JELAJAH_GAMES) {
       for (const slug of GAME_LINK_PROVINCES[game]) {

@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { forwardRef } from 'react';
-import { ChefHat, Disc3, Footprints, Gamepad2, Hourglass, type LucideIcon } from 'lucide-react';
+import { ChefHat, Disc3, Footprints, Gamepad2, Grid3x3, Hourglass, type LucideIcon } from 'lucide-react';
 import {
   GAME_SOON_DESCRIPTION,
   GAME_SOON_TITLE,
@@ -19,10 +19,12 @@ export const PLAY_CONGKLAK = GAME_TEXTS.congklak.play;
 
 /** Phase 39: the Dapur Rasa spot is a warung, not a pavilion. */
 export const WARUNG_TITLE = 'Warung Dapur Rasa';
+/** Phase 40: the Galasin spot is a chalk court. */
+export const COURT_TITLE = 'Lapangan Galasin';
 
 /** The title of a game spot in the village (prompt, 2d card, screen-reader list). */
 export function gameSpotTitle(game: JelajahGame): string {
-  return game === 'dapur-rasa' ? WARUNG_TITLE : PAVILION_TITLE;
+  return game === 'dapur-rasa' ? WARUNG_TITLE : game === 'galasin' ? COURT_TITLE : PAVILION_TITLE;
 }
 
 /** Phase 22: one icon per game (congklak keeps the Phase 17 icon). */
@@ -31,6 +33,7 @@ export const GAME_ICONS: Readonly<Record<JelajahGame, LucideIcon>> = {
   gasing: Disc3,
   egrang: Footprints,
   'dapur-rasa': ChefHat,
+  galasin: Grid3x3,
 };
 
 /**
