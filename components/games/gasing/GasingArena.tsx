@@ -63,7 +63,6 @@ import {
   drawAim,
   drawArena,
   drawEffects,
-  drawTag,
   drawTop,
   dustPuff,
   shakeOffset,
@@ -71,7 +70,7 @@ import {
   updateEffects,
   type View,
 } from './render';
-import { THROW_SECONDS, clearPlayerCaches, createPlayers, drawPlayer, playerSpots, stepPlayers, tagRect, type PlayerAction } from './players';
+import { THROW_SECONDS, clearPlayerCaches, createPlayers, drawPlayer, drawTagImage, playerSpots, stepPlayers, tagRect, type PlayerAction } from './players';
 import { Tutorial } from './Tutorial';
 
 const STEP_MS = 1000 / STEP_HZ;
@@ -417,7 +416,7 @@ export function GasingArena({ settings, seed, character, reducedMotion, debug, d
       ctx.font = '600 12px ui-sans-serif, system-ui, sans-serif';
       for (const side of [0, 1] as const) {
         const r = tagRect(spots[side], players[side], NAMES[side], (t) => ctx.measureText(t).width, avoid, view);
-        drawTag(ctx, NAMES[side], r.x + r.w / 2, r.y + r.h / 2);
+        drawTagImage(ctx, NAMES[side], r, dpr);
       }
       if (aim && aiming) {
         const o = throwOrigin(0);

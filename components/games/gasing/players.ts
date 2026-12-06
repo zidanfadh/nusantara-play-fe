@@ -7,7 +7,7 @@
  *   province, chosen per match from the match seed (gender and skin tone seeded too), with the "alt" headwear.
  * - Where: beside the ring on wide screens; next to its own top in hand on portrait phones (player bottom right,
  *   computer top left), sized to fit the canvas (`playerSpots`, pure).
- * - Poses: idle with a slow sway (a whole-figure rotation, so the cached bitmap is reused), the wind-up while the
+ * - Poses: idle with a slow sway (a small side shift, so the cached bitmap is reused), the wind-up while the
  *   throw is being aimed / charged (arm back, by the winding), the throw (the arm swings through, quantised frames,
  *   started by the engine's `throw` event: synced to the launch), a small reaction to the round, and at the end a
  *   cheer for the winner and disappointment for the loser. Blinking throughout.
@@ -142,7 +142,7 @@ export function playerPose(a: PlayerAction, blink: FaceFrame): { pose: FlatPose;
 
 // ---- drawing ---------------------------------------------------------------------------------------------------------
 
-/** Draws one character (cached per pose key) with the idle sway as a whole-figure rotation. */
+/** Draws one character (cached per pose key) at whole-pixel positions, with the idle sway as a side shift. */
 export function drawPlayer(ctx: CanvasRenderingContext2D, l: PlayerLook, side: Side, spot: PlayerSpot, a: PlayerAction, time: number, reduced: boolean): void {
   const { pose, key } = playerPose(a, l.frame);
   let cache = l.bank.get(key);
@@ -150,13 +150,15 @@ export function drawPlayer(ctx: CanvasRenderingContext2D, l: PlayerLook, side: S
     cache = createFlatCanvasCache({ bitmap: true });
     l.bank.set(key, cache);
   }
-  const sway = a.kind === 'idle' && !reduced ? Math.sin(time * 1.4 + side * 1.7) * 0.035 : 0;
+  // The idle sway is a small side shift in whole pixels (an axis-aligned drawImage of the cached figure; a rotated
+  // one costs much more where the canvas is rasterised in software).
+  const sway = a.kind === 'idle' && !reduced ? Math.round(Math.sin(time * 1.4 + side * 1.7) * spot.height * 0.025) : 0;
   // soft shadow
   ctx.fillStyle = 'rgba(30,18,6,0.22)';
   ctx.beginPath();
   ctx.ellipse(spot.x, spot.y, spot.height * 0.2, spot.height * 0.06, 0, 0, Math.PI * 2);
   ctx.fill();
-  drawFlatCharacter(ctx, l.ch, pose, { x: spot.x, y: spot.y, scale: spot.height / 100, flip: side === 1, rot: sway }, cache);
+  drawFlatCharacter(ctx, l.ch, pose, { x: Math.round(spot.x) + sway, y: Math.round(spot.y), scale: spot.height / 100, flip: side === 1 }, cache);
 }
 
 /** The name tag's rectangle above a character's head, moved off `avoid` (canvas CSS px). */
@@ -166,6 +168,40 @@ export function tagRect(spot: PlayerSpot, l: PlayerLook, text: string, measure: 
   // hair spikes and the cheer bounce reach a little above the skull top
   const top = spot.y - spot.height * (1.1 + l.ch.headwearTop / 100) - h - 4;
   return placeTag({ x: spot.x - w / 2, y: top, w, h }, avoid, view.w, view.h);
+}
+
+/**
+ * A name tag drawn once into a small canvas (per text and pixel ratio) and then blitted at whole pixels: drawing the
+ * text every frame cost measurable frame time where the canvas is rasterised in software. Same look as `drawTag`.
+ */
+const tagImages = new Map<string, { canvas: HTMLCanvasElement; w: number; h: number }>();
+
+export function drawTagImage(ctx: CanvasRenderingContext2D, text: string, rect: TagRect, dpr: number): void {
+  const key = `${text}|${dpr}|${Math.round(rect.w)}`;
+  let img = tagImages.get(key);
+  if (!img && typeof document !== 'undefined') {
+    const canvas = document.createElement('canvas');
+    const w = Math.ceil(rect.w);
+    const h = Math.ceil(rect.h);
+    canvas.width = Math.ceil(w * dpr);
+    canvas.height = Math.ceil(h * dpr);
+    const g = canvas.getContext('2d');
+    if (g) {
+      g.scale(dpr, dpr);
+      g.fillStyle = 'rgba(20, 12, 4, 0.62)';
+      g.beginPath();
+      g.roundRect(0, 0, w, h, h / 2);
+      g.fill();
+      g.font = '600 12px ui-sans-serif, system-ui, sans-serif';
+      g.fillStyle = '#fff';
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.fillText(text, w / 2, h / 2 + 0.5);
+    }
+    img = { canvas, w, h };
+    tagImages.set(key, img);
+  }
+  if (img) ctx.drawImage(img.canvas, Math.round(rect.x), Math.round(rect.y), img.w, img.h);
 }
 
 /** Forget the cached bitmaps (resize). */
