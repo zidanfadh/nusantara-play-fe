@@ -47,7 +47,7 @@ Never chain navigation with git using `&&` — always run them as separate comma
 - `app/(protected)/` — authenticated pages with shared layout
 - `app/prot/` — public-facing PROT browsing pages
 - `app/jelajah/` — Jelajah Nusantara (login required since Phase 18): hub map `/jelajah`, province pages `/jelajah/[provinsi]` (Phase 10)
-- `app/main/` — hosted games (public, Phase 17): `/main` lists them, `/main/congklak`, `/main/gasing` (Phase 20), `/main/egrang` (Phase 23)
+- `app/main/` — hosted games (public, Phase 17): `/main` lists them, `/main/congklak`, `/main/gasing` (Phase 20), `/main/egrang` (Phase 23), `/main/dapur-rasa` (Phase 39)
 - `app/api/` — Next.js API routes
 - `app/page.tsx` — landing page; a **server component** that fetches stats and featured PROT on the server
 
@@ -105,7 +105,7 @@ it; see "Brand, navbar and the Jelajah login gate (Phase 18)".
 | Calendar | `types/calendar.ts` | `lib/api/calendar.ts` | `hooks/useCalendar.ts` | `components/calendar/` | `app/(protected)/calendar/` |
 | Marketplace | `types/marketplace.ts` | `lib/api/marketplace.ts` | `hooks/useMarketplace.ts` | `components/marketplace/` | `app/(protected)/marketplace/` |
 | Jelajah | `lib/jelajah/data.ts` | `lib/jelajah/data.ts` (via `apiClient`) | `lib/jelajah/use-*.ts` | `components/jelajah/` | `app/jelajah/` |
-| Games | `lib/games/congklak/*.ts`, `lib/games/gasing/*.ts`, `lib/games/egrang/*.ts` | none (games record nothing) | none | `components/games/` | `app/main/` |
+| Games | `lib/games/congklak/*.ts`, `lib/games/gasing/*.ts`, `lib/games/egrang/*.ts`, `lib/games/dapur-rasa/*.ts` | none (games record nothing) | none | `components/games/` | `app/main/` |
 | Characters | `lib/character/types.ts`, `lib/character/flat/` (2D, Phase 38) | `lib/api/character.ts` | `lib/character/use-character-choice.ts` | `components/character/`, `components/jelajah/three/CharacterPreview3D.tsx` | `app/(protected)/profile/karakter/`, `app/dev/karakter-2d/` (dev gallery) |
 
 ## Jelajah Nusantara (Phases 10 to 13)
@@ -1106,6 +1106,117 @@ JUARA banner, the sounds and the layout are untouched (the engine never imports 
   +0.0 % (mean +2.4 %, target ≤ +10 %). The first version without the figure cache cost +27 % (Batok portrait).
   `/main/egrang` JS +16.5 KB gzip (293.2 → 309.8 KB portrait). The village (Jawa Tengah) is unchanged within noise
   (same draw calls and triangles). Real phones not measured yet: use `?debug=1`.
+- **Name tags** (Phase 39 fix of a Phase 38 observation): `drawTag` places each tag through `placeTag`
+  (`components/games/egrang/tag-place.ts`, pure, `tests/games/egrang-tags.test.ts`): above the head as before, but off
+  both finish banners (`finishBannerRect`, the numbers of `drawFinishGate`) and off the HUD chips (measured from the
+  DOM with the pads): just below the obstacle, else beside it.
+
+## Dapur Rasa (Phase 39)
+
+The fourth hosted game (boss's concept, Canva "Variasi Mini Games" p. 7 to 10; owner's design): a regional cooking and
+serving game, public, no login, records nothing (shared section item 11), 2D canvas drawn in code (no image or audio
+files, no new dependency). One warung per enterable province, each with its own four dishes. In 3 minutes orders keep
+coming; serve as many as possible; 3 lives, a wrong dish costs one; points for every correct dish. ALL menus, facts and
+rules are "Aturan dasar, menunggu tinjauan kurator".
+
+- **Files**: `lib/games/dapur-rasa/` (pure, no React/DOM): `types.ts`; `rules.ts` (THE numbers: `ROUND_SECONDS` 180,
+  `LIVES` 3, `SEATS` 3, `PLATE_MAX` 4, `JAM_SIBUK_SECONDS` 45, per difficulty patience / arrival gaps / seats /
+  cook time / ready window / star thresholds, `SCORING` (30 per component, +20 per cooked one, speed bonus up to 50,
+  combo ×1 / 1.5 / 2 / 3 from 1 / 3 / 5 / 8 fast serves, special customer 8 % + tip 150), `COMPLEXITY_WEIGHTS`);
+  `texts.ts` (EVERY Indonesian string, the five `MENUS`, the facts, the rules sheet generated from rules.ts, the
+  live-region sentences); `engine.ts`; `sim-player.ts` (the documented `TYPICAL_PLAYER`); `layout.ts` (the screen
+  rectangles); `sound.ts`; `settings.ts`; `from-link.ts`; `random.ts`. `components/games/dapur-rasa/`:
+  `DapurRasaGame.tsx` (page: start / round, `?provinsi=`, `?from=`, `?debug=1`), `DapurRasaPlay.tsx` (loop, canvases,
+  DOM buttons, HUD, keys, pause, end screen), `render.ts` (live layer), `warung-art.ts` (static layer),
+  `food-art.ts`, `DishPicture.tsx`, `StartScreen.tsx`, `InfoSheets.tsx`, `Tutorial.tsx`, `use-dapur-sound.ts`.
+  `app/main/dapur-rasa/page.tsx`.
+- **Engine** (`engine.ts`, tests `tests/games/dapur-rasa-engine.test.ts`): fixed step 1/60 s, the mulberry32 STATE in
+  the game state (cloneable, replayable), no Date / Math.random / DOM. `stepGame(state, inputs)` mutates and returns
+  events (`arrive`, `add`, `refused` (full / baseFirst / stationBusy / notReady / empty), `cookStart`, `cooked`,
+  `burnt`, `binned`, `trash`, `serveOk` (with the score parts), `serveWrong`, `leave`, `vacated`, `jamSibuk`,
+  `over`); `simulate(state, controller)` is the headless runner. Rules: a dish is a MULTISET of 2 to 4 components (base
+  first: a base onto a non-empty plate is refused, "Alas dulu"); a cooking tray puts its raw item on a free stove of its
+  method (goreng / rebus / bakar / kukus) → cooking → "Matang!" window → "Gosong!" (only the bin takes it); serving the
+  wrong plate: −1 life, the plate is cleared, the customer keeps waiting (surprised); out of patience: leaves tired, no
+  life lost, the combo breaks. Pacing: 2 then 3 seats, arrival gaps shrinking, the last 45 s × 0.7 ("Jam Sibuk!"),
+  patience × 1 → × 0.75 / 0.8, dish weights moving to complex dishes. About 15 % of customers wear another province's
+  costume ("Tamu"). Invariants tested: determinism (also after cloning), the clock ends once at 3:00, lives, combo,
+  cooking states, plate rules, every dish of every province cookable and servable.
+- **Tuning** (`sim-player.ts`, `tests/games/dapur-rasa-engine.test.ts` keeps the medians in range): the typical player
+  taps every 0.55 ± 0.12 s (≥ 0.3), thinks 0.6 s per new order, works the most impatient order the plate still fits,
+  cooks first, slips on 3 % of items (notices 60 %), pre-cooks for the next order half the time, looks away 2 % of taps.
+  Targets: served 12 to 18 / 20 to 28 / 28 to 40 (Mudah / Sedang / Sulit), all lives lost rarely on Mudah. Measured
+  numbers: Phase 39 report (300 rounds per province and difficulty).
+- **Menus** (`texts.ts` `MENUS`, tests `tests/games/dapur-rasa-texts.test.ts`): per province ≤ 7 trays (keys 1..7),
+  ≤ 2 stations (the next keys), exactly 4 dishes; components with a role (base, main, side, sauce, garnish) and a
+  `FoodArt` (rice, bowl, sauce, noodles, piece shapes, parcel, pile, ketupat, egg; colours as data). The table for the
+  curator: Phase 39 report. **Add a province's menu**: (1) a `MenuDef` in `MENUS` (components with art, trays, stations,
+  4 dishes with a short factual line) and the slug in `PROVINCES`; (2) a warung look in `WARUNG_LOOKS`
+  (`warung-art.ts`: awning colours, house style, landscape) and the same awning in `WARUNG_AWNINGS`
+  (`lib/jelajah/engine/warung.ts`); (3) a `gameSpots` warung in the village's scene file and the slug in
+  `GAME_LINK_PROVINCES['dapur-rasa']`; (4) `pnpm test` (menu invariants, every dish drawn, cooked and served, the
+  tuning medians); (5) look at the province at 390x844, 844x390 and 1440x900.
+- **Look** (`food-art.ts`, `warung-art.ts`, `render.ts`; tests `tests/games/dapur-rasa-art.test.ts`): flat fills only
+  (no stroke: tested on every component, tray, dish and warung), food from data, a dish = its components on their
+  vessel (a bowl base holds the rest; rice / noodles on an enamel plate with a blue rim; else a plate). Static layer
+  (redrawn on resize, theme, province): sky + landscape (hills, river, sea + islands, volcano + terraces, sea + boat),
+  the province's rumah adat silhouette (the 2d tier's shapes), posts, glass cases with gorengan, the striped awning with
+  the warung's name, the counter, the shelf with the trays (food, label, key number, a flame for cooking trays), the
+  stoves; a generic fallback look for any other slug; light theme = day, dark = dusk. Live layer: customers (the Phase
+  38 flat characters, one canvas cache each, clipped above the counter, walking in / out, faces neutral → tired as
+  patience drops, happy when served, surprised after a wrong dish, blinking), order tickets cached as images (name, the
+  dish, the component icons with ×2 and flames, a "Tamu" / ★ badge), patience bars, the plate cached per content
+  (drawn at the pointer while dragged), stoves with a progress ring and a state word, steam / sparks / embers /
+  smoke, a pop on the plate, coins to the score, floating points; reduced motion: no shake, a third of the particles,
+  no flying coins. The cook in the HUD is the user's character (`useCharacterChoice()`) in the province's costume.
+- **Layout** (`layout.ts`, pure; tests: 44 px targets, no overlaps, on screen at 390x680, 360x600, 844x300,
+  1440x760): portrait = customers on top, counter (stove | plate | stove), trays in two rows with the bin in the free
+  slot; landscape and desktop = one tray row, stoves left of the plate, the bin right of it; when the back area is low
+  (landscape phones) the tickets stand BESIDE the customers. On short screens (`short:`) the toolbar joins the HUD row.
+- **Controls and accessibility**: every tray, stove, the plate, the bin and each customer is a real `<button>` placed
+  over the canvas from the same layout (labels with the dish, recipe and patience; `aria-keyshortcuts`); tap or click a
+  customer to serve, or drag the plate onto one; keys 1..9 trays then stoves, arrows choose a customer (focus moves to
+  its button), Enter serves, Backspace empties the plate, Space / Esc / P pause; a hidden tab pauses; a polite live
+  region announces orders (with the recipe), cooking, serves, lives, leaving customers and Jam Sibuk. Colour is never
+  the only cue (words on stoves and tickets, flame and ×2 marks, badges, hearts + "n dari 3 nyawa").
+- **Screens**: start (five warung cards with their dishes, difficulty, "Mulai main", "Cara bermain", "Tentang
+  hidangan"), tutorial (3 steps, `localStorage['games.dapur-rasa.tutorialSeen.v1']`), pause, end (title by reason,
+  1 to 3 stars with text, score, served, best combo, the local best `localStorage['games.dapur-rasa.best.v1']`, "Main
+  lagi", "Ganti provinsi", "Kenali hidangan" cards of the dishes served). Settings
+  `localStorage['games.dapur-rasa.settings.v1']` (province, difficulty). Every storage access in try/catch.
+- **Sound** (`lib/games/dapur-rasa/sound.ts`, `use-dapur-sound.ts`, tests `tests/games/dapur-rasa-sound.test.ts`): the
+  Phase 21 engine through `import('@/lib/audio/runtime')` on this page only, the shared mute key, autoplay rule and
+  `SoundControls`. New sounds in `lib/audio/core.ts`: `sizzle`, `bubble`, `crackle` (the stoves, one group per stove,
+  faded when the item leaves), `clink`, `coin`, `buzz`, `puff`, `murmur` (ambience). A correct dish = a bell (chime) +
+  coins; wrong = a soft buzz; music = kendang + saron in pelog bem at 120 bpm, 158 bpm in Jam Sibuk (+ the gong and
+  the bonang doubling), scheduled ahead on the GAME clock (pauses stop it). `?debug=1` `renderWav()`.
+- **Links**: `/main` card after Egrang; `GAME_LINK_PROVINCES['dapur-rasa']` = all five villages, `gameHref(game, from,
+  variant, province)` adds `provinsi=` for Dapur Rasa; `?provinsi=` preselects (else the last chosen, else Jawa
+  Tengah); `?from=` gives "Kembali ke desa" / "Kembali ke peta". The intro bumper shows "Main Dapur Rasa" (four game
+  buttons in the dense scene).
+- **Villages: several game spots** (`SceneDefinition.gameSpots`, style `warung`, `lib/jelajah/engine/warung.ts`
+  `WARUNG_STALL` / `WARUNG_AWNINGS`): `gameSpots(scene)` = the Phase 17/23 spot first, then these; `nearestTarget`
+  reports `spot`; the prompt, the 2d-tier cards and the screen-reader list are per spot ("Warung Dapur Rasa" / "Paviliun
+  permainan", `gameSpotTitle`). The stall (floor, back wall with a shelf, counter with a wok, a pot, a glass case and
+  plates, four posts, a striped awning sloping to the front with a valance, a name board) is appended LAST to the
+  village mesh, the colliders and the camera solids, so everything else keeps its fingerprints
+  (`withoutGameSpots` in `tests/jelajah/fingerprint-helpers.ts`; Aceh's sign is put back at its key position for the
+  scene-data hash); every vertex is inside the stall collider below the awning and inside the awning solid above it
+  (`tests/jelajah/warung-spots.test.ts`). Small collider-less decor under a stall is not drawn (`decorUnderGameSpot`).
+  Aceh's "Game segera hadir" sign is replaced by its warung (the sign and `GameSoonCard` stay in the engine for a later
+  village without a game).
+- **Debug**: `?debug=1` shows fps and exposes `window.__nlDapur` (`state()`, `autoplay(on)` = the typical player,
+  `input(i)`, `skipTo(t)`, `fps()`, `layout()`, `renderWav()`).
+- **Measured** (Phase 39, production builds, headless Chrome + SwiftShader, one session; debug overlays hidden): Jam
+  Sibuk on Sulit with 3 customers and both stoves busy, CPU 4x: portrait 390x844 dpr 2 22.5 fps, landscape 844x390
+  19.8, desktop 1440x900 11.7 (CPU 1x 24.8 / 21.2 / 12.1: raster bound, like Egrang here; long tasks rare). JS: the
+  page 317.3 KB gzip (Egrang 316.9), 71.3 KB beyond `/main` in 5 files (+ the shared audio runtime while sound is on).
+  Villages A/B (`main` vs branch interleaved, CPU 4x): first views equal within noise (−10.3 % to +4.7 % frame time),
+  the same draw calls, +0.3k to +0.5k triangles; looking straight at a warung −9.6 % to +16.5 % frame time (mean
+  +8.1 %) against `main`'s empty ground at the same spot. The villages' game links are no longer prefetched (the
+  2d tier was +24 to 32 KB with the new card; now −5.8 KB (Aceh) and −50.3 KB (Jawa Tengah) against `main`). Egrang
+  after the tag fix: −4.3 % to +1.6 % frame time. Offline round WAV (Sedang, 186.6 s): peak −4.3 dBFS, no clipping,
+  ≤ 19 voices. Real phones not measured yet: use `?debug=1`.
 
 ## Brand, navbar and the Jelajah login gate (Phase 18)
 
@@ -1782,6 +1893,19 @@ NP_PROXY_SECRET                # Phase 31, SERVER-ONLY (never NEXT_PUBLIC), read
      unchanged. Small fixes: "Profil" in the navbar, the village keyboard walks by default and Shift runs, the character
      page's province name in plain Cinzel, the unused `player.glb` removed. Details in the frontend CLAUDE.md "2D
      characters (Phase 38)" and "Egrang racers (Phase 38)".
+   - Dapur Rasa (Phase 39, the boss's concept with the owner's design): the fourth self-hosted game, `/main/dapur-rasa`
+     (public, listed on `/main`), a regional cooking and serving game in a warung of the chosen province (Aceh,
+     Sumatera Selatan, Kepulauan Riau, Jawa Tengah, Sulawesi Selatan; four dishes each, flat food drawn in code). In 3
+     minutes orders keep coming: build each dish on the plate from the trays, cook what needs cooking at up to two
+     stoves (it burns if left), serve it to the right customer; 3 lives, a wrong dish costs one, an impatient customer
+     leaves without costing one; points by complexity, speed and combo, a special customer tips, the last 45 s are
+     "Jam Sibuk!". Customers are the Phase 38 flat characters in the province's costume (some guests from other
+     provinces), the cook is the user's character. Mudah / Sedang / Sulit tuned with a documented simulated player;
+     synthesized sound; touch, mouse, keyboard and screen readers. Every village has a "Warung Dapur Rasa" that opens it
+     with that province (Aceh's "Game segera hadir" sign is replaced; the scene engine has several game spots per
+     village), the intro bumper a "Main Dapur Rasa" button. ALL menus, facts and rules await curator review
+     (`nusantara-play-fe/lib/games/dapur-rasa/texts.ts`, `rules.ts`). Records nothing (item 11). Fix: Egrang name tags
+     keep off the finish banner and the HUD chips. Details in the frontend CLAUDE.md "Dapur Rasa (Phase 39)".
 10. Real rewards, part 1 (Phase 15, backend only): `nusantara-play-be/src/modules/rewards/`. `RewardsService` is the
     ONLY code that changes XP and Points. Every change is one transaction: `pg_advisory_xact_lock` per user, server-built
     idempotency keys (`PROVINCE_ENTER:{userId}:{provinsiKode}`, `PROT_VIEW:{userId}:{protId}`,
@@ -1813,6 +1937,9 @@ NP_PROXY_SECRET                # Phase 31, SERVER-ONLY (never NEXT_PUBLIC), read
     the network or imports API code. Gasing (Phase 20) follows the same rule: `localStorage['games.gasing.settings.v1']`
     (mode, level) and `localStorage['games.gasing.tutorialSeen.v1']` only; Egrang (Phase 23) `localStorage['games.egrang.settings.v1']`
     (variant, level) and `localStorage['games.egrang.tutorialSeen.v1']` only (plus the shared sound choice `np_sound_muted_v1`).
+    Dapur Rasa (Phase 39): `localStorage['games.dapur-rasa.settings.v1']` (province, difficulty),
+    `['games.dapur-rasa.tutorialSeen.v1']` and `['games.dapur-rasa.best.v1']` (the best score per province and difficulty,
+    shown on the end screen of this browser only, never sent anywhere).
     A later phase may add rewards for games, but only through server-verified results
     (item 10: browser-reported results never give Points, and a game result reported by the browser is not proof).
 
@@ -2196,6 +2323,9 @@ Phases must not add lint errors in the files they touch. Counts below are the wh
 - Frontend after Phase 38: unchanged, 32 errors, 61 warnings (all new and touched source and test files have 0 problems;
   the removed `CharacterBadge.tsx` had none).
 - Backend after Phase 38: unchanged (only CLAUDE.md and the phase report changed).
+- Frontend after Phase 39: unchanged, 32 errors, 61 warnings (all 67 new and touched source and test files have 0
+  problems; the same files as on `main`).
+- Backend after Phase 39: unchanged (only CLAUDE.md and the phase report changed).
 - Frontend `pnpm lint`: 44 errors, 87 warnings. Per rule: @typescript-eslint/no-unused-vars 47 (warn), @typescript-eslint/no-explicit-any 39, @next/next/no-img-element 26 (warn), react-hooks/exhaustive-deps 14 (warn), @typescript-eslint/no-empty-object-type 4, react-hooks/set-state-in-effect 1.
 
 ## Decisions log
@@ -2746,6 +2876,16 @@ Phases must not add lint errors in the files they touch. Counts below are the wh
   Decorative); the unused `player.glb`, `assets.player` and the Kenney Mini Characters licence entry are removed (scene
   data fingerprints updated; a test proves only that field changed). The flat 2D character also replaces the Phase 37
   SVG badge (avatars, the page's still picture, the villages' 2d tier).
+
+- 2026-12-06: Dapur Rasa (Phase 39, the boss's rules + the owner's design): 3 minutes, orders keep coming, 3 lives,
+  a wrong dish costs a life, points for every correct dish. Decisions: recipes are multisets (a component may be needed
+  twice); a base (rice, a bowl of broth, noodles) must go first and is refused on a non-empty plate ("Alas dulu", no
+  penalty) instead of turning into a wrong dish later; a wrong dish clears the plate and the customer keeps waiting;
+  only FAST correct serves (≥ 40 % patience left) extend the combo; 1 star for any dish served, 2 and 3 stars by fixed
+  score thresholds per difficulty; a local best score per province and difficulty (browser only). Steaming (`kukus`)
+  is a fourth stove method for Aceh's timphan. The order ticket always shows the components (the name alone does not
+  tell a player what to build). Every village gets a "Warung Dapur Rasa" game spot (Aceh's sign replaced), appended
+  after everything else so the other fingerprints stay. Tuned with a documented simulated player.
 
 ## Phase workflow
 
