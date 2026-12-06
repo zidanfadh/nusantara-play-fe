@@ -119,6 +119,7 @@ describe('scene loading', () => {
   it('finds the Sumatera Selatan scene and its assets', async () => {
     const scenes = await loadScenes();
     const sumsel = scenes.find((s: { slug: string }) => s.slug === 'sumatera-selatan');
-    expect(sumsel?.assets).toEqual({ nature: '/jelajah/assets/v1/nature.glb', player: '/jelajah/assets/v1/player.glb' });
+    // Phase 38: player.glb removed (the character is built in code since Phase 37).
+    expect(sumsel?.assets).toEqual({ nature: '/jelajah/assets/v1/nature.glb' });
   });
 });

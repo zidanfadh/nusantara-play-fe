@@ -147,7 +147,6 @@ export const KEPULAUAN_RIAU_SCENE: SceneDefinition = {
   nama: 'Kepulauan Riau',
   assets: {
     nature: '/jelajah/assets/v1/nature.glb',
-    player: '/jelajah/assets/v1/player.glb',
   },
   modelScale: 3,
   ground: { width: 160, depth: 160 },

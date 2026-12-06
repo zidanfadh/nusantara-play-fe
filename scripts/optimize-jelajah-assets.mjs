@@ -3,18 +3,19 @@
  * Builds the Jelajah 3D assets in public/jelajah/assets/v1/ from the CC0 source packs (Phase 11).
  * Re-runnable: the output depends only on the source packs and the lists below.
  *
- *   pnpm jelajah:assets --nature <dir> --characters <dir>
+ *   pnpm jelajah:assets --nature <dir>
  *
  *   --nature      unzipped Kenney "Nature Kit" (2.1) folder (contains "Models/GLTF format/")
- *   --characters  unzipped Kenney "Mini Characters" (2.0) folder (contains "Models/GLB format/")
+ *
+ * Phase 38: `player.glb` (the Kenney Mini Characters model, unused since the Phase 37 procedural character) is no
+ * longer built or shipped; the `--characters` option went with it.
  *
  * Download the packs once into a scratch folder on D: (never into the repo). Licences and the exact
  * files used are recorded in public/jelajah/assets/ASSET_LICENSES.md; update it when the lists change.
  *
  * Output:
  *   nature.glb  every model of NATURE_MODELS in one file, each under a root node named after the model
- *   player.glb  PLAYER_MODEL with only the PLAYER_ANIMATIONS clips
- * Both: deduplicated, pruned, meshopt-compressed (EXT_meshopt_compression, decoded by drei useGLTF),
+ * Deduplicated, pruned, meshopt-compressed (EXT_meshopt_compression, decoded by drei useGLTF),
  * textures resized to <= 1024 px and converted to WebP (EXT_texture_webp). No KTX2 (needs a native
  * encoder).
  *
@@ -66,15 +67,13 @@ export const NATURE_MODELS = [
   'lily_small',
 ];
 
-export const PLAYER_MODEL = 'character-male-a';
-export const PLAYER_ANIMATIONS = ['idle', 'walk'];
 export const MAX_TEXTURE_SIZE = 1024;
 
 function parseArgs(argv) {
   const out = {};
   for (let i = 0; i < argv.length; i += 1) {
     const a = argv[i];
-    if (a === '--nature' || a === '--characters') out[a.slice(2)] = argv[(i += 1)];
+    if (a === '--nature') out.nature = argv[(i += 1)];
   }
   return out;
 }
@@ -134,23 +133,10 @@ async function buildNature(natureDir, io, tk) {
   return target;
 }
 
-async function buildPlayer(charactersDir, io, tk) {
-  const file = join(charactersDir, 'Models', 'GLB format', `${PLAYER_MODEL}.glb`);
-  if (!existsSync(file)) throw new Error(`missing source model: ${file}`);
-  const doc = await io.read(file);
-  const anims = doc.getRoot().listAnimations();
-  for (const name of PLAYER_ANIMATIONS) {
-    if (!anims.some((a) => a.getName() === name)) throw new Error(`${PLAYER_MODEL}: animation "${name}" not found`);
-  }
-  for (const a of anims) if (!PLAYER_ANIMATIONS.includes(a.getName())) a.dispose();
-  await finish(doc, tk);
-  return doc;
-}
-
 async function main() {
   const args = parseArgs(process.argv.slice(2));
-  if (!args.nature || !args.characters) {
-    console.error('usage: pnpm jelajah:assets --nature <Nature Kit folder> --characters <Mini Characters folder>');
+  if (!args.nature) {
+    console.error('usage: pnpm jelajah:assets --nature <Nature Kit folder>');
     process.exit(2);
   }
   const tk = await loadToolkit();
@@ -161,7 +147,6 @@ async function main() {
 
   const outputs = [
     ['nature.glb', await buildNature(resolve(args.nature), io, tk)],
-    ['player.glb', await buildPlayer(resolve(args.characters), io, tk)],
   ];
   for (const [name, doc] of outputs) {
     const path = join(OUT_DIR, name);
