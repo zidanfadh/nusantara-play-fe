@@ -10,8 +10,9 @@ import type { ComponentDef, FoodArt, MenuDef } from '@/lib/games/dapur-rasa/type
 
 export type Ctx = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
 
-export const PLATE_COLOR = '#F4EFE6';
-export const PLATE_RIM = '#DCD2C2';
+/** An enamel warung plate with a blue rim (white rice stays visible on it). */
+export const PLATE_COLOR = '#EEF2F4';
+export const PLATE_RIM = '#3F6E9E';
 const BOWL = '#EFE7DA';
 const BOWL_SHADE = '#D6CBB8';
 const LEAF = '#4E9A3A';
@@ -76,13 +77,15 @@ function leafShape(ctx: Ctx, x: number, y: number, len: number, color: string, r
 
 function drawRice(ctx: Ctx, a: Extract<FoodArt, { kind: 'rice' }>, x: number, y: number, s: number): void {
   if (a.leaf) leafShape(ctx, x, y + s * 0.12, s * 0.95, LEAF, -0.1);
+  // a soft shadow under the mound, so white rice reads on any plate or tray
+  fillEllipse(ctx, x, y + s * 0.13, s * 0.38, s * 0.16, '#CDBFA4');
   fillEllipse(ctx, x, y + s * 0.08, s * 0.36, s * 0.2, a.color);
   fillEllipse(ctx, x - s * 0.1, y - s * 0.02, s * 0.2, s * 0.16, a.color);
   fillEllipse(ctx, x + s * 0.1, y - s * 0.04, s * 0.2, s * 0.17, a.color);
   fillEllipse(ctx, x, y - s * 0.1, s * 0.15, s * 0.12, a.color);
   // a few grains in a slightly darker shade (flat, no outline)
   const rnd = scatter('rice' + a.color);
-  for (let i = 0; i < 7; i += 1) fillEllipse(ctx, x + (rnd() - 0.5) * s * 0.5, y + (rnd() - 0.5) * s * 0.25, s * 0.025, s * 0.012, '#E4DCCB', rnd() * 3);
+  for (let i = 0; i < 7; i += 1) fillEllipse(ctx, x + (rnd() - 0.5) * s * 0.5, y + (rnd() - 0.5) * s * 0.25, s * 0.03, s * 0.014, '#D8CCB4', rnd() * 3);
 }
 
 function drawBowl(ctx: Ctx, a: Extract<FoodArt, { kind: 'bowl' }>, x: number, y: number, s: number): void {
@@ -364,9 +367,10 @@ export function composePlate(menu: MenuDef, items: readonly string[]): { vessel:
 export function drawPlate(ctx: Ctx, menu: MenuDef, items: readonly string[], x: number, y: number, size: number): void {
   const { vessel, placed } = composePlate(menu, items);
   if (vessel === 'plate' || items.length === 0) {
-    fillEllipse(ctx, x, y + size * 0.06, size * 0.48, size * 0.3, PLATE_RIM);
-    fillEllipse(ctx, x, y + size * 0.04, size * 0.47, size * 0.28, PLATE_COLOR);
-    fillEllipse(ctx, x, y + size * 0.05, size * 0.33, size * 0.18, shadeOf(PLATE_COLOR, -0.04));
+    fillEllipse(ctx, x, y + size * 0.07, size * 0.49, size * 0.31, shadeOf(PLATE_RIM, -0.25));
+    fillEllipse(ctx, x, y + size * 0.05, size * 0.49, size * 0.3, PLATE_RIM);
+    fillEllipse(ctx, x, y + size * 0.05, size * 0.46, size * 0.275, PLATE_COLOR);
+    fillEllipse(ctx, x, y + size * 0.06, size * 0.33, size * 0.18, shadeOf(PLATE_COLOR, -0.05));
   }
   for (const p of placed) drawFood(ctx, p.art, x + p.x * size, y + p.y * size, p.size * size);
 }

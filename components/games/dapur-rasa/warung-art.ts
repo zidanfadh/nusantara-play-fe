@@ -280,7 +280,7 @@ export function drawWarung(ctx: Ctx, menu: MenuDef | null, L: SceneLayout, dark:
   // backdrop through the warung's open front (a frame of posts around it)
   drawLandscape(ctx, look, L.back, dark);
   const groundY = L.back.y + L.back.h * 0.78;
-  const hs = Math.max(0.35, Math.min(1.1, L.back.h / 210));
+  const hs = Math.max(0.35, Math.min(L.portrait ? 1.1 : 1.7, L.back.h / 210));
   drawHouse(ctx, look, L.w * (L.portrait ? 0.5 : 0.62), groundY, hs, dark);
   // posts and the back beam
   const post = Math.max(8, L.w * 0.018);

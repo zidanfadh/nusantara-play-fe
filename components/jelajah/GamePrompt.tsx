@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { forwardRef } from 'react';
-import { Disc3, Footprints, Gamepad2, Hourglass, type LucideIcon } from 'lucide-react';
+import { ChefHat, Disc3, Footprints, Gamepad2, Hourglass, type LucideIcon } from 'lucide-react';
 import {
   GAME_SOON_DESCRIPTION,
   GAME_SOON_TITLE,
@@ -22,6 +22,7 @@ export const GAME_ICONS: Readonly<Record<JelajahGame, LucideIcon>> = {
   congklak: Gamepad2,
   gasing: Disc3,
   egrang: Footprints,
+  'dapur-rasa': ChefHat,
 };
 
 /**

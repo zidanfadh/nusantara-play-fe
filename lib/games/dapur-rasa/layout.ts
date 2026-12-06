@@ -26,6 +26,8 @@ export interface SeatPlace {
   bar: Rect;
   /** Tap / drop area of the customer (figure + ticket). */
   hit: Rect;
+  /** Where the ticket's tail points: down to the head, or left to a customer standing beside it. */
+  tail: 'down' | 'left';
 }
 
 export interface SceneLayout {
@@ -60,25 +62,36 @@ export function computeLayout(w: number, h: number, trayCount: number, stationCo
   const counter = rect(0, shelf.y - counterH, w, counterH);
   const back = rect(0, awningH, w, counter.y - awningH);
 
-  // Customers: three seats spread over the width; the figure's feet sit a bit below the counter top (legs hidden).
+  // Customers: three seats spread over the width; the figure's feet sit below the counter top (legs hidden). The
+  // order ticket goes above the head, or BESIDE the customer when the back area is low (landscape phones).
   const n = 3;
-  const spread = portrait ? 0.92 : Math.min(0.8, 900 / w);
+  const spread = portrait ? 0.94 : Math.min(0.86, 1000 / w);
   const left = (w * (1 - spread)) / 2;
   const slot = (w * spread) / n;
   const backH = back.h;
-  // Head + torso above the counter: about 62 model units of the figure; the ticket and bar take the rest.
-  const bubbleH = Math.max(52, Math.min(88, backH * 0.4));
-  const barH = 8;
-  const figureRoom = Math.max(40, backH - bubbleH - barH - 10);
-  const scale = Math.max(0.5, Math.min(figureRoom / 64, slot / 70, 3.2));
+  const side = !portrait && backH < 190;
   const seats: SeatPlace[] = [];
   for (let k = 0; k < n; k += 1) {
     const cx = left + slot * (k + 0.5);
-    const bw = Math.min(slot - 8, 190);
+    if (side) {
+      // the figure on the slot's left, the ticket on its right
+      const scale = Math.max(0.5, Math.min((backH - 4) / 60, slot / 150, 2));
+      const fx = cx - slot * 0.27;
+      const bw = Math.min(slot * 0.58, 200);
+      const bh = Math.max(46, Math.min(backH - 22, 96));
+      const bubble = rect(fx + 24 * scale, back.y + Math.max(4, (backH - bh - 12) / 2), bw, bh);
+      const bar = rect(bubble.x + 6, bubble.y + bubble.h + 3, bw - 12, 7);
+      seats.push({ x: Math.round(fx), y: Math.round(counter.y + 38 * scale), scale, bubble, bar, hit: rect(cx - slot / 2 + 2, back.y, slot - 4, counter.y - back.y), tail: 'left' });
+      continue;
+    }
+    const bubbleH = Math.max(56, Math.min(portrait ? 92 : 112, backH * (portrait ? 0.4 : 0.34)));
+    const barH = 8;
+    const figureRoom = Math.max(40, backH - bubbleH - barH - 10);
+    const scale = Math.max(0.5, Math.min(figureRoom / 64, slot / 75, portrait ? 3.2 : 2.3));
+    const bw = Math.min(slot - 10, portrait ? 190 : 250);
     const bubble = rect(cx - bw / 2, back.y + 4, bw, bubbleH);
     const bar = rect(cx - bw / 2 + 6, bubble.y + bubble.h + 3, bw - 12, barH);
-    const feetY = counter.y + 38 * scale;
-    seats.push({ x: Math.round(cx), y: Math.round(feetY), scale, bubble, bar, hit: rect(cx - slot / 2 + 2, back.y, slot - 4, counter.y - back.y) });
+    seats.push({ x: Math.round(cx), y: Math.round(counter.y + 38 * scale), scale, bubble, bar, hit: rect(cx - slot / 2 + 2, back.y, slot - 4, counter.y - back.y), tail: 'down' });
   }
 
   // Counter: stations left (and right), the plate in the middle, the bin right of the plate.
