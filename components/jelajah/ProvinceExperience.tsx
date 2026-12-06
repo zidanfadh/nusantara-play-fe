@@ -20,7 +20,7 @@ import { ArrowLeft, Hand, RefreshCw } from 'lucide-react';
 import { toast } from 'sonner';
 import { GAME_SOON_TITLE, gameHref as linkToGame, gamePlayLabel } from '@/lib/games/links';
 import { markBumperSeen } from '@/lib/jelajah/bumper/session';
-import { gamePavilion } from '@/lib/jelajah/engine/pavilion';
+import { gameSpots } from '@/lib/jelajah/engine/pavilion';
 import { enterProvince, openProt } from '@/lib/jelajah/demo-rewards';
 import { ZERO_INPUT, type InputVector } from '@/lib/jelajah/engine/input';
 import { hasSeenHelp, markHelpSeen } from '@/lib/jelajah/engine/help-hint';
@@ -37,7 +37,7 @@ import { useReducedMotion } from '@/lib/jelajah/use-reduced-motion';
 import { useToastClearance } from '@/lib/jelajah/use-toast-clearance';
 import { CameraResetButton } from './CameraResetButton';
 import { EmptyProvinceBanner } from './EmptyProvinceBanner';
-import { GameCard, GamePrompt, GameSoonCard, PAVILION_TITLE } from './GamePrompt';
+import { GameCard, GamePrompt, GameSoonCard, gameSpotTitle } from './GamePrompt';
 import { Joystick } from './Joystick';
 import { grantDemoReward, RewardHud } from './RewardHud';
 import { ProvinceScene2D } from './ProvinceScene2D';
@@ -127,15 +127,19 @@ export function ProvinceExperience({ scene }: { scene: SceneDefinition }) {
 
   const [near, setNear] = useState<number | null>(null);
   // Phase 17: the plaza pavilion opens a game page (scene data `centrepiece.game`); Phase 22: any hosted game;
-  // Phase 23: a separate game pavilion (`gamePavilion`) and the game's variant (`?varian=`).
-  const [nearPavilion, setNearPavilion] = useState(false);
+  // Phase 23: a separate game pavilion (`gamePavilion`) and the game's variant (`?varian=`); Phase 39: several game
+  // spots per village (the Warung Dapur Rasa opens its game with the village's province, `?provinsi=`).
+  const [nearSpot, setNearSpot] = useState<number | null>(null);
   const router = useRouter();
-  const pavilionDef = gamePavilion(scene);
-  const game = pavilionDef?.game ?? null;
-  const gameHref = game ? linkToGame(game, `jelajah-${scene.slug}`, pavilionDef?.variant) : null;
-  // Phase 25: the egrang pavilions name their variant ("Main Egrang Bambu" / "Main Egrang Batok").
-  const gameVariant = pavilionDef?.variant;
-  const gameLabel = game ? gamePlayLabel(game, gameVariant) : '';
+  const spots = useMemo(
+    () =>
+      gameSpots(scene).map((def) => {
+        const game = def.game!;
+        return { game, variant: def.variant, href: linkToGame(game, `jelajah-${scene.slug}`, def.variant, scene.slug), label: gamePlayLabel(game, def.variant) };
+      }),
+    [scene],
+  );
+  const nearGame = nearSpot !== null ? (spots[nearSpot] ?? null) : null;
   const [panel, setPanel] = useState<PanelContent | null>(null);
   const [ready, setReady] = useState(false);
   const [showHelp, setShowHelp] = useState(false);
@@ -206,9 +210,9 @@ export function ProvinceExperience({ scene }: { scene: SceneDefinition }) {
     if (el) el.style.transform = `rotate(${(yaw - Math.PI / 4).toFixed(4)}rad)`;
   }, []);
   const onInteract = useCallback(() => {
-    if (nearPavilion && gameHref) router.push(gameHref);
+    if (nearGame) router.push(nearGame.href);
     else if (near !== null) openStand(near);
-  }, [near, nearPavilion, gameHref, router, openStand]);
+  }, [near, nearGame, router, openStand]);
 
   const nearContent = near !== null ? stands[near] : null;
   const is3D = tier === 'full' || tier === 'lite';
@@ -296,7 +300,17 @@ export function ProvinceExperience({ scene }: { scene: SceneDefinition }) {
           onOpen={(i, el) => openStand(i, el)}
           scene={scene}
           character={character}
-          extra={game && gameHref ? <GameCard game={game} href={gameHref} variant={gameVariant} /> : scene.gameSoon ? <GameSoonCard /> : undefined}
+          extra={
+            spots.length ? (
+              <>
+                {spots.map((g) => (
+                  <GameCard key={g.href} game={g.game} href={g.href} variant={g.variant} />
+                ))}
+              </>
+            ) : scene.gameSoon ? (
+              <GameSoonCard />
+            ) : undefined
+          }
         />
         {panel && <div className="fixed inset-0 z-30 md:pointer-events-none [&>aside]:pointer-events-auto">{panelView}</div>}
       </div>
@@ -325,7 +339,7 @@ export function ProvinceExperience({ scene }: { scene: SceneDefinition }) {
             onUserOrbit={onUserOrbit}
             paused={panel !== null || hudOverlay}
             onNearStand={setNear}
-            onNearPavilion={setNearPavilion}
+            onNearPavilion={setNearSpot}
             onInteract={onInteract}
             onReady={onReady}
             reducedMotion={reducedMotion}
@@ -406,9 +420,9 @@ export function ProvinceExperience({ scene }: { scene: SceneDefinition }) {
         </div>
       )}
 
-      {ready && nearPavilion && game && gameHref && !panel && (
+      {ready && nearGame && !panel && (
         <div className={`absolute z-20 ${touch ? 'bottom-8 left-[10.5rem] right-3' : 'bottom-6 left-1/2 w-[min(92%,22rem)] -translate-x-1/2'}`}>
-          <GamePrompt game={game} href={gameHref} compact={touch} variant={gameVariant} />
+          <GamePrompt game={nearGame.game} href={nearGame.href} compact={touch} variant={nearGame.variant} />
         </div>
       )}
 
@@ -428,14 +442,14 @@ export function ProvinceExperience({ scene }: { scene: SceneDefinition }) {
               )}
             </li>
           ))}
-          {game && gameHref && (
-            <li>
-              <Link href={gameHref}>
-                {PAVILION_TITLE}: {gameLabel}
+          {spots.map((g) => (
+            <li key={g.href}>
+              <Link href={g.href}>
+                {gameSpotTitle(g.game)}: {g.label}
               </Link>
             </li>
-          )}
-          {!game && scene.gameSoon && <li>{GAME_SOON_TITLE}</li>}
+          ))}
+          {!spots.length && scene.gameSoon && <li>{GAME_SOON_TITLE}</li>}
         </ul>
       </nav>
 

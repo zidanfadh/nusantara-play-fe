@@ -6,6 +6,7 @@
 import { gateFootprint, isRumahAdat, rumahAdatFootprint } from '@/lib/jelajah/rumah-adat';
 import type { HouseDef, PavilionDef, RectBounds, SceneDefinition, StructureDef, Vec2 } from '@/lib/jelajah/scenes/types';
 import { gameSoonCollider } from './game-soon';
+import { WARUNG_STALL } from './warung';
 
 export interface CircleCollider {
   kind: 'circle';
@@ -67,6 +68,10 @@ export function pavilionCollider(c: PavilionDef): BoxCollider {
       halfD: c.size / 2 + 0.2 + ARENA_SHELTER_DEPTH / 2,
       rotation: c.rotation,
     };
+  }
+  if (c.style === 'warung') {
+    // Phase 39: the stall (posts, counter and back wall) plus a small margin; the awning is above the chest.
+    return { kind: 'box', x: c.x, z: c.z, halfW: c.size / 2 + 0.15, halfD: WARUNG_STALL.depth / 2 + 0.15, rotation: c.rotation };
   }
   if (c.style === 'egrang') {
     // Phase 23: the practice track (`size` long along local x) with its rails.
@@ -249,6 +254,8 @@ export function sceneColliders(scene: SceneDefinition, includeDetail = true): Co
   if (scene.gamePavilion) out.push(pavilionCollider(scene.gamePavilion));
   // Phase 35 (appended last): the gate's two pillars (outside the walkable area; for completeness).
   if (scene.gate) out.push(...gateFootprint(scene.gate));
+  // Phase 39 (appended last, so the other colliders keep their order): the further game spots (warungs).
+  for (const g of scene.gameSpots ?? []) out.push(pavilionCollider(g));
   return out;
 }
 

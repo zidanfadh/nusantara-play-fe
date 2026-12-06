@@ -22,6 +22,7 @@ import { addStructures } from './structures';
 import { isRumahAdat } from '@/lib/jelajah/rumah-adat';
 import { addRumahAdat } from './rumah-adat';
 import { addGate } from './rumah-adat/gate';
+import { WARUNG_AWNINGS, WARUNG_FALLBACK_AWNING, WARUNG_STALL } from '@/lib/jelajah/engine/warung';
 
 /** Water surface height (ground = 0). */
 export { WATER_Y };
@@ -253,7 +254,65 @@ function addPavilion(b: Builder, p: PavilionDef, scene: SceneDefinition) {
     case 'egrang':
       addEgrangTrack(b, p, scene);
       break;
+    case 'warung':
+      addWarung(b, p, scene);
+      break;
   }
+}
+
+/**
+ * Phase 39, "Warung Dapur Rasa": a small food stall: a plank floor, a back wall, a counter with a wok, a pot, a glass
+ * case and plates on it, four posts and a striped awning sloping down to the front with a scalloped valance, and a
+ * dark name board above it (no text: the prompt names it). The awning's colours are the village's (WARUNG_AWNINGS).
+ */
+function addWarung(b: Builder, p: PavilionDef, scene: SceneDefinition) {
+  const c = scene.colors;
+  const W = p.size;
+  const D = WARUNG_STALL.depth;
+  const m = placement(p.x, p.z, p.rotation);
+  const at = (x: number, y: number, z: number) => m.clone().multiply(new Matrix4().makeTranslation(x, y, z));
+  const wood = new Color(c.housePost);
+  const woodLight = new Color(c.housePost).multiplyScalar(1.25);
+  const [a1, a2] = WARUNG_AWNINGS[scene.slug] ?? WARUNG_FALLBACK_AWNING;
+  const stripeA = new Color(a1);
+  const stripeB = new Color(a2);
+  // floor, back wall, counter with its top board
+  b.box(m, W + 0.3, 0.08, D + 0.3, 0, 0.04, 0, new Color(c.path).multiplyScalar(0.8));
+  b.box(m, W, 2.05, 0.12, 0, 1.06, -D / 2 + 0.06, new Color(c.houseWall));
+  b.box(m, W - 0.1, WARUNG_STALL.counterHeight, 0.55, 0, WARUNG_STALL.counterHeight / 2, D / 2 - 0.32, wood);
+  b.box(m, W + 0.05, 0.06, 0.66, 0, WARUNG_STALL.counterHeight + 0.03, D / 2 - 0.3, woodLight);
+  for (let k = -1; k <= 1; k += 2) b.box(m, 0.08, WARUNG_STALL.counterHeight - 0.1, 0.02, k * W * 0.25, WARUNG_STALL.counterHeight / 2, D / 2 - 0.04, woodLight);
+  // a shelf on the back wall with jars
+  b.box(m, W * 0.8, 0.05, 0.28, 0, 1.45, -D / 2 + 0.26, woodLight);
+  for (let k = 0; k < 4; k += 1) b.box(m, 0.16, 0.22, 0.16, -W * 0.3 + k * W * 0.2, 1.585, -D / 2 + 0.26, new Color(k % 2 ? '#D9A441' : '#B8452A'));
+  // on the counter: a wok, a pot, a glass case, a stack of plates
+  const top = WARUNG_STALL.counterHeight + 0.06;
+  const cz = D / 2 - 0.3;
+  b.box(m, 0.5, 0.07, 0.38, -W * 0.3, top + 0.035, cz, new Color('#3A3A3E'));
+  b.box(m, 0.3, 0.28, 0.3, -W * 0.08, top + 0.14, cz, new Color('#9EA3AA'));
+  b.box(m, 0.62, 0.42, 0.4, W * 0.24, top + 0.21, cz, new Color('#CFE6EE'));
+  b.box(m, 0.52, 0.04, 0.32, W * 0.24, top + 0.2, cz, new Color('#D9A441'));
+  b.box(m, 0.3, 0.12, 0.3, W * 0.42, top + 0.06, cz, new Color('#EEF2F4'));
+  // posts
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) b.box(m, 0.1, WARUNG_STALL.eaveFront + 0.05, 0.1, sx * (W / 2 - 0.05), (WARUNG_STALL.eaveFront + 0.05) / 2, sz * (D / 2 - 0.05), wood);
+  // the awning: stripes along the slope (front lower), then the valance flaps along the front edge
+  const z0 = -D / 2 - WARUNG_STALL.overhangBack;
+  const z1 = D / 2 + WARUNG_STALL.overhangFront;
+  const y0 = WARUNG_STALL.eaveBack;
+  const y1 = WARUNG_STALL.eaveFront;
+  const len = Math.hypot(z1 - z0, y0 - y1);
+  const tilt = Math.atan2(y0 - y1, z1 - z0);
+  const roof = at(0, (y0 + y1) / 2 + 0.03, (z0 + z1) / 2).multiply(new Matrix4().makeRotationX(tilt));
+  const n = WARUNG_STALL.stripes;
+  const sw = (W + 0.4) / n;
+  for (let i = 0; i < n; i += 1) {
+    const x = -(W + 0.4) / 2 + sw * (i + 0.5);
+    b.box(roof, sw + 0.002, 0.05, len, x, 0, 0, i % 2 ? stripeB : stripeA);
+    b.box(m, sw * 0.86, 0.2, 0.03, x, y1 - 0.1, z1 + 0.01, i % 2 ? stripeB : stripeA);
+  }
+  // the name board on top
+  b.box(m, W * 0.55, 0.36, 0.06, 0, y0 + 0.32, z0 + 0.25, new Color('#2A1A0E'));
+  b.box(m, W * 0.45, 0.06, 0.07, 0, y0 + 0.32, z0 + 0.25, new Color('#F4AE52'));
 }
 
 /**
@@ -367,6 +426,8 @@ export function buildVillageGeometry(scene: SceneDefinition, opts: { lite?: bool
   if (scene.gamePavilion) addPavilion(b, scene.gamePavilion, scene);
   // Phase 35 (appended last, so a scene without a gate keeps the same mesh): the village gate.
   if (scene.gate) addGate(b, scene.gate, scene, lite);
+  // Phase 39 (appended last, so the rest of the mesh is unchanged): the further game spots (warungs).
+  for (const g of scene.gameSpots ?? []) addPavilion(b, g, scene);
   return b.build();
 }
 

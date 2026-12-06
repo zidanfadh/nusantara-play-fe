@@ -11,13 +11,14 @@ import {
 describe('game links (Phase 22, multi-game pavilions)', () => {
   it('every game has a path, a play label and a description', () => {
     for (const g of JELAJAH_GAMES) {
-      expect(GAME_PATHS[g]).toMatch(/^\/main\/[a-z]+$/);
+      expect(GAME_PATHS[g]).toMatch(/^\/main\/[a-z-]+$/);
       expect(GAME_TEXTS[g].play).toMatch(/^Main /);
       expect(GAME_TEXTS[g].description.length).toBeGreaterThan(10);
     }
     expect(GAME_TEXTS.congklak.play).toBe('Main Congklak'); // unchanged since Phase 17
     expect(GAME_TEXTS.gasing.play).toBe('Main Gasing');
     expect(GAME_TEXTS.egrang.play).toBe('Main Egrang');
+    expect(GAME_TEXTS['dapur-rasa'].play).toBe('Main Dapur Rasa'); // Phase 39
   });
 
   it('gameHref adds an encoded from parameter', () => {
@@ -35,12 +36,25 @@ describe('game links (Phase 22, multi-game pavilions)', () => {
     expect(gameHref('gasing', 'jelajah', 'bambu')).toBe('/main/gasing?from=jelajah');
   });
 
-  it('a province is allowlisted only on the page of the game its pavilion opens', () => {
-    expect(GAME_LINK_PROVINCES).toEqual({ congklak: ['sumatera-selatan'], gasing: ['kepulauan-riau'], egrang: ['jawa-tengah', 'sulawesi-selatan'], 'dapur-rasa': [] });
+  it('gameHref passes the village province to Dapur Rasa (Phase 39), and only to it', () => {
+    expect(gameHref('dapur-rasa', 'jelajah-aceh', undefined, 'aceh')).toBe('/main/dapur-rasa?provinsi=aceh&from=jelajah-aceh');
+    expect(gameHref('dapur-rasa', 'jelajah')).toBe('/main/dapur-rasa?from=jelajah');
+    expect(gameHref('congklak', 'jelajah-sumatera-selatan', undefined, 'sumatera-selatan')).toBe('/main/congklak?from=jelajah-sumatera-selatan');
+    expect(gameHref('dapur-rasa', undefined, undefined, 'x&y=1')).toBe('/main/dapur-rasa');
+  });
+
+  it('a province is allowlisted only on the pages of the games its village opens', () => {
+    expect(GAME_LINK_PROVINCES).toEqual({
+      congklak: ['sumatera-selatan'],
+      gasing: ['kepulauan-riau'],
+      egrang: ['jawa-tengah', 'sulawesi-selatan'],
+      // Phase 39: every village has a Warung Dapur Rasa
+      'dapur-rasa': ['aceh', 'sumatera-selatan', 'kepulauan-riau', 'jawa-tengah', 'sulawesi-selatan'],
+    });
     for (const game of JELAJAH_GAMES) {
       for (const slug of GAME_LINK_PROVINCES[game]) {
         expect(backLinkFor(`jelajah-${slug}`, game)).toEqual({ href: `/jelajah/${slug}`, label: 'Kembali ke desa' });
-        for (const other of JELAJAH_GAMES.filter((g) => g !== game)) expect(backLinkFor(`jelajah-${slug}`, other)).toBeNull();
+        for (const other of JELAJAH_GAMES.filter((g) => g !== game && !GAME_LINK_PROVINCES[g].includes(slug))) expect(backLinkFor(`jelajah-${slug}`, other)).toBeNull();
       }
     }
   });
@@ -48,7 +62,7 @@ describe('game links (Phase 22, multi-game pavilions)', () => {
   it('provinces without a game and attack strings give no back link', () => {
     for (const game of JELAJAH_GAMES) {
       expect(backLinkFor('jelajah', game)).toEqual({ href: '/jelajah', label: 'Kembali ke peta' });
-      for (const v of ['jelajah-aceh', 'jelajah-jawa-barat', '//evil.com',
+      for (const v of [...(GAME_LINK_PROVINCES[game].includes('aceh') ? [] : ['jelajah-aceh']), 'jelajah-jawa-barat', '//evil.com',
         'https://evil.com', 'jelajah-../x', 'jelajah-KEPULAUAN-RIAU', '', null, undefined]) {
         expect(backLinkFor(v, game)).toBeNull();
       }

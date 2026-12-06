@@ -14,7 +14,7 @@ export type JelajahGame = 'congklak' | 'gasing' | 'egrang' | 'dapur-rasa';
 /** Phase 23: egrang has two variants; a pavilion names its variant and the link preselects it (`?varian=`). */
 export type GameVariant = 'bambu' | 'batok';
 
-export const JELAJAH_GAMES: readonly JelajahGame[] = ['congklak', 'gasing', 'egrang'];
+export const JELAJAH_GAMES: readonly JelajahGame[] = ['congklak', 'gasing', 'egrang', 'dapur-rasa'];
 
 export const GAME_PATHS: Readonly<Record<JelajahGame, string>> = {
   congklak: '/main/congklak',
@@ -66,7 +66,8 @@ export const GAME_LINK_PROVINCES: Readonly<Record<JelajahGame, readonly string[]
   congklak: ['sumatera-selatan'],
   gasing: ['kepulauan-riau'],
   egrang: ['jawa-tengah', 'sulawesi-selatan'],
-  'dapur-rasa': [],
+  // Phase 39: every village has a Warung Dapur Rasa (Aceh's replaced its "Game segera hadir" sign).
+  'dapur-rasa': ['aceh', 'sumatera-selatan', 'kepulauan-riau', 'jawa-tengah', 'sulawesi-selatan'],
 };
 
 export interface BackLink {
@@ -74,9 +75,11 @@ export interface BackLink {
   label: string;
 }
 
-export function gameHref(game: JelajahGame, from?: string, variant?: GameVariant): string {
+/** Phase 39: `province` = the village's slug; Dapur Rasa opens that province's warung (`?provinsi=`). */
+export function gameHref(game: JelajahGame, from?: string, variant?: GameVariant, province?: string): string {
   const params: string[] = [];
   if (variant && game === 'egrang') params.push(`varian=${variant}`);
+  if (province && game === 'dapur-rasa' && /^[a-z0-9-]+$/.test(province)) params.push(`provinsi=${province}`);
   if (from) params.push(`from=${encodeURIComponent(from)}`);
   return params.length ? `${GAME_PATHS[game]}?${params.join('&')}` : GAME_PATHS[game];
 }

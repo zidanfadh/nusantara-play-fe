@@ -1,4 +1,4 @@
-/** Games hosted on the site (Phase 17; gasing since Phase 20; egrang since Phase 23). The /main page lists them in this order. */
+/** Games hosted on the site (Phase 17; gasing since Phase 20; egrang since Phase 23; Dapur Rasa since Phase 39). The /main page lists them in this order. */
 
 export interface GameEntry {
   slug: string;
@@ -25,5 +25,11 @@ export const GAMES: readonly GameEntry[] = [
     title: 'Egrang',
     description: 'Balap di atas egrang melawan komputer: egrang bambu yang tinggi atau egrang batok mengikuti irama.',
     href: '/main/egrang',
+  },
+  {
+    slug: 'dapur-rasa',
+    title: 'Dapur Rasa',
+    description: 'Masak dan sajikan hidangan khas daerah sebanyak-banyaknya dalam 3 menit. Pilih warung dari lima provinsi.',
+    href: '/main/dapur-rasa',
   },
 ];

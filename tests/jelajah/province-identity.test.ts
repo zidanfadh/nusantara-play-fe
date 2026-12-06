@@ -22,9 +22,12 @@
 import { describe, expect, it } from 'vitest';
 import { spawnFramePoints } from '@/lib/jelajah/engine/camera';
 import { sceneColliders } from '@/lib/jelajah/engine/collision';
-import { findScene } from '@/lib/jelajah/scenes';
+import { findScene as findCurrentScene } from '@/lib/jelajah/scenes';
+
+/** Phase 39: everything before the Warung Dapur Rasa (appended last) keeps its fingerprint. */
+const findScene = (slug: string) => { const s = findCurrentScene(slug); return s ? withoutGameSpots(s) : undefined; };
 import { buildVillageGeometry, buildWaterGeometry } from '@/lib/jelajah/three/village-geometry';
-import { hashGeometry, hashJson, withoutHouses, withoutSoffits, type Moved } from './fingerprint-helpers';
+import { hashGeometry, hashJson, withoutGameSpots, withoutHouses, withoutSoffits, type Moved } from './fingerprint-helpers';
 
 const FINGERPRINTS: Record<string, Record<string, string | null>> = {
   // Before Phase 23 (unchanged since Phase 22).

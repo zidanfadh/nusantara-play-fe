@@ -56,6 +56,7 @@ import {
   createBeatTrackCache,
   drawBeatTrack,
   drawTag,
+  finishBannerRect,
   drawTrackCached,
   dustPuff,
   headHeight,
@@ -76,6 +77,7 @@ import { animFace, animSlip, createRacerLooks, drawFlatRacer, stepLooks, type Ra
 import type { CharacterChoice } from '@/lib/character/types';
 import { Tutorial } from './Tutorial';
 import type { EgrangSound } from './use-egrang-sound';
+import type { TagRect } from './tag-place';
 
 // Landscape phones: a slimmer HUD, smaller pads, the message over the track (no hint lines below).
 const COMPACT = '(orientation: landscape) and (max-height: 500px)';
@@ -144,6 +146,8 @@ export function EgrangRace({ settings, seed, reducedMotion, debug, dialogOpen, b
   const distRefs = [useRef<HTMLSpanElement>(null), useRef<HTMLSpanElement>(null)] as const;
   const clockTextRef = useRef<HTMLSpanElement>(null);
   const padRefs = { L: useRef<HTMLDivElement>(null), R: useRef<HTMLDivElement>(null) };
+  // Phase 39: the HUD chips' rectangle (measured), so the name tags keep off them on landscape phones.
+  const hudRef = useRef<HTMLDivElement>(null);
   const fpsRef = useRef<HTMLSpanElement>(null);
   const endHeadingRef = useRef<HTMLHeadingElement>(null);
   const overlayTimer = useRef<number | null>(null);
@@ -276,12 +280,16 @@ export function EgrangRace({ settings, seed, reducedMotion, debug, dialogOpen, b
     };
     // Phase 36: the beat track's lanes sit over the pads (measured, so every layout matches).
     let trackLayout: TrackLayout | null = null;
+    let hudRect: TagRect | null = null;
     const trackCache = createBeatTrackCache();
     const measurePads = () => {
       const wr = wrap.getBoundingClientRect();
       const l = padRefs.L.current?.getBoundingClientRect();
       const rr = padRefs.R.current?.getBoundingClientRect();
       trackLayout = l && rr ? { left: l.left - wr.left + l.width / 2, right: rr.left - wr.left + rr.width / 2, padW: Math.min(l.width, rr.width), padTop: Math.min(l.top, rr.top) - wr.top } : null;
+      const cr = canvas.getBoundingClientRect();
+      const hr = hudRef.current?.getBoundingClientRect();
+      hudRect = hr ? { x: hr.left - cr.left, y: hr.top - cr.top, w: hr.width, h: hr.height + 2 } : null;
     };
     const resize = () => {
       const r = wrap.getBoundingClientRect();
@@ -597,8 +605,10 @@ export function EgrangRace({ settings, seed, reducedMotion, debug, dialogOpen, b
       drawEffects(ctx, view, w.track, cam, fx);
       // Tags and indicators.
       const hh = headHeight(variant);
+      // Phase 39: the tags keep off both finish banners and the HUD chips (tag-place.ts).
+      const avoid: TagRect[] = [finishBannerRect(view, w.track, cam, 0), finishBannerRect(view, w.track, cam, 1), ...(hudRect ? [hudRect] : [])];
       const [cx, cy] = toScreen(view, cam, renderX[1], ROW.computer, hh + 0.25, w.track);
-      drawTag(ctx, NAMES[1], cx, cy, SWATCH_CSS[1], view.w);
+      drawTag(ctx, NAMES[1], cx, cy, SWATCH_CSS[1], view.w, avoid, view.h);
       const p = w.racers[0];
       if (variant === 'bambu') {
         // The balance arc sits at the bottom centre, above the tap pads (near the thumbs).
@@ -634,7 +644,7 @@ export function EgrangRace({ settings, seed, reducedMotion, debug, dialogOpen, b
         }
       }
       const [tx, ty] = toScreen(view, cam, renderX[0], ROW.player, hh + 0.2, w.track);
-      drawTag(ctx, NAMES[0], tx, ty, SWATCH_CSS[0], view.w);
+      drawTag(ctx, NAMES[0], tx, ty, SWATCH_CSS[0], view.w, avoid, view.h);
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       if (timing && now - timingShownAt > 300 && timingTextRef.current) {
         timingShownAt = now;
@@ -869,7 +879,7 @@ export function EgrangRace({ settings, seed, reducedMotion, debug, dialogOpen, b
         </div>
 
         {/* HUD over the sky: both racers' progress and the race clock. */}
-        <div className="pointer-events-none absolute inset-x-1.5 top-1.5 flex items-center gap-1.5" data-testid="egrang-hud">
+        <div ref={hudRef} className="pointer-events-none absolute inset-x-1.5 top-1.5 flex items-center gap-1.5" data-testid="egrang-hud">
           {chip(0)}
           <div className="flex shrink-0 flex-col items-center rounded-xl border border-border/70 bg-card/90 px-2 py-0.5">
             <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">{UI.timer}</span>

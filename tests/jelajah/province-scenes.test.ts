@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { distanceToCollider, pavilionCollider, PLAYER_RADIUS, sceneColliders, standCollider, STAND_SIZE } from '@/lib/jelajah/engine/collision';
 import { gameSoonCollider } from '@/lib/jelajah/engine/game-soon';
-import { gamePavilion } from '@/lib/jelajah/engine/pavilion';
+import { gamePavilion, gameSpots } from '@/lib/jelajah/engine/pavilion';
 import { INTERACT_DISTANCE } from '@/lib/jelajah/engine/stands';
 import { SCENES, findScene } from '@/lib/jelajah/scenes';
 import type { SceneDefinition } from '@/lib/jelajah/scenes/types';
@@ -86,16 +86,49 @@ describe.each(SCENES.map((s) => [s.slug, s] as const))('scene %s', (_slug, scene
     }
   });
 
-  it('every stand and the game pavilion can be reached on foot from the spawn point', () => {
+  it('every stand and every game spot can be reached on foot from the spawn point', () => {
     const points = reachable(scene);
     for (const s of scene.stands) {
       const col = standCollider(s);
       expect(points.some(([x, z]) => distanceToCollider(col, x, z) <= INTERACT_DISTANCE * 0.75)).toBe(true);
     }
-    const pav = gamePavilion(scene);
-    if (pav) {
+    for (const pav of gameSpots(scene)) {
       const col = pavilionCollider(pav);
-      expect(points.some(([x, z]) => distanceToCollider(col, x, z) <= INTERACT_DISTANCE * 0.75)).toBe(true);
+      expect(points.some(([x, z]) => distanceToCollider(col, x, z) <= INTERACT_DISTANCE * 0.75), pav.style).toBe(true);
+    }
+  });
+
+  it('Phase 39: a Warung Dapur Rasa inside the walkable area, clear of every other collider, off the paths', () => {
+    const spots = scene.gameSpots ?? [];
+    expect(spots).toHaveLength(1);
+    const w = spots[0];
+    expect(w).toMatchObject({ style: 'warung', game: 'dapur-rasa' });
+    const box = pavilionCollider(w);
+    const others = sceneColliders(scene, true).filter((c) => c !== box && !(c.kind === 'box' && c.x === box.x && c.z === box.z));
+    const c = Math.cos(w.rotation);
+    const sn = Math.sin(w.rotation);
+    for (let i = -1; i <= 1; i += 0.1) {
+      for (const j of [-1, 1]) {
+        for (const [lx, lz] of [
+          [i * box.halfW, j * box.halfD],
+          [j * box.halfW, i * box.halfD],
+        ]) {
+          const px = w.x + lx * c + lz * sn;
+          const pz = w.z - lx * sn + lz * c;
+          expect(px).toBeGreaterThan(scene.walkable.minX + 0.5);
+          expect(px).toBeLessThan(scene.walkable.maxX - 0.5);
+          expect(pz).toBeGreaterThan(scene.walkable.minZ + 0.5);
+          expect(pz).toBeLessThan(scene.walkable.maxZ - 0.5);
+          // a player (0.35 m) passes between the stall and anything else
+          for (const o of others) expect(distanceToCollider(o, px, pz)).toBeGreaterThan(0.7);
+          for (const p of scene.paths) {
+            const [ax, az] = p.from;
+            const [bx, bz] = p.to;
+            const t = Math.max(0, Math.min(1, ((px - ax) * (bx - ax) + (pz - az) * (bz - az)) / ((bx - ax) ** 2 + (bz - az) ** 2)));
+            expect(Math.hypot(px - (ax + t * (bx - ax)), pz - (az + t * (bz - az))) - p.width / 2).toBeGreaterThan(0.25);
+          }
+        }
+      }
     }
   });
 
@@ -115,7 +148,8 @@ describe.each(others.map((s) => [s.slug, s] as const))('new province %s', (_slug
   });
 
   it('a game pavilion, or the "Game segera hadir" sign close to stand 1 and clear of it', () => {
-    if (gamePavilion(scene)) {
+    // Phase 39: every village has a game spot now (the Warung Dapur Rasa), so no sign is left.
+    if (gameSpots(scene).length) {
       expect(scene.gameSoon).toBeUndefined();
       return;
     }
@@ -187,8 +221,11 @@ describe('Aceh', () => {
     expect(col.halfD).toBeGreaterThan(col.halfW);
   });
 
-  it('shows the "Game segera hadir" sign', () => {
-    expect(scene.gameSoon).toBeDefined();
+  it('Phase 39: the Warung Dapur Rasa replaced the "Game segera hadir" sign, beside stand 1', () => {
+    expect(scene.gameSoon).toBeUndefined();
+    const w = scene.gameSpots![0];
+    expect(w.game).toBe('dapur-rasa');
+    expect(distanceToCollider(standCollider(scene.stands[0]), w.x, w.z)).toBeLessThan(5);
   });
 });
 

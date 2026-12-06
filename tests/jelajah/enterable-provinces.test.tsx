@@ -112,14 +112,19 @@ describe('Paspor stamps (Phase 22)', () => {
 });
 
 describe('2d tier game cards (Phase 22)', () => {
-  it('Kepulauan Riau: "Main Gasing" with the allowlisted from; Aceh: "Game segera hadir"', () => {
+  it('Kepulauan Riau: "Main Gasing" with the allowlisted from; Aceh (Phase 39): the Warung Dapur Rasa, no sign', () => {
     const kepri = findScene('kepulauan-riau')!;
     const game = gamePavilion(kepri)!.game!;
     const card = renderToStaticMarkup(createElement(GameCard, { game, href: gameHref(game, 'jelajah-kepulauan-riau') }));
     expect(card).toContain('Main Gasing');
     expect(card).toContain('href="/main/gasing?from=jelajah-kepulauan-riau"');
     expect(gamePavilion(findScene('aceh')!)).toBeNull();
-    expect(findScene('aceh')!.gameSoon).toBeDefined();
+    expect(findScene('aceh')!.gameSoon).toBeUndefined();
+    const warung = renderToStaticMarkup(createElement(GameCard, { game: 'dapur-rasa', href: gameHref('dapur-rasa', 'jelajah-aceh', undefined, 'aceh') }));
+    expect(warung).toContain('Warung Dapur Rasa');
+    expect(warung).toContain('Main Dapur Rasa');
+    expect(warung).toContain('href="/main/dapur-rasa?provinsi=aceh&amp;from=jelajah-aceh"');
+    // the sign's card still exists for a later village without a game
     const soon = renderToStaticMarkup(createElement(GameSoonCard));
     expect(soon).toContain('Game segera hadir');
     expect(soon).not.toMatch(/<a |<button/);

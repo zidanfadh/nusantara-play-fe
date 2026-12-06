@@ -111,7 +111,7 @@ export interface StandDef {
 }
 
 /** Look of the centrepiece (Phase 22). `pavilion` = the Phase 12 open pavilion (default). */
-export type PavilionStyle = 'pavilion' | 'arena' | 'meunasah' | 'joglo' | 'egrang';
+export type PavilionStyle = 'pavilion' | 'arena' | 'meunasah' | 'joglo' | 'egrang' | 'warung';
 
 /**
  * Neutral centrepiece of the plaza (Phase 12): a small open pavilion (a roof on four posts on a low
@@ -295,6 +295,12 @@ export interface SceneDefinition {
    * scene's game target instead of the centrepiece; its collider and mesh are appended after everything else.
    */
   gamePavilion?: PavilionDef;
+  /**
+   * Phase 39: further game spots (the "Warung Dapur Rasa", style `warung`, `size` = the stall's width; see
+   * lib/jelajah/engine/warung.ts). Each needs a `game`. Their colliders, camera solids and mesh are appended after
+   * everything else (after the gate), so the rest of a scene keeps its fingerprints.
+   */
+  gameSpots?: readonly PavilionDef[];
   paths: readonly PathDef[];
   spawn: { x: number; z: number; rotation: number };
   /** The player stays inside this rectangle. */

@@ -20,6 +20,7 @@ import type { TrackMarker, TrackState } from '@/lib/games/egrang/beat-track';
 import { TRACK_TIMING } from '@/lib/games/egrang/beat-track';
 import type { Foot, RacerState, Side, Track, Variant } from '@/lib/games/egrang/types';
 import { FINISH_LABEL } from '@/lib/games/egrang/texts';
+import { placeTag, type TagRect } from './tag-place';
 
 export interface View {
   w: number;
@@ -629,6 +630,23 @@ function between(v: View, camX: number, x: number, a: number, b: number, t: numb
   return [pa[0] + (pb[0] - pa[0]) * t, pa[1] + (pb[1] - pa[1]) * t];
 }
 
+/**
+ * Phase 39: the screen rectangle of a lane's finish banner (the same numbers as drawFinishGate), so the name tags can
+ * keep off it. `side` 0 = the player's lane, 1 = the computer's.
+ */
+export function finishBannerRect(v: View, track: Track, camX: number, side: Side): { x: number; y: number; w: number; h: number } {
+  const [rowA] = LANE_EDGES[side];
+  const k = v.ppm * v.rows[LANE_ROW[side]].s;
+  const x = track.length;
+  const [lx, ly] = toScreen(v, camX, x - 0.9, rowA, 0, track);
+  const [rx, ry] = toScreen(v, camX, x + 0.9, rowA, 0, track);
+  const poleH = k * (track.variant === 'bambu' ? 2.9 : 2.2);
+  const bh = k * 0.55;
+  const top = Math.min(ly, ry) - poleH + k * 0.08;
+  // the label's outline may stick out a little
+  return { x: lx - 4, y: top - 4, w: rx - lx + 8, h: bh + 8 };
+}
+
 /** The finish sign: a red-and-white banner facing the camera on two bamboo poles at the lane's far edge. */
 function drawFinishGate(ctx: CanvasRenderingContext2D, v: View, track: Track, camX: number, rowA: number, rowB: number, k: number, dark: boolean) {
   void rowB;
@@ -1111,20 +1129,23 @@ export function shakeOffset(fx: Effects, t: number): [number, number] {
   return [Math.sin(t * 61) * s, Math.cos(t * 47) * s * 0.6];
 }
 
-/** Name tag above a racer. */
-export function drawTag(ctx: CanvasRenderingContext2D, text: string, x0: number, y: number, colour: string, viewW = Infinity): void {
+/**
+ * Name tag above a racer. Phase 39: kept off `avoid` (the finish banners, the HUD chips on landscape phones) through
+ * `placeTag` (tag-place.ts): below the obstacle, else beside it.
+ */
+export function drawTag(ctx: CanvasRenderingContext2D, text: string, x0: number, y: number, colour: string, viewW = Infinity, avoid: readonly TagRect[] = [], viewH = Infinity): TagRect {
   ctx.font = '700 12px system-ui, sans-serif';
   const w = ctx.measureText(text).width + 12;
-  // Kept inside the canvas when the racer is near an edge.
-  const x = Math.max(w / 2 + 4, Math.min(viewW - w / 2 - 4, x0));
+  const r = placeTag({ x: x0 - w / 2, y: y - 18, w, h: 18 }, avoid, viewW, viewH);
   ctx.fillStyle = colour;
-  roundRect(ctx, x - w / 2, y - 18, w, 18, 9);
+  roundRect(ctx, r.x, r.y, w, 18, 9);
   ctx.fill();
   ctx.fillStyle = '#ffffff';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(text, x, y - 9);
+  ctx.fillText(text, r.x + w / 2, r.y + 9);
   ctx.textBaseline = 'alphabetic';
+  return r;
 }
 
 /** Height of a racer's head above its ground point (m), for tags. */
