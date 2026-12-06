@@ -14,6 +14,9 @@ export const APP_NAV_LINKS: readonly NavLink[] = [
   { href: '/calendar', label: 'Kalender', prefetch: false },
   { href: '/jelajah', label: 'Jelajah', prefetch: false },
   { href: '/main', label: 'Game', prefetch: true },
+  // Phase 38 (owner, profile design PDF): Profil next to the others; active on /profile and /profile/karakter. Not
+  // prefetched (a logged-in page; logged-out visitors are sent to the login).
+  { href: '/profile', label: 'Profil', prefetch: false },
 ];
 
 /**

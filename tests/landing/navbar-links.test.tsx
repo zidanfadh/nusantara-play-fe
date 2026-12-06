@@ -17,13 +17,23 @@ vi.mock('@/components/ui/AnimatedThemeToggler', () => ({ AnimatedThemeToggler: (
 const { AppNavbar } = await import('@/components/ui/AppNavbar');
 
 describe('navbar links (Phase 18)', () => {
-  it('the app navbar lists Menu, Kalender, Jelajah and Game', () => {
+  it('the app navbar lists Menu, Kalender, Jelajah, Game and (Phase 38) Profil', () => {
     expect(APP_NAV_LINKS.map((l) => [l.label, l.href])).toEqual([
       ['Menu', '/menu'],
       ['Kalender', '/calendar'],
       ['Jelajah', '/jelajah'],
       ['Game', '/main'],
+      ['Profil', '/profile'],
     ]);
+    expect(APP_NAV_LINKS.find((l) => l.href === '/profile')?.prefetch).toBe(false);
+  });
+
+  it.each(['/profile', '/profile/karakter'])('Profil is the current page on %s (desktop row and phone menu)', (path) => {
+    mockPathname = path;
+    const html = renderToStaticMarkup(<AppNavbar />);
+    const current = html.match(/<a[^>]*aria-current="page"[^>]*>([^<]*)<\/a>/g) ?? [];
+    expect(current.length).toBeGreaterThan(0);
+    for (const a of current) expect(a).toContain('href="/profile"');
   });
 
   it('the landing navbar links Tur Virtual to /jelajah and Game to /main', () => {
@@ -46,6 +56,8 @@ describe('navbar links (Phase 18)', () => {
     ['/mainx', '/main', false],
     ['/jelajah-admin', '/jelajah', false],
     ['/', '/menu', false],
+    ['/profile/karakter', '/profile', true],
+    ['/profiles', '/profile', false],
     [null, '/menu', false],
   ] as const)('isActiveLink(%s, %s) = %s', (pathname, href, expected) => {
     expect(isActiveLink(pathname, href)).toBe(expected);
