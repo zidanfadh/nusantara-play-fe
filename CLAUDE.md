@@ -47,7 +47,7 @@ Never chain navigation with git using `&&` — always run them as separate comma
 - `app/(protected)/` — authenticated pages with shared layout
 - `app/prot/` — public-facing PROT browsing pages
 - `app/jelajah/` — Jelajah Nusantara (login required since Phase 18): hub map `/jelajah`, province pages `/jelajah/[provinsi]` (Phase 10)
-- `app/main/` — hosted games (public, Phase 17): `/main` lists them, `/main/congklak`, `/main/gasing` (Phase 20), `/main/egrang` (Phase 23), `/main/dapur-rasa` (Phase 39)
+- `app/main/` — hosted games (public, Phase 17): `/main` lists them, `/main/congklak`, `/main/gasing` (Phase 20), `/main/egrang` (Phase 23), `/main/dapur-rasa` (Phase 39), `/main/galasin` (Phase 40)
 - `app/api/` — Next.js API routes
 - `app/page.tsx` — landing page; a **server component** that fetches stats and featured PROT on the server
 
@@ -105,7 +105,7 @@ it; see "Brand, navbar and the Jelajah login gate (Phase 18)".
 | Calendar | `types/calendar.ts` | `lib/api/calendar.ts` | `hooks/useCalendar.ts` | `components/calendar/` | `app/(protected)/calendar/` |
 | Marketplace | `types/marketplace.ts` | `lib/api/marketplace.ts` | `hooks/useMarketplace.ts` | `components/marketplace/` | `app/(protected)/marketplace/` |
 | Jelajah | `lib/jelajah/data.ts` | `lib/jelajah/data.ts` (via `apiClient`) | `lib/jelajah/use-*.ts` | `components/jelajah/` | `app/jelajah/` |
-| Games | `lib/games/congklak/*.ts`, `lib/games/gasing/*.ts`, `lib/games/egrang/*.ts`, `lib/games/dapur-rasa/*.ts` | none (games record nothing) | none | `components/games/` | `app/main/` |
+| Games | `lib/games/congklak/*.ts`, `lib/games/gasing/*.ts`, `lib/games/egrang/*.ts`, `lib/games/dapur-rasa/*.ts`, `lib/games/galasin/*.ts` | none (games record nothing) | none | `components/games/` (shared province backdrops: `components/games/shared/`) | `app/main/` |
 | Characters | `lib/character/types.ts`, `lib/character/flat/` (2D, Phase 38) | `lib/api/character.ts` | `lib/character/use-character-choice.ts` | `components/character/`, `components/jelajah/three/CharacterPreview3D.tsx` | `app/(protected)/profile/karakter/`, `app/dev/karakter-2d/` (dev gallery) |
 
 ## Jelajah Nusantara (Phases 10 to 13)
@@ -807,7 +807,10 @@ React, no three.js, no API), so any game can use it.
   expression, call `drawFlatCharacter` and draw the props around it (the returned matrices give the hands' positions).
   Keep the torso still while racing (the head and torso runs stay cached); move the figure with `x` / `y` / `rot`.
   Distinguish two characters by more than colour (a name tag, a patterned marker, `headwearTint`). Example:
-  `components/games/egrang/racers.ts`. Games may import only `use-character-choice`, `types`, `blink` and `flat`
+  `components/games/egrang/racers.ts`. Phase 40: a figure that never holds still (Galasin's walking guards) gets a
+  SPRITE BANK, one bitmap cache per quantised pose (`components/games/galasin/figures.ts`), so every frame is one cached
+  image; move figures in whole pixels, not by rotating the cached image (cheaper where the canvas is rasterised in
+  software). Static UI uses `FlatCharacter` with a fixed pose object per state (Congklak). Games may import only `use-character-choice`, `types`, `blink` and `flat`
   from `lib/character` (`tests/games/games-record-nothing.test.ts`).
 - **Gallery** `/dev/karakter-2d` (development, or `?debug=1` in production; a login page like the other non-public
   routes): every character next to its reference, two skin tones (selectable), the expressions, walk, cheer and the alt
@@ -862,6 +865,18 @@ imports, only local settings (`tests/games/games-record-nothing.test.ts`). three
   64 ms).
   Phase 18 (navbar links to `/calendar`, `/menu`, `/jelajah` no longer prefetched): phone 341 KB, desktop 355 KB
   (`main` 342 / 361 KB).
+
+### Congklak players (Phase 40)
+
+Both players are flat 2D characters beside the board, each on its own side (its row's and store's side: player 2 left,
+player 1 right, in both orientations; `components/games/congklak/BoardPlayers.tsx`, static SVG through
+`FlatCharacter`, re-rendered only when a reaction changes). Player 1 = the user's choice in Sumatera Selatan's costume
+(the village whose pavilion opens congklak; a costume, not a claim about where congklak comes from); player 2 = another
+province per game (seeded), the "alt" headwear. Reactions: sowing (two arm frames alternating per seed), "Tembak!" on a
+capture (the other surprised) and "Main lagi!" on an extra turn (bubbles, 1.4 s), win (cheer, "Menang!"), lose
+(disappointed), draw ("Seri!"); the turn = a raised hand AND a "Giliran" badge. Bubbles and badge are `aria-hidden`
+(the live message says it). The result card covers the board only, so the reactions stay in view. Everything still fits
+360x740 without scrolling. Measured: (Phase 40, A/B, CPU 4×, 2 rounds) frame rate while sowing +2.3 % frame time portrait, +5.5 % landscape, −6.9 % desktop; idle unchanged (60 fps). JS +17.8 KB gzip (the flat-character library 14.1 KB; budget +15 KB, see the report).
 
 ## Gasing (Phase 20)
 
@@ -925,6 +940,19 @@ it; roles swap each round). Best of 3; a drawn round is replayed (at most `maxRo
   phone 390x844 39.7 fps (CPU ×1) / 40.6 fps (×4); desktop 1440x900 21.1 / 21.5 fps (the large canvas is slow to
   composite in software rendering; a CPU-backed canvas gave desktop 40 / 27, phone 52 / 39). Real devices not measured
   yet: use `?debug=1`.
+
+### Gasing players (Phase 40)
+
+The two players are the Phase 38 flat 2D characters (`components/games/gasing/players.ts`); rules, physics, AI and
+timing are untouched (the match never reads them). Player = the user's choice (`useCharacterChoice()` in `GasingGame`,
+read through a ref so a late choice rebuilds only the characters, never the match) in Kepulauan Riau's costume (the
+record's province, provisional); computer = another province, gender and tone seeded per match (`opponentFor`), the
+"alt" headwear. Beside the ring on wide screens, next to its own top in hand on portrait phones (`playerSpots`, pure,
+inside the canvas). Poses: idle with a side shift in whole pixels (a rotated `drawImage` cost frame time), the wind-up
+by the winding while aiming or charging, the throw in 6 frames started by the engine's `throw` event (synced to the
+launch), a short happy / tired reaction after a round, a cheer or disappointment at the end. The tops' "Kamu" /
+"Komputer" tags moved above the heads, placed with Egrang's `placeTag` off the banner and the flash, drawn from cached
+bitmaps. Tests `tests/games/phase40-characters.test.tsx`. Measured: (Phase 40, A/B against `main`, CPU 4×, 3 rounds) frame time while the tops spin +3.2 % portrait, +3.9 % landscape, +3.1 % desktop; while aiming −2.5 / +2.0 / +6.4 % (the first version with a rotated sway and live-text tags was up to +10 %). JS +17.6 KB gzip (the shared flat-character library is 14.1 KB of it; budget was +15 KB, see the Phase 40 report). Also fixed (axe, existing on `main`): the round dots are `role="img"`, the player's turn banner is #A8321F (white text 6:1).
 
 ## Egrang (Phase 23)
 
@@ -1217,6 +1245,112 @@ rules are "Aturan dasar, menunggu tinjauan kurator".
   2d tier was +24 to 32 KB with the new card; now −5.8 KB (Aceh) and −50.3 KB (Jawa Tengah) against `main`). Egrang
   after the tag fix: −4.3 % to +1.6 % frame time. Offline round WAV (Sedang, 186.6 s): peak −4.3 dBFS, no clipping,
   ≤ 19 voices. Real phones not measured yet: use `?debug=1`.
+
+### Dapur Rasa follow-ups (Phase 40)
+
+- The start screen shows the local best of the selected warung and difficulty (`dapur-start-best`; Phase 39 open
+  question 4).
+- The villages' warung name board says "Warung Dapur Rasa" (a canvas sign, see "Spot signs" in the Galasin section).
+- The live canvas's backing store is capped at `LIVE_CANVAS_MAX_MP` 1.6 MP (CSS size kept; `liveRatio`;
+  `?debug=1&cap=<MP>` overrides for measurements). It changes nothing on phones or at 1440x900 dpr 1 (0.82 MP) and limits
+  HiDPI laptops and large screens. Why the desktop is slower here: a bare page with two canvases of the same CSS size and no app code shows the same gap (29 to 30 fps at 1120x731 CSS dpr 1 against 43 at 374x675 dpr 2, CPU 4×): in headless Chrome + SwiftShader a canvas's on-screen size costs more than its backing pixels; capping the backing to 1.0 / 0.6 / 0.4 MP gave desktop +0 to +3 % only (10.4 fps either way, Phase 40 report).
+- The sky, landscape and rumah adat silhouettes moved to `components/games/shared/province-backdrop.ts` (shared with
+  Galasin; `WARUNG_LOOKS` = `PROVINCE_LOOKS` + the warung's own colours; the drawing is unchanged).
+
+## Galasin (Phase 40)
+
+The fifth hosted game (boss's rules, Canva "Variasi Mini Games": get past the guards who move left and right along
+their lines, the guards speed up as the game goes on, ONE input moves forward, touched = "mati", a timing game; the rest
+is the owner's design). Public, no login, records nothing (shared section item 11), 2D canvas drawn in code (no image
+or audio files, no new dependency). ALL rules and texts are "Aturan dasar, menunggu tinjauan kurator".
+
+- **Archive basis: none.** The Phase 40 search (local dev database read-only, `lib/prot`, the phase reports) found no
+  PROT record of galasin / gobak sodor / hadang (only the local DEMO seed "DEMO Gobak Sodor"). "Tentang permainan"
+  states only the general shape of the game; the other names ("gobak sodor", "galah asin", "hadang") are listed as NOT
+  verified, with no region attributed. Change texts only in `lib/games/galasin/texts.ts`.
+- **Files**: `lib/games/galasin/` (pure, no React/DOM): `types.ts`; `rules.ts` (EVERY number: 120 Hz step, zone depth,
+  hop 180 ms, bodies and the 70 % hitbox, near-miss 0.025 court widths ≈ 8 px, lines 4 / 5 / 6, per difficulty start
+  speed, speed step per lap, speed cap, line spread, the lap each pattern starts, pattern share, feint and reverse
+  chances, stars; scoring 10 per line, 100 × lap number per lap, 25 per near-miss, up to 10 per line × semangat;
+  semangat drain 0.1 / s and +0.12 per hop; assist × 0.6); `guards.ts` (guard motion); `engine.ts`; `sim-player.ts`
+  (the documented `TYPICAL_PLAYER`); `layout.ts`; `texts.ts`; `settings.ts`; `sound.ts`; `from-link.ts`; `random.ts`.
+  `components/games/galasin/`: `GalasinGame.tsx` (page: start / run, `?provinsi=`, `?from=`, `?debug=1`),
+  `GalasinPlay.tsx` (loop, canvases, the court button, HUD, keys, pause, end screen), `court-art.ts` (static layer),
+  `render.ts` (live layer), `figures.ts` (the characters), `StartScreen.tsx`, `InfoSheets.tsx`, `Tutorial.tsx`,
+  `use-galasin-sound.ts`. `app/main/galasin/page.tsx`. The province backdrops (sky, landscape, rumah adat silhouette)
+  are shared with Dapur Rasa in `components/games/shared/province-backdrop.ts` (moved from `warung-art.ts`).
+- **Engine** (tests `tests/games/galasin-engine.test.ts`): fixed step 1/120 s, mulberry32 STATE in the game state
+  (cloneable, replayable), no Date / Math.random / DOM. The court is 1 wide; the player stands on the middle axis in
+  zone 0 (home) … L (beyond the last line); guard line k lies between zone k − 1 and k. One input = one hop (smoothstep,
+  180 ms) to the next zone; an input during a hop is buffered ONCE. Zone L → "Balik!" (the way flips); back at zone 0
+  → "Pulang!" (a lap: bonus, speed level + 1, the lines' new patterns). A touch (inner 70 % boxes overlap, checked every
+  step, hopping or standing) ends the run. Guards (`guards.ts`) walk at constant speed with a 60 ms plant at each end;
+  patterns per line and lap: `sweep`; `feint` (stops 0.25 to 0.5 s somewhere outside the middle band, then goes on);
+  `pair` (a wide line with two guards walking the whole line in opposite directions, crossing each other, × 0.7 speed);
+  `reverse` (turns back early on the far side, after standing and stamping for 250 ms: the telegraph). Patterns start
+  at a difficulty's lap (Mudah 3 / 4 / 5, Sedang 2 / 3 / 3, Sulit 1 / 2 / 2 for feint / pair / reverse), at most one
+  pair line per lap, each announced once. Events `hop`, `land`, `cross`, `nearMiss`, `turn`, `lap`, `speedUp`,
+  `pattern`, `stamp`, `out`, `over`. Proven by simulation in the tests: every line of every difficulty and pattern, at
+  the speed cap (with and without the assist), has a safe hop start within 3 s and ≥ 15 % of the time; a hop started
+  when a stamp begins is never touched by that guard.
+- **Tuning** (`sim-player.ts`; the test keeps Sedang's median at 50 to 95 s and 2 to 4 laps): the typical player
+  looks every 60 ms after a 0.15 to 0.4 s settle, sees a guard's place ± 0.02, predicts its walk (a stopped guard is
+  assumed to walk on), notices a stamp 75 % of the time, hops when the predicted clearance is ≥ 0.07 for the touch
+  window plus a 0.5 s buffer (both shrink 12 % per second of waiting, down to 35 %), a rash hop 1 % per look after 3 s,
+  presses 0.1 ± 0.045 s after deciding. Measured (300 runs per difficulty and province): Mudah median 84 to 90 s, 6 to 7
+  laps; Sedang 63 to 66 s, 3 laps (p10 to p90: 2 to 5); Sulit 46 to 53 s, 2 laps. Stars Mudah 800 / 3,500 / 6,000,
+  Sedang 400 / 1,300 / 2,300, Sulit 250 / 700 / 1,200 points.
+- **Look**: a top-down gobak sodor court in chalk (hand-wobbled strips; a pair line is drawn double) on packed earth in
+  the province's colours (`GROUND_LOOKS`, the same earth as the villages' court), "AWAL" / "UJUNG" in chalk; the backdrop
+  band with the province's landscape and rumah adat; trees, bushes, a second house and props on wide screens; light =
+  day, dark = dusk; static layer redrawn on resize, theme and each lap. Characters (the Phase 38 flat characters, no new
+  textures): the player = the user's choice (`useCharacterChoice()`, default when none) in the province's costume, a red
+  dotted ring and the "Kamu" tag; guards = the province's costume, genders alternating, the five skin tones, the "alt"
+  headwear, arms held out, a side-step cycle (`WALK_FRAMES` 6), the stamp (knee up, surprised); two teammates at the home
+  line with the team's ring, cheering on "Pulang!". Each figure has a SPRITE BANK (one bitmap `FlatCanvasCache` per
+  quantised pose), so walking guards are drawn as cached images. Juice: hop arc and landing squash, dust puffs, "+points"
+  and "Nyaris!", a camera nudge on "Balik!" and a shake on "Mati!" (CSS transforms; none with reduced motion, which also
+  thins the particles).
+- **Controls and accessibility**: the WHOLE play area is one labelled `<button>` ("Lapangan galasin. Di kotak 2 dari 4.
+  Arah: keluar. Tekan untuk melompat…"): pointerdown hops (the press is the timing), Space / Enter hop from anywhere
+  except another button or link (key repeat ignored), a screen reader's activation (click with `detail` 0) hops too.
+  P / Esc pause; a hidden tab pauses; the tutorial and the sheets pause. A polite live region announces the start, every
+  line crossed, near-misses, "Balik!", "Pulang!", speed-ups, new patterns and "Mati!". **"Bantuan waktu"** (start
+  screen checkbox): every guard 40 % slower, for keyboard and screen-reader players; the badge shows in the HUD, the run
+  is never stored as a best and the end screen says so.
+- **Screens**: start (five provinces with a court swatch, Jawa Tengah first, difficulty, Bantuan waktu, the local best
+  of the selection, "Mulai main", "Cara bermain", "Tentang permainan"); tutorial (Lompat, Tunggu celah, Pulang,
+  `localStorage['games.galasin.tutorialSeen.v1']`); HUD (bust, Skor, Putaran, the Semangat meter `role="meter"`, speed
+  ×n, pause); pause; end (stars, score, laps, lines, best near-miss streak, time, the local best
+  `localStorage['games.galasin.best.v1']`, "Main lagi", "Ganti provinsi", the "Tentang permainan" card). Settings
+  `localStorage['games.galasin.settings.v1']` (province, difficulty, assist). Every storage access in try/catch.
+- **Sound** (`lib/games/galasin/sound.ts`, `use-galasin-sound.ts`, tests `tests/games/galasin-ui.test.ts`): the Phase 21
+  engine through `import('@/lib/audio/runtime')`, the shared mute key, autoplay rule and `SoundControls`. New sounds in
+  `lib/audio/core.ts`: `step` (a foot on hard earth), `whistle` (a pea whistle), `cheer` (a small group's "yeay" with
+  claps). A hop = a short whoosh, a landing = a step, near-miss = whoosh + sparkle, the stamp = `stamp` panned to the
+  guard, "Balik!" = a bonang note, "Pulang!" = cheer + chime, speed-up = a short whistle, "Mati!" = the long whistle and a
+  thud, then the end phrase. A kendang loop (dang / tak) whose tempo follows the guards' speed (92 to 150 bpm), scheduled
+  on the game clock. `?debug=1` `renderWav()`.
+- **Links**: `/main` card after Dapur Rasa; `GAME_LINK_PROVINCES.galasin` = all five villages; `gameHref` adds
+  `provinsi=` for `PROVINCE_GAMES` (Dapur Rasa, Galasin); `?provinsi=` preselects; `?from=` gives "Kembali ke desa" /
+  "Kembali ke peta". The intro bumper has five game buttons (one row from `lg`, wrapping rows on tablets, two columns on
+  phones with the last spanning both).
+- **Villages: "Lapangan Galasin"** (`style: 'lapangan'`, `lib/jelajah/engine/court.ts`, `addCourt` in
+  `village-geometry.ts`): a 2.6 × 4.0 m chalk court with 5 lines on an earth patch (flat: y 0.02 / 0.03, above the paths
+  at 0.016) and a sign on a post centred 0.45 m in front of the home line. The court has NO collider (the player walks
+  over it); the sign's footprint is the spot's only collider and its camera solid. The court's area is the interaction
+  target and the "no decor under it" area (`pavilionCollider` → `courtArea`; `gameSpotColliders`). Appended LAST
+  (after the warung) to the mesh, colliders and camera solids: everything else keeps its fingerprints. Spots (searched by
+  script, validated in `tests/jelajah/court-spots.test.ts`: inside the walkable area, ≥ 0.7 m from every other collider,
+  ≥ 0.25 m off the paths, off the plaza, reachable from the spawn on ≥ 2 sides): Aceh (−3.3, 13.6), Sumatera Selatan
+  (−8.5, 13), Kepulauan Riau (−7.1, 13), Jawa Tengah (10.7, 0.6, rotated 90°), Sulawesi Selatan (−8.3, 2).
+- **Spot signs** (`lib/jelajah/engine/spot-sign.ts`, `lib/jelajah/three/spot-sign.ts`, `createSpotSignTexture`): the
+  court's board says "Lapangan Galasin" (light, like a stand sign) and, since Phase 40, the warung's dark name board
+  says "Warung Dapur Rasa"; one mesh per sign (a front and a back quad, one draw call), see-through like the rest, not
+  in the merged mesh (fingerprints unchanged). Titles from `GAME_SPOT_TITLES` (`lib/games/links.ts`).
+- **Debug**: `?debug=1` shows fps and exposes `window.__nlGalasin` (`state()`, `autoplay(on)` = the typical player,
+  `hop()`, `freeze()`, `placeGuard(id, x)`, `fps()`, `layout()`, `renderWav()`).
+- **Measured** (Phase 40, production builds, headless Chrome + SwiftShader, CPU 4×, overlays hidden): mid-run with the typical player on Sedang, 24.8 fps portrait 390x844 dpr 2, 24.0 landscape 844x390, 12.9 desktop 1440x900 (Dapur Rasa in the same session 13.2 desktop; Egrang 9.6 to 17.6). JS: `/main/galasin` 307.4 KB gzip, 61.4 KB beyond `/main` (+ the shared audio runtime while sound is on). Offline run WAV (Sedang, 120.5 s, 286 cues): peak −4.9 dBFS, no clipping, ≤ 5 voices. Villages with the court (A/B against `main`, CPU 4×, 2 rounds): first views −2.3 % to +7.0 % frame time, looking at the court −3.7 % to +15.6 % (`main` sees empty ground there), +2 draw calls (the two signs), triangles unchanged within 0.2k; `/jelajah/<slug>` JS +6.6 to +7.9 KB. Real phones not measured yet: use `?debug=1`.
 
 ## Brand, navbar and the Jelajah login gate (Phase 18)
 
@@ -1906,6 +2040,19 @@ NP_PROXY_SECRET                # Phase 31, SERVER-ONLY (never NEXT_PUBLIC), read
      village), the intro bumper a "Main Dapur Rasa" button. ALL menus, facts and rules await curator review
      (`nusantara-play-fe/lib/games/dapur-rasa/texts.ts`, `rules.ts`). Records nothing (item 11). Fix: Egrang name tags
      keep off the finish banner and the HUD chips. Details in the frontend CLAUDE.md "Dapur Rasa (Phase 39)".
+   - Galasin (Phase 40, the boss's rules with the owner's design): the fifth self-hosted game, `/main/galasin` (public,
+     listed on `/main`), a timing game on a gobak sodor court drawn in chalk: one tap (Space / Enter / click) hops one
+     box forward past guards who walk left and right along their lines; touched = "Mati!" (the run ends); the far end is
+     "Balik!", home again "Pulang!" (a lap), after which the guards speed up and new moves appear (feints, a wide line
+     with two guards, early turns telegraphed by a foot-stamp). The player is the user's flat 2D character in the chosen
+     province's costume (five provinces), the guards and teammates the province's characters. Mudah / Sedang / Sulit
+     tuned with a documented simulated player; "Bantuan waktu" slows the guards 40 % for keyboard and screen-reader
+     players (no best score then). No archive record of galasin exists yet: the "Tentang permainan" card and every rule
+     await curator review (`nusantara-play-fe/lib/games/galasin/texts.ts`, `rules.ts`). Every village has a "Lapangan
+     Galasin" (a flat chalk court with a sign) that opens it with that province; the warung's board now reads "Warung
+     Dapur Rasa"; the intro bumper shows five game buttons. Gasing and Congklak show their players as flat 2D characters
+     too (reactions, the turn by pose and text), and Dapur Rasa's start screen shows the local best. Records nothing
+     (item 11). Details in the frontend CLAUDE.md "Galasin (Phase 40)".
 10. Real rewards, part 1 (Phase 15, backend only): `nusantara-play-be/src/modules/rewards/`. `RewardsService` is the
     ONLY code that changes XP and Points. Every change is one transaction: `pg_advisory_xact_lock` per user, server-built
     idempotency keys (`PROVINCE_ENTER:{userId}:{provinsiKode}`, `PROT_VIEW:{userId}:{protId}`,
@@ -1939,7 +2086,10 @@ NP_PROXY_SECRET                # Phase 31, SERVER-ONLY (never NEXT_PUBLIC), read
     (variant, level) and `localStorage['games.egrang.tutorialSeen.v1']` only (plus the shared sound choice `np_sound_muted_v1`).
     Dapur Rasa (Phase 39): `localStorage['games.dapur-rasa.settings.v1']` (province, difficulty),
     `['games.dapur-rasa.tutorialSeen.v1']` and `['games.dapur-rasa.best.v1']` (the best score per province and difficulty,
-    shown on the end screen of this browser only, never sent anywhere).
+    shown on the end screen of this browser only, never sent anywhere). Galasin (Phase 40):
+    `localStorage['games.galasin.settings.v1']` (province, difficulty, the "Bantuan waktu" assist),
+    `['games.galasin.tutorialSeen.v1']` and `['games.galasin.best.v1']` (best per province and difficulty, never for a
+    run with the assist; start and end screens). Dapur Rasa's best also shows on its start screen since Phase 40.
     A later phase may add rewards for games, but only through server-verified results
     (item 10: browser-reported results never give Points, and a game result reported by the browser is not proof).
 
@@ -2326,6 +2476,9 @@ Phases must not add lint errors in the files they touch. Counts below are the wh
 - Frontend after Phase 39: unchanged, 32 errors, 61 warnings (all 67 new and touched source and test files have 0
   problems; the same files as on `main`).
 - Backend after Phase 39: unchanged (only CLAUDE.md and the phase report changed).
+- Frontend after Phase 40: unchanged, 32 errors, 61 warnings (all 65 new and touched source and test files, all with 0
+  problems; the same 50 files as on `main` have problems).
+- Backend after Phase 40: unchanged (only CLAUDE.md and the phase report changed).
 - Frontend `pnpm lint`: 44 errors, 87 warnings. Per rule: @typescript-eslint/no-unused-vars 47 (warn), @typescript-eslint/no-explicit-any 39, @next/next/no-img-element 26 (warn), react-hooks/exhaustive-deps 14 (warn), @typescript-eslint/no-empty-object-type 4, react-hooks/set-state-in-effect 1.
 
 ## Decisions log
@@ -2886,6 +3039,17 @@ Phases must not add lint errors in the files they touch. Counts below are the wh
   is a fourth stove method for Aceh's timphan. The order ticket always shows the components (the name alone does not
   tell a player what to build). Every village gets a "Warung Dapur Rasa" game spot (Aceh's sign replaced), appended
   after everything else so the other fingerprints stay. Tuned with a documented simulated player.
+- 2026-12-06: Galasin (Phase 40, the boss's fixed rules + the owner's design): one input = one hop to the next box (an
+  input during a hop is buffered once); the player stays on the court's middle axis; waiting in a box is always safe
+  (the "Semangat" meter drains, bonus points only); touched (inner 70 % boxes) = the run ends; a lap = out and home,
+  then the guards speed up one step (capped so every box stays reachable, proven by simulation) and patterns may be
+  added (feint, a crossing pair, an early reverse telegraphed by a 250 ms foot-stamp). "Bantuan waktu" (guards 40 %
+  slower) is the timing assist for keyboard and screen-reader players and is excluded from the best score. No archive
+  record exists: the regional names are listed as unverified, without regions. Villages get a flat "Lapangan Galasin"
+  (no collider except its sign), appended last. Gasing's and Congklak's players are flat 2D characters (Gasing:
+  Kepulauan Riau's costume, the record's province; Congklak: Sumatera Selatan's, the village with its pavilion; the
+  opponent another province per match). The warung's sign carries its name; Dapur Rasa's start screen shows the local
+  best; its live canvas is capped at 1.6 MP.
 
 ## Phase workflow
 
