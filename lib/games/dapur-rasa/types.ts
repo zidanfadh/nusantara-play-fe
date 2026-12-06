@@ -182,6 +182,10 @@ export interface GameState {
   plate: string[];
   stations: Station[];
   seats: (Customer | null)[];
+  /** Time (s) from which each seat may take the next customer (a short pause after one leaves). */
+  seatFreeAt: number[];
+  /** Dish of the previous arrival (the next one is less likely to repeat it). */
+  lastDish: string | null;
   /** Time (s) the next customer is due. */
   nextArrival: number;
   nextId: number;

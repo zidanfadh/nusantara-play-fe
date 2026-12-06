@@ -52,14 +52,14 @@ export const DIFFICULTY: Readonly<Record<Difficulty, DifficultyRules>> = {
     patienceBase: 40,
     patiencePerItem: 5,
     patienceEnd: 0.8,
-    arrivalStart: 13,
-    arrivalEnd: 9,
+    arrivalStart: 15,
+    arrivalEnd: 10.5,
     jamSibukArrival: 0.75,
     threeSeatsFrom: 70,
     cookSeconds: 4.5,
     readyWindow: 4,
     firstArrival: 1,
-    stars: [1600, 2400],
+    stars: [4800, 5800],
   },
   sedang: {
     patienceBase: 30,
@@ -72,7 +72,7 @@ export const DIFFICULTY: Readonly<Record<Difficulty, DifficultyRules>> = {
     cookSeconds: 4,
     readyWindow: 3,
     firstArrival: 1,
-    stars: [3000, 4500],
+    stars: [8000, 10000],
   },
   sulit: {
     patienceBase: 24,
@@ -85,7 +85,7 @@ export const DIFFICULTY: Readonly<Record<Difficulty, DifficultyRules>> = {
     cookSeconds: 3.5,
     readyWindow: 2.5,
     firstArrival: 1,
-    stars: [4500, 6800],
+    stars: [8500, 12000],
   },
 };
 
