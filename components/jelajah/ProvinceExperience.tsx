@@ -444,7 +444,7 @@ export function ProvinceExperience({ scene }: { scene: SceneDefinition }) {
           ))}
           {spots.map((g) => (
             <li key={g.href}>
-              <Link href={g.href}>
+              <Link href={g.href} prefetch={false}>
                 {gameSpotTitle(g.game)}: {g.label}
               </Link>
             </li>

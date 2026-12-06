@@ -52,6 +52,7 @@ export const GamePrompt = forwardRef<
       <Link
         ref={ref}
         href={href}
+        prefetch={false}
         data-testid="game-prompt"
         data-game={game}
         className="flex w-full items-center justify-center gap-2 rounded-xl border border-border bg-primary px-3 py-2.5 text-sm font-semibold text-primary-foreground shadow-lg hover:bg-primary/90 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
@@ -73,6 +74,7 @@ export const GamePrompt = forwardRef<
       <Link
         ref={ref}
         href={href}
+        prefetch={false}
         className={`shrink-0 rounded-lg bg-primary text-sm font-semibold text-primary-foreground hover:bg-primary/90 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring ${compact ? 'px-3 py-2' : 'px-4 py-2'}`}
       >
         {play}
@@ -101,6 +103,7 @@ export function GameCard({ game, href, variant }: { game: JelajahGame; href: str
       </div>
       <Link
         href={href}
+        prefetch={false}
         className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground hover:bg-primary/90 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         {play}

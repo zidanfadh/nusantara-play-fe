@@ -59,3 +59,13 @@ describe('egrang pavilion labels (Phase 25)', () => {
     expect(src).not.toContain('gamePlayLabel');
   });
 });
+
+describe('game links in the villages are not prefetched (Phase 39)', () => {
+  it('every game link of the prompt, the 2d card and the screen-reader list has prefetch={false}', () => {
+    // each game is its own heavy chunk (like the /main cards): the Warung Dapur Rasa card added 24 to 32 KB to the 2d tier
+    const prompt = readFileSync(join(process.cwd(), 'components/jelajah/GamePrompt.tsx'), 'utf8');
+    expect((prompt.match(/<Link\b/g) ?? []).length).toBe((prompt.match(/prefetch=\{false\}/g) ?? []).length);
+    const exp = readFileSync(join(process.cwd(), 'components/jelajah/ProvinceExperience.tsx'), 'utf8');
+    expect(exp).toContain('<Link href={g.href} prefetch={false}>');
+  });
+});
