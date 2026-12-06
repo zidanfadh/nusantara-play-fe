@@ -167,6 +167,11 @@ const nextConfig: NextConfig = {
     }
     return config;
   },
+  // Phase 38: the design references are never shipped: the dev-only reference route must not trace docs/ into the
+  // server bundle (it answers 404 outside development anyway).
+  outputFileTracingExcludes: {
+    '/dev/karakter-2d/referensi/[slug]/[file]': ['./docs/**/*'],
+  },
   images: {
     minimumCacheTTL: IMAGE_MINIMUM_CACHE_TTL_SECONDS,
     // PROT photos through Vercel Image Optimization (Phase 13): only https, the PROT bucket and /prot/**,
