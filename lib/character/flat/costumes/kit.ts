@@ -6,7 +6,7 @@
 import type { Gender } from '../../types';
 import { cuffBand, lowerSleeve, part, shape, trouserParts, upperSleeve, type HairStyle } from '../body';
 import { mix, path } from '../path';
-import type { DynamicPart, LegPoints, Paint, Part, PatternDef, Side } from '../types';
+import type { DynamicPart, LegPoints, Paint, Part, PatternDef, Shape, Side } from '../types';
 
 export interface CostumeContext {
   gender: Gender;
@@ -156,6 +156,16 @@ export function belt(id: string, fill: Paint, y: number, h: number, half = 11.8,
 /** A column of small round buttons down the front. */
 export function buttons(id: string, fill: string, x: number, ys: readonly number[], r = 0.75): Part {
   return part(id, 'torso', 'torsoWear', ...ys.map((y) => shape(path().circle(x, y, r), fill)));
+}
+
+/** A headwear part (head bone, drawn over the hair and the face). */
+export function headwear(id: string, ...shapes: Shape[]): Part {
+  return part(id, 'head', 'headwear', ...shapes);
+}
+
+/** Something worn on the chest over the clothes and the arms' upper ends (necklaces, discs). */
+export function chest(id: string, ...shapes: Shape[]): Part {
+  return part(id, 'torso', 'front', ...shapes);
 }
 
 /** Lighter / darker variants for flat two-tone details. */

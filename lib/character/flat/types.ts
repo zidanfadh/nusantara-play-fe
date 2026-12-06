@@ -79,7 +79,7 @@ export interface DynamicPart {
   id: string;
   bone: BoneId;
   layer: Layer;
-  /** Builds the shapes for the current pose; `legs` = the knee and ankle of each leg in the part bone's space. */
+  /** Builds the shapes for the current pose; `legs` = the knees, ankles, elbows and wrists in the part bone's space. */
   shapes: (legs: LegPoints) => Shape[];
 }
 
@@ -88,6 +88,11 @@ export interface LegPoints {
   kneeR: [number, number];
   ankleL: [number, number];
   ankleR: [number, number];
+  /** The arms too (a sleeve drape hangs from the forearm). */
+  elbowL: [number, number];
+  elbowR: [number, number];
+  wristL: [number, number];
+  wristR: [number, number];
 }
 
 /** A small repeating tile (batik parang, songket, checks) in model units, drawn flat. */
@@ -97,6 +102,8 @@ export interface PatternDef {
   h: number;
   bg: string;
   shapes: { d: string; fill: string }[];
+  /** Draw the tile this much smaller (or larger) than authored. */
+  scale?: number;
 }
 
 export type Expression = 'neutral' | 'happy' | 'surprised' | 'tired';

@@ -45,7 +45,7 @@ export interface SvgModel {
   viewBox: string;
   /** Wrap the groups in a mirror (`scale(-1 1)`). */
   flip: boolean;
-  patterns: { id: string; w: string; h: string; bg: string; shapes: { d: string; fill: string }[] }[];
+  patterns: { id: string; w: string; h: string; bg: string; transform?: string; shapes: { d: string; fill: string }[] }[];
   groups: { transform: string; paths: { d: string; fill: string }[] }[];
 }
 
@@ -62,7 +62,7 @@ export function flatSvgModel(ch: FlatCharacter, pose: FlatPose = {}, o: SvgOptio
     flip: !!o.flip,
     patterns: ch.patterns
       .filter((p) => used.has(p.id))
-      .map((p) => ({ id: `${uid}-${p.id}`, w: n(p.w), h: n(p.h), bg: p.bg, shapes: p.shapes })),
+      .map((p) => ({ id: `${uid}-${p.id}`, w: n(p.w), h: n(p.h), bg: p.bg, transform: p.scale ? `scale(${n(p.scale)})` : undefined, shapes: p.shapes })),
     groups: items.map((it) => ({
       transform: `matrix(${it.mat.map(n).join(' ')})`,
       paths: it.shapes.map((s) => ({ d: s.d, fill: fillOf(s.fill, uid) })),
@@ -74,7 +74,7 @@ export function flatSvgModel(ch: FlatCharacter, pose: FlatPose = {}, o: SvgOptio
 export function flatCharacterSvg(ch: FlatCharacter, pose: FlatPose = {}, o: SvgOptions = {}): string {
   const m = flatSvgModel(ch, pose, o);
   const defs = m.patterns
-    .map((p) => `<pattern id="${p.id}" patternUnits="userSpaceOnUse" width="${p.w}" height="${p.h}"><rect width="${p.w}" height="${p.h}" fill="${p.bg}"/>${p.shapes.map((s) => `<path d="${s.d}" fill="${s.fill}"/>`).join('')}</pattern>`)
+    .map((p) => `<pattern id="${p.id}" patternUnits="userSpaceOnUse" width="${p.w}" height="${p.h}"${p.transform ? ` patternTransform="${p.transform}"` : ''}><rect width="${p.w}" height="${p.h}" fill="${p.bg}"/>${p.shapes.map((s) => `<path d="${s.d}" fill="${s.fill}"/>`).join('')}</pattern>`)
     .join('');
   const body = m.groups.map((g) => `<g transform="${g.transform}">${g.paths.map((p) => `<path d="${p.d}" fill="${p.fill}"/>`).join('')}</g>`).join('');
   const a11y = o.label ? `role="img" aria-label="${esc(o.label)}"` : 'aria-hidden="true"';

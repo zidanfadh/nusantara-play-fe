@@ -194,7 +194,7 @@ export function trouserParts(side: Side, fill: Paint, hemY = -8.5, width = 8): P
 
 export const HAIR = '#262422';
 
-export type HairStyle = 'spiky' | 'fringe' | 'bun' | 'bob' | 'none';
+export type HairStyle = 'spiky' | 'fringe' | 'bun' | 'bob' | 'tucked' | 'none';
 
 /**
  * Hair parts. `spiky` = the boys' short hair with thick pointed locks (and two spikes standing up when bare-headed);
@@ -268,25 +268,33 @@ export function hairParts(style: HairStyle, colour = HAIR): Part[] {
     }
     case 'bun': {
       const back = path().smooth([
-        [-h - 2.4, -64],
-        [-h - 3.2, -86],
-        [-h + 1, t - 3.6],
-        [0, t - 4.4],
-        [h - 1, t - 3.6],
-        [h + 3.2, -86],
-        [h + 2.6, -64],
-        [0, -70],
+        [-h - 2.4, -66],
+        [-h - 3.6, -86],
+        [-h + 1, t - 3.4],
+        [0, t - 5],
+        [h - 1, t - 3.4],
+        [h + 3.6, -86],
+        [h + 2.6, -66],
+        [0, -72],
       ]);
-      // The bun at the back of the head (seen beside it, on the character's left).
-      const bun = path().ellipse(h + 3.6, -76, 6.2, 8.2);
-      const front = path()
-        .M(-h - 1.6, -70)
-        .Q(-h - 2.6, t - 2.6, -2, t - 3)
-        .Q(h + 1.4, t - 2.4, h + 1.8, -78)
-        .Q(h - 4, -86.5, -1.5, -88.6)
-        .Q(-10, -88.6, -h + 1.4, -76)
-        .L(-h + 0.4, -70)
-        .Z();
+      // The bun (sanggul) at the back of the head, seen beside it on the character's left.
+      const bun = path().ellipse(h + 3.8, -77, 6.4, 8.4);
+      const front = path().smooth([
+        [-h - 2.2, -70],
+        [-h - 3.4, -88],
+        [-h + 1.4, t - 2.2],
+        [-5, t - 5.2],
+        [6, t - 5.2],
+        [h - 1.2, t - 2.4],
+        [h + 3.2, -88],
+        [h + 2.4, -74],
+        [h - 1.6, -81],
+        [9, -87.4],
+        [-1, -88.8],
+        [-9.6, -86.6],
+        [-h + 0.4, -80],
+        [-h + 0.2, -70],
+      ]);
       return [part('hairBack', 'head', 'hairBack', shape(back, colour), shape(bun, colour)), part('hairFront', 'head', 'hairFront', shape(front, colour))];
     }
     case 'bob': {
@@ -310,6 +318,27 @@ export function hairParts(style: HairStyle, colour = HAIR): Part[] {
         .L(h + 0.6, -64)
         .C(h + 0.4, -78, h - 2, -86.4, 3, -88.4)
         .C(-6, -86.8, -h + 0.6, -82, -h + 0.4, -64)
+        .Z();
+      return [part('hairBack', 'head', 'hairBack', shape(back, colour)), part('hairFront', 'head', 'hairFront', shape(front, colour))];
+    }
+    case 'tucked': {
+      // Hair combed back behind the ears (the ears and earrings show), a soft parting at the front.
+      const back = path().smooth([
+        [-h - 2.6, -70],
+        [-h - 3.6, -86],
+        [-h + 1, t - 3.6],
+        [0, t - 4.6],
+        [h - 1, t - 3.6],
+        [h + 3.6, -86],
+        [h + 2.6, -70],
+        [0, -76],
+      ]);
+      const front = path()
+        .M(-h - 1.8, -76)
+        .C(-h - 3, -90, -h + 2, t - 4.4, 0, t - 4)
+        .C(h - 2, t - 4.4, h + 3, -90, h + 1.8, -76)
+        .C(h - 1, -84, h - 6, -88.6, 1, -88.8)
+        .C(-7, -88.6, -h + 1, -84, -h - 1.8, -76)
         .Z();
       return [part('hairBack', 'head', 'hairBack', shape(back, colour)), part('hairFront', 'head', 'hairFront', shape(front, colour))];
     }

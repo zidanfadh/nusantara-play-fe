@@ -96,7 +96,8 @@ function patternOf(ctx: Ctx, cache: FlatCanvasCache, def: PatternDef): CanvasPat
       g.fill(cache.makePath ? cache.makePath(s.d) : new Path2D(s.d));
     }
     pattern = ctx.createPattern(tile as CanvasImageSource, 'repeat');
-    pattern?.setTransform?.({ a: def.w / w, b: 0, c: 0, d: def.h / h, e: 0, f: 0 });
+    const k = def.scale ?? 1;
+    pattern?.setTransform?.({ a: (def.w / w) * k, b: 0, c: 0, d: (def.h / h) * k, e: 0, f: 0 });
   }
   map.set(key, pattern);
   return pattern;

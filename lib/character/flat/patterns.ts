@@ -12,7 +12,7 @@ function d(p: ReturnType<typeof path>): string {
 }
 
 /** Batik parang: diagonal rows of white S-curves with small dots between, on `bg` (brown; indigo for the alt tint). */
-export function parang(id: string, bg: string, ink: string): PatternDef {
+export function parang(id: string, bg: string, ink: string, scale = 0.62): PatternDef {
   const w = 7;
   const h = 7;
   const s = path()
@@ -28,6 +28,7 @@ export function parang(id: string, bg: string, ink: string): PatternDef {
     w,
     h,
     bg,
+    scale,
     shapes: [
       { d: d(s), fill: ink },
       { d: d(path().circle(1.6, 1.6, 0.75)), fill: ink },

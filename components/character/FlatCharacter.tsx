@@ -44,7 +44,7 @@ export function FlatCharacter({ province, gender, skinTone, pose = 'stand', crop
       {model.patterns.length > 0 && (
         <defs>
           {model.patterns.map((p) => (
-            <pattern key={p.id} id={p.id} patternUnits="userSpaceOnUse" width={p.w} height={p.h}>
+            <pattern key={p.id} id={p.id} patternUnits="userSpaceOnUse" width={p.w} height={p.h} patternTransform={p.transform}>
               <rect width={p.w} height={p.h} fill={p.bg} />
               {p.shapes.map((s, i) => (
                 <path key={i} d={s.d} fill={s.fill} />

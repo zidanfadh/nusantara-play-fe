@@ -29,7 +29,7 @@ export function legPoints(mats: BoneMats, boneId: BoneId): LegPoints {
     const [wx, wy] = apply(mats[b], x, y);
     return apply(inv, wx, wy);
   };
-  return { kneeL: at('shinL'), kneeR: at('shinR'), ankleL: at('footL'), ankleR: at('footR') };
+  return { kneeL: at('shinL'), kneeR: at('shinR'), ankleL: at('footL'), ankleR: at('footR'), elbowL: at('lowerArmL'), elbowR: at('lowerArmR'), wristL: at('handL'), wristR: at('handR') };
 }
 
 /** The posed character's draw list. */
