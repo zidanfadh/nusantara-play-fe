@@ -80,7 +80,10 @@ export function DemoDialog({
               <X className="h-5 w-5" aria-hidden />
             </button>
           </div>
-          <div className="flex-1 overflow-y-auto px-4 py-4">{children}</div>
+          {/* Phase 39: focusable, so a keyboard can scroll a long sheet (axe scrollable-region-focusable). */}
+          <div tabIndex={0} className="flex-1 overflow-y-auto px-4 py-4 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
+            {children}
+          </div>
           {footer && <div className="border-t border-border px-4 py-3">{footer}</div>}
         </div>
       )}

@@ -49,7 +49,8 @@ describe('solids', () => {
     const colliders = sceneColliders(scene, true);
     const structures = scene.structures ?? [];
     const extra = structures.filter((s) => s.kind === 'mountain' || s.kind === 'terraces').length + 2 * structures.filter((s) => s.kind === 'boat').length;
-    const roofed = [scene.centrepiece, scene.gamePavilion].filter((p) => p && p.style !== 'arena' && p.style !== 'egrang').length;
+    // Phase 39: a warung is roofed too (the stall, then its wider awning above the chest).
+    const roofed = [scene.centrepiece, scene.gamePavilion, ...(scene.gameSpots ?? [])].filter((p) => p && p.style !== 'arena' && p.style !== 'egrang').length;
     const doubled = scene.houses.length + scene.stands.length + roofed + (scene.gameSoon ? 1 : 0) + (scene.gate ? 1 : 0);
     expect(solids.length).toBe(colliders.length + doubled + extra);
     expect(cameraSolids(scene, false).length).toBeLessThanOrEqual(solids.length);

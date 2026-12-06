@@ -51,7 +51,9 @@ describe.each(SCENES.map((s) => [s.slug, s] as const))('%s', (slug, scene) => {
   it('its pillars block and the geometry stays inside the gate solids (pillars below the lintel, the roof above)', () => {
     const pillars = gateFootprint(g);
     const cols = sceneColliders(scene, true);
-    expect(cols.slice(-2)).toEqual(pillars);
+    // the pillars are the last colliders before the Phase 39 game spots (appended after them)
+    const spots = scene.gameSpots?.length ?? 0;
+    expect(cols.slice(cols.length - 2 - spots, cols.length - spots)).toEqual(pillars);
     const [, , roof] = gateSolids(g);
     const p = gateGeometry(slug);
     for (let i = 0; i < p.length; i += 3) {

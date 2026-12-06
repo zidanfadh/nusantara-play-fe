@@ -78,10 +78,11 @@ describe('houses', () => {
 
 describe('"Game segera hadir" sign', () => {
   const sign = { x: 4, z: 12, rotation: 0 };
-  const scene = variant({ gameSoon: sign, centrepiece: { ...base.centrepiece!, game: undefined } });
+  // (Phase 39: without the Warung Dapur Rasa, which every village has now.)
+  const scene = variant({ gameSoon: sign, centrepiece: { ...base.centrepiece!, game: undefined }, gameSpots: undefined });
 
   it('adds the post and the board to the merged mesh (3 boxes)', () => {
-    const plain = variant({ centrepiece: scene.centrepiece });
+    const plain = variant({ centrepiece: scene.centrepiece, gameSpots: undefined });
     expect(vertices(buildVillageGeometry(scene))).toBe(vertices(buildVillageGeometry(plain)) + 3 * 36);
   });
 

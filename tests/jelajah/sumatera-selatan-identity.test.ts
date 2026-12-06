@@ -18,9 +18,12 @@
 import { describe, expect, it } from 'vitest';
 import { spawnFramePoints } from '@/lib/jelajah/engine/camera';
 import { sceneColliders } from '@/lib/jelajah/engine/collision';
-import { SUMATERA_SELATAN_SCENE as scene } from '@/lib/jelajah/scenes/sumatera-selatan';
+import { SUMATERA_SELATAN_SCENE } from '@/lib/jelajah/scenes/sumatera-selatan';
 import { buildVillageGeometry, buildWaterGeometry } from '@/lib/jelajah/three/village-geometry';
-import { hashGeometry, hashJson, withoutHouses, type Moved } from './fingerprint-helpers';
+import { hashGeometry, hashJson, withoutGameSpots, withoutHouses, type Moved } from './fingerprint-helpers';
+
+/** Phase 39: everything before the Warung Dapur Rasa (appended last) keeps its fingerprint. */
+const scene = withoutGameSpots(SUMATERA_SELATAN_SCENE);
 
 /** Recorded on main (6df8fe7) before Phase 22. */
 const BEFORE = {

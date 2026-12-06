@@ -70,3 +70,17 @@ export function withoutHouses(scene: SceneDefinition, moved: readonly Moved[] = 
   });
   return { ...scene, houses: [], gate: undefined, decor };
 }
+
+/** Phase 39: Aceh's "Game segera hadir" sign before the Warung Dapur Rasa replaced it (aceh.ts, Phase 22 to 38). */
+export const ACEH_GAME_SOON = { x: 2.89, z: 9.79, rotation: 0 } as const;
+
+/**
+ * Phase 39: the scene as it was before the Warung Dapur Rasa: no `gameSpots` (they are appended after everything
+ * else: mesh, colliders, camera solids), and Aceh with its "Game segera hadir" sign back. The fingerprints recorded
+ * before Phase 39 must hold for it.
+ */
+export function withoutGameSpots(scene: SceneDefinition): SceneDefinition {
+  // Aceh's sign goes back where `gameSpots` now stands (the key order is part of the scene-data hash).
+  const entries = Object.entries(scene).flatMap(([k, v]): [string, unknown][] => (k !== 'gameSpots' ? [[k, v]] : scene.slug === 'aceh' ? [['gameSoon', ACEH_GAME_SOON]] : []));
+  return Object.fromEntries(entries) as unknown as SceneDefinition;
+}

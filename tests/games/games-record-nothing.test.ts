@@ -52,7 +52,9 @@ describe('games record nothing (Phase 17)', () => {
   it('the engine, rules and AI are pure (no React, no DOM storage)', () => {
     const congklak = ['core', 'engine', 'rules', 'state', 'ai', 'random', 'replay'].map((n) => `lib/games/congklak/${n}.ts`);
     const gasing = ['physics', 'match', 'ai', 'outcome', 'throw', 'rules', 'random', 'texts', 'types'].map((n) => `lib/games/gasing/${n}.ts`);
-    for (const f of [...congklak, ...gasing]) {
+    // Phase 39
+    const dapur = ['engine', 'rules', 'texts', 'types', 'random', 'sim-player'].map((n) => `lib/games/dapur-rasa/${n}.ts`);
+    for (const f of [...congklak, ...gasing, ...dapur]) {
       const src = readFileSync(join(root, f), 'utf8');
       expect(src, f).not.toMatch(/from\s+['"]react['"]|localStorage|document\.|window\./);
     }

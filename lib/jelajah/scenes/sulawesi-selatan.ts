@@ -150,6 +150,8 @@ export const SULAWESI_SELATAN_SCENE: SceneDefinition = {
     // A headland in the haze.
     { kind: 'mountain', x: 36, z: -50, radius: 18, height: 11, color: '#8DA88A', y: -0.4 },
   ],
+  // Phase 39: the "Warung Dapur Rasa" (opens /main/dapur-rasa with this province), appended after everything else.
+  gameSpots: [{ x: -3.2, z: 14.8, rotation: Math.PI / 2, size: 3, postHeight: 2.2, roofHeight: 0, style: 'warung', game: 'dapur-rasa' }],
   spawn: { x: 0, z: 15, rotation: Math.PI },
   walkable: { minX: -19.5, maxX: 19.5, minZ: SHORE + 0.6, maxZ: 17 },
   houses,

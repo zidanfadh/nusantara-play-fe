@@ -46,14 +46,26 @@ describe('egrang pavilion labels (Phase 25)', () => {
 
   it('the screen-reader stand list uses the same label', () => {
     const src = readFileSync(join(process.cwd(), 'components/jelajah/ProvinceExperience.tsx'), 'utf8');
-    expect(src).toContain('const gameLabel = game ? gamePlayLabel(game, gameVariant) : ');
-    expect(src).toContain('{PAVILION_TITLE}: {gameLabel}');
-    expect(src.match(/variant=\{gameVariant\}/g)).toHaveLength(2);
+    // Phase 39: one entry per game spot, with the spot's title ("Paviliun permainan" / "Warung Dapur Rasa").
+    expect(src).toContain('label: gamePlayLabel(game, def.variant)');
+    expect(src).toContain('{gameSpotTitle(g.game)}: {g.label}');
+    expect(src).toContain('variant={nearGame.variant}');
+    expect(src).toContain('variant={g.variant}');
   });
 
   it('the bumper keeps "Main Egrang" (no variant)', () => {
     expect(GAME_TEXTS.egrang.play).toBe('Main Egrang');
     const src = readFileSync(join(process.cwd(), 'components/jelajah/bumper/GameScene.tsx'), 'utf8');
     expect(src).not.toContain('gamePlayLabel');
+  });
+});
+
+describe('game links in the villages are not prefetched (Phase 39)', () => {
+  it('every game link of the prompt, the 2d card and the screen-reader list has prefetch={false}', () => {
+    // each game is its own heavy chunk (like the /main cards): the Warung Dapur Rasa card added 24 to 32 KB to the 2d tier
+    const prompt = readFileSync(join(process.cwd(), 'components/jelajah/GamePrompt.tsx'), 'utf8');
+    expect((prompt.match(/<Link\b/g) ?? []).length).toBe((prompt.match(/prefetch=\{false\}/g) ?? []).length);
+    const exp = readFileSync(join(process.cwd(), 'components/jelajah/ProvinceExperience.tsx'), 'utf8');
+    expect(exp).toContain('<Link href={g.href} prefetch={false}>');
   });
 });

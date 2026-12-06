@@ -7,7 +7,11 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import type { BufferGeometry } from 'three';
-import { SCENES } from '@/lib/jelajah/scenes';
+import { SCENES as CURRENT_SCENES } from '@/lib/jelajah/scenes';
+import { withoutGameSpots } from './fingerprint-helpers';
+
+/** Phase 39: the meshes before the Warung Dapur Rasa (appended last) are unchanged. */
+const SCENES = CURRENT_SCENES.map(withoutGameSpots);
 import { buildVillageGeometry } from '@/lib/jelajah/three/village-geometry';
 
 const MAIN_SHAPES: Record<string, { full: string; lite: string }> = {

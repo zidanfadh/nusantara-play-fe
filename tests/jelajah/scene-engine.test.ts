@@ -110,7 +110,9 @@ describe('colliders and bounds', () => {
     const houseBoxes = scene.houses.flatMap((h) => houseColliders(h)).length;
     // Phase 35: the gate's two pillars.
     const gate = scene.gate ? 2 : 0;
-    expect(all).toHaveLength(houseBoxes + scene.stands.length + centrepiece + blocking + gate);
+    // Phase 39: the Warung Dapur Rasa.
+    const spots = scene.gameSpots?.length ?? 0;
+    expect(all).toHaveLength(houseBoxes + scene.stands.length + centrepiece + blocking + gate + spots);
     expect(sceneColliders(scene, false).length).toBeLessThanOrEqual(all.length);
   });
 

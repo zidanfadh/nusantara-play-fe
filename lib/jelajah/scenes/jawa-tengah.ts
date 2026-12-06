@@ -177,6 +177,8 @@ export const JAWA_TENGAH_SCENE: SceneDefinition = {
     { kind: 'mountain', x: -34, z: -58, radius: 18, height: 15, color: '#879AA8' },
     { kind: 'mountain', x: 40, z: -56, radius: 17, height: 12, color: '#8B9DAA' },
   ],
+  // Phase 39: the "Warung Dapur Rasa" (opens /main/dapur-rasa with this province), appended after everything else.
+  gameSpots: [{ x: -3.6, z: 13.8, rotation: Math.PI / 2, size: 3, postHeight: 2.2, roofHeight: 0, style: 'warung', game: 'dapur-rasa' }],
   spawn: { x: 0, z: 15, rotation: Math.PI },
   walkable: { minX: -19.5, maxX: 19.5, minZ: -12.2, maxZ: 17 },
   houses,

@@ -42,6 +42,7 @@ import {
   type Collider,
 } from './collision';
 import { GAME_SOON_BOARD, gameSoonCollider } from './game-soon';
+import { WARUNG_STALL } from './warung';
 
 /** How far a house roof reaches beyond the walls on every side (all roof styles fit inside; metres). */
 export const HOUSE_ROOF_OVERHANG = 0.9;
@@ -153,6 +154,9 @@ export function houseSolids(h: HouseDef): PrismSolid[] {
 function pavilionSolids(p: PavilionDef): PrismSolid[] {
   const base = pavilionCollider(p);
   if (p.style === 'egrang') return [prism(base, 0, 2.1)];
+  // Phase 39: the stall up to the awning's front edge; the awning with its valance and the name board (wider) only
+  // above the chest.
+  if (p.style === 'warung') return [prism(base, 0, WARUNG_STALL.eaveFront), prism(grow(base, 0.6), WARUNG_STALL.eaveFront - 0.3, WARUNG_STALL.eaveBack + 0.6)];
   if (p.style === 'arena') return [prism(base, 0, p.postHeight + p.roofHeight + 0.3)];
   const floor = p.style === 'meunasah' ? OPEN_HALL_FLOOR : p.style === 'joglo' ? 0.45 : 0.36;
   const eave = floor + p.postHeight;
@@ -236,6 +240,7 @@ export function cameraSolids(scene: SceneDefinition, includeDetail = true): Soli
   }
   for (const s of scene.structures ?? []) out.push(...structureSolids(s));
   if (scene.gate) out.push(...gateSolids(scene.gate));
+  for (const g of scene.gameSpots ?? []) out.push(...pavilionSolids(g));
   return out;
 }
 

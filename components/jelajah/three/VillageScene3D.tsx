@@ -95,7 +95,7 @@ import { buildCharacter, buildCharacterGeometry, type Character } from '@/lib/je
 import { createAnimator } from '@/lib/jelajah/three/character/animator';
 import { createSeeThrough, type SeeThrough } from '@/lib/jelajah/three/see-through';
 import type { SceneProt } from '@/lib/jelajah/engine/scene-prot';
-import { nearestTarget } from '@/lib/jelajah/engine/pavilion';
+import { decorUnderGameSpot, nearestTarget } from '@/lib/jelajah/engine/pavilion';
 import type { StandContent } from '@/lib/jelajah/engine/stands';
 import type { DecorDef, NatureModel, SceneDefinition, Vec2 } from '@/lib/jelajah/scenes/types';
 import { SIGN_CENTER_Y, SIGN_FADE, SIGN_HEIGHT, SIGN_WIDTH } from '@/lib/jelajah/engine/sign-text';
@@ -138,8 +138,9 @@ export interface VillageScene3DProps {
   /** True while a panel is open: movement keys are ignored. */
   paused: boolean;
   onNearStand: (index: number | null) => void;
-  /** Phase 17: the player is near the game pavilion (closer to it than to any stand). */
-  onNearPavilion?: (near: boolean) => void;
+  /** Phase 17: the player is near a game spot (closer to it than to any stand); Phase 39: which one (index into
+   * `gameSpots(scene)`), null when none. */
+  onNearPavilion?: (spot: number | null) => void;
   /** E (or Enter on the canvas) pressed. */
   onInteract: () => void;
   onReady: () => void;
@@ -209,7 +210,8 @@ function World({ scene, tier, animate, see }: { scene: SceneDefinition; tier: 'f
     see.apply(m);
     return m;
   }, [see]);
-  const decor = useMemo(() => scene.decor.filter((d) => tier === 'full' || !d.detail), [scene, tier]);
+  // Phase 39: small collider-less decor under a warung's stall is left out (decorUnderGameSpot).
+  const decor = useMemo(() => scene.decor.filter((d) => (tier === 'full' || !d.detail) && !decorUnderGameSpot(scene, d)), [scene, tier]);
   const waterRef = useRef<Mesh>(null);
 
   const { meshes: instanced, animated } = useMemo(() => {
@@ -705,7 +707,7 @@ function Player({
     heading: scene.spawn.rotation,
     moving: false,
     near: null as number | null,
-    nearPavilion: false,
+    nearPavilion: null as number | null,
     snapped: false,
   });
   const keys = useRef(new Set<string>());
@@ -806,7 +808,7 @@ function Player({
         return;
       }
       if (latest.current.paused) return;
-      const nearTarget = state.current.near !== null || state.current.nearPavilion;
+      const nearTarget = state.current.near !== null || state.current.nearPavilion !== null;
       const onCanvas = e.target === document.body || e.target instanceof HTMLCanvasElement;
       // E (owner decision, Phase 34): interacts while a "Lihat" / "Main ..." prompt is shown, otherwise it turns the
       // camera like Q. A turn started with E stays a turn (key repeats never interact).
@@ -1007,9 +1009,9 @@ function Player({
       s.near = target.stand;
       latest.current.onNearStand(target.stand);
     }
-    if (target.pavilion !== s.nearPavilion) {
-      s.nearPavilion = target.pavilion;
-      latest.current.onNearPavilion?.(target.pavilion);
+    if (target.spot !== s.nearPavilion) {
+      s.nearPavilion = target.spot;
+      latest.current.onNearPavilion?.(target.spot);
     }
   });
 

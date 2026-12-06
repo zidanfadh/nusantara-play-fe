@@ -4,11 +4,11 @@ import { Gamepad2, Play } from 'lucide-react';
 import { GAME_TEXTS, JELAJAH_GAMES, type JelajahGame } from '@/lib/games/links';
 import { SceneLayout } from './SceneLayout';
 
-export const GAME_SCENE_TEXT = 'Main congklak, gasing, dan egrang langsung di sini, tanpa masuk akun.';
+export const GAME_SCENE_TEXT = 'Main congklak, gasing, egrang, dan Dapur Rasa langsung di sini, tanpa masuk akun.';
 
 /**
  * Scene 4 (Phase 16 placeholder; Phase 17: the first hosted game; Phase 23: one button per hosted game). Each
- * button ("Main Congklak", "Main Gasing", "Main Egrang") ends the bumper and opens that game (the bumper passes
+ * button ("Main Congklak", "Main Gasing", "Main Egrang", Phase 39 "Main Dapur Rasa") ends the bumper and opens that game (the bumper passes
  * `onPlay`). Side by side from `sm`, stacked and compact on phones. Every button carries `data-bumper-action`, so
  * Enter presses it instead of advancing the bumper.
  */

@@ -131,8 +131,6 @@ for (let tries = 0; placed < 70 && tries < 600; tries += 1) {
   placed += 1;
 }
 
-const PROT_STAND = stands[0];
-
 export const ACEH_SCENE: SceneDefinition = {
   slug: 'aceh',
   provinsiKode: '11',
@@ -153,7 +151,8 @@ export const ACEH_SCENE: SceneDefinition = {
     { from: [-4.5, PLAZA.z + 4.5], to: [-11.6, 9.4], width: 1.8 },
   ],
   // Beside stand 1, on the side of the entrance path.
-  gameSoon: { x: round(PROT_STAND.x - 2.9), z: round(PROT_STAND.z + 1.9), rotation: 0 },
+  // Phase 39: the Warung Dapur Rasa replaces the Phase 22 "Game segera hadir" sign (it stood at x 2.89, z 9.79).
+  gameSpots: [{ x: 8, z: 12, rotation: 0, size: 3, postHeight: 2.2, roofHeight: 0, style: 'warung', game: 'dapur-rasa' }],
   structures: [
     // Low hills in the warm haze, far to the north.
     { kind: 'mountain', x: -30, z: -52, radius: 22, height: 14, color: '#B19D74' },

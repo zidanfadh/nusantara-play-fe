@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { forwardRef } from 'react';
-import { Disc3, Footprints, Gamepad2, Hourglass, type LucideIcon } from 'lucide-react';
+import { ChefHat, Disc3, Footprints, Gamepad2, Hourglass, type LucideIcon } from 'lucide-react';
 import {
   GAME_SOON_DESCRIPTION,
   GAME_SOON_TITLE,
@@ -17,11 +17,20 @@ export const PAVILION_TITLE = 'Paviliun permainan';
 /** Kept for the Phase 17 callers; the label of every game is in GAME_TEXTS (Phase 22). */
 export const PLAY_CONGKLAK = GAME_TEXTS.congklak.play;
 
+/** Phase 39: the Dapur Rasa spot is a warung, not a pavilion. */
+export const WARUNG_TITLE = 'Warung Dapur Rasa';
+
+/** The title of a game spot in the village (prompt, 2d card, screen-reader list). */
+export function gameSpotTitle(game: JelajahGame): string {
+  return game === 'dapur-rasa' ? WARUNG_TITLE : PAVILION_TITLE;
+}
+
 /** Phase 22: one icon per game (congklak keeps the Phase 17 icon). */
 export const GAME_ICONS: Readonly<Record<JelajahGame, LucideIcon>> = {
   congklak: Gamepad2,
   gasing: Disc3,
   egrang: Footprints,
+  'dapur-rasa': ChefHat,
 };
 
 /**
@@ -43,12 +52,13 @@ export const GamePrompt = forwardRef<
       <Link
         ref={ref}
         href={href}
+        prefetch={false}
         data-testid="game-prompt"
         data-game={game}
         className="flex w-full items-center justify-center gap-2 rounded-xl border border-border bg-primary px-3 py-2.5 text-sm font-semibold text-primary-foreground shadow-lg hover:bg-primary/90 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         <Icon className="h-4 w-4 shrink-0" aria-hidden />
-        <span className="sr-only">{PAVILION_TITLE}: </span>
+        <span className="sr-only">{gameSpotTitle(game)}: </span>
         {play}
       </Link>
     );
@@ -60,10 +70,11 @@ export const GamePrompt = forwardRef<
       data-game={game}
     >
       <Icon className="h-4 w-4 shrink-0 text-primary-text" aria-hidden />
-      <p className="min-w-0 flex-1 text-sm font-semibold leading-snug">{PAVILION_TITLE}</p>
+      <p className="min-w-0 flex-1 text-sm font-semibold leading-snug">{gameSpotTitle(game)}</p>
       <Link
         ref={ref}
         href={href}
+        prefetch={false}
         className={`shrink-0 rounded-lg bg-primary text-sm font-semibold text-primary-foreground hover:bg-primary/90 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring ${compact ? 'px-3 py-2' : 'px-4 py-2'}`}
       >
         {play}
@@ -87,11 +98,12 @@ export function GameCard({ game, href, variant }: { game: JelajahGame; href: str
         <Icon className="h-6 w-6 text-primary-text" />
       </span>
       <div className="min-w-0 flex-1">
-        <h3 className="font-bold text-foreground">{PAVILION_TITLE}</h3>
+        <h3 className="font-bold text-foreground">{gameSpotTitle(game)}</h3>
         <p className="text-sm text-muted-foreground">{description}</p>
       </div>
       <Link
         href={href}
+        prefetch={false}
         className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground hover:bg-primary/90 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         {play}
