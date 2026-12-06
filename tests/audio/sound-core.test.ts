@@ -51,6 +51,12 @@ const ALL: SoundRef[] = [
   { id: 'buzz' },
   { id: 'puff' },
   { id: 'murmur', len: 12 },
+  // Phase 40 (galasin)
+  { id: 'step', v: 0 },
+  { id: 'step', v: 1 },
+  { id: 'whistle', len: 0.3 },
+  { id: 'whistle', len: 0.9 },
+  { id: 'cheer' },
 ];
 
 const rms = (chs: Float32Array[]) => {
@@ -71,6 +77,7 @@ describe('sound core (Phase 21)', () => {
       'paper', 'tap', 'stamp', 'seed', 'gasing', 'cricket', 'bird', 'chime', 'sparkle', 'shimmer', 'swell', 'tick',
       'bamboo', 'batok', 'thud',
       'sizzle', 'bubble', 'crackle', 'clink', 'coin', 'buzz', 'puff', 'murmur',
+      'step', 'whistle', 'cheer',
     ];
     expect([...ids].sort()).toEqual([...expected].sort());
   });
