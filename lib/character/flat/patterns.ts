@@ -104,7 +104,7 @@ function mixOver(a: string, b: string): string {
 }
 
 /** Woven stripes (the meukeutop): red, green and yellow bands with small light studs. */
-export function weave(id: string, colours: readonly string[], stud: string): PatternDef {
+export function weave(id: string, colours: readonly string[], stud: string, scale = 0.7): PatternDef {
   const band = 2.2;
   const h = band * colours.length;
   return {
@@ -112,6 +112,7 @@ export function weave(id: string, colours: readonly string[], stud: string): Pat
     w: 6,
     h,
     bg: colours[0],
+    scale,
     shapes: [
       ...colours.slice(1).map((c, i) => ({ d: d(path().rect(0, band * (i + 1), 6, band)), fill: c })),
       { d: d(path().circle(1.5, band * 0.5, 0.6)), fill: stud },
