@@ -15,7 +15,7 @@ import { SoundControls } from '@/components/audio/SoundControls';
 import { FlatCharacter } from '@/components/character/FlatCharacter';
 import { useCharacterChoice } from '@/lib/character/use-character-choice';
 import { backLinkFor } from '@/lib/games/dapur-rasa/from-link';
-import { loadSettings, markTutorialSeen, parseProvinceParam, saveSettings, tutorialSeen, type DapurSettings } from '@/lib/games/dapur-rasa/settings';
+import { loadSettings, markTutorialSeen, parseProvinceParam, readBest, saveSettings, tutorialSeen, type DapurSettings } from '@/lib/games/dapur-rasa/settings';
 import { GAME_TITLE, MENUS, UI } from '@/lib/games/dapur-rasa/texts';
 import { useReducedMotion } from '@/lib/jelajah/use-reduced-motion';
 import { DapurRasaPlay } from './DapurRasaPlay';
@@ -96,6 +96,7 @@ export function DapurRasaGame() {
           onStart={() => start()}
           onRules={() => setRulesOpen(true)}
           onMenu={() => setMenuOpen(true)}
+          best={readBest(settings.province, settings.difficulty)}
           backLink={backEl}
           cook={<FlatCharacter province={settings.province} gender={character.gender} skinTone={character.skinTone} crop="bust" className="h-16 w-16 shrink-0 rounded-full bg-primary/10" label={UI.cook} />}
         />

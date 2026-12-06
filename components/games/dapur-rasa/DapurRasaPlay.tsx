@@ -47,6 +47,17 @@ import type { DapurSoundApi } from './use-dapur-sound';
 
 const DPR_CAP = 2;
 const MAX_STEPS_PER_FRAME = 30;
+/**
+ * Phase 40: the live canvas's backing store is at most this many device pixels (its CSS size is unchanged; the image
+ * is scaled up a little on very large canvases). `?debug=1&cap=<megapixels>` overrides it for measurements.
+ */
+export const LIVE_CANVAS_MAX_MP = 1.6;
+
+/** The live layer's pixel ratio: the device's (≤ DPR_CAP), lowered so the backing store stays under `maxMp`. */
+export function liveRatio(cssW: number, cssH: number, dpr: number, maxMp: number = LIVE_CANVAS_MAX_MP): number {
+  const area = Math.max(1, cssW * cssH);
+  return Math.min(dpr, Math.sqrt((maxMp * 1e6) / area));
+}
 
 function isDarkTheme(): boolean {
   return typeof document !== 'undefined' && document.documentElement.classList.contains('dark');
@@ -156,6 +167,10 @@ export function DapurRasaPlay({ settings, seed, character, reducedMotion, debug,
     const fx = createEffects(reducedRef.current);
     let L = computeLayout(1, 1, menu.trays.length, menu.stations.length);
     let dpr = 1;
+    /** Phase 40: the live layer's own ratio (liveRatio). */
+    let liveDpr = 1;
+    const capParam = debug ? Number(new URLSearchParams(window.location.search).get('cap')) : NaN;
+    const capMp = Number.isFinite(capParam) && capParam > 0 ? capParam : LIVE_CANVAS_MAX_MP;
     let dark = isDarkTheme();
     let autoplay: ((g: Readonly<GameState>) => Input[]) | null = null;
     // ?debug=1: the round's events, for the offline WAV render
@@ -170,10 +185,11 @@ export function DapurRasaPlay({ settings, seed, character, reducedMotion, debug,
       const r = wrap.getBoundingClientRect();
       dpr = Math.min(DPR_CAP, window.devicePixelRatio || 1);
       L = computeLayout(Math.max(1, Math.round(r.width)), Math.max(1, Math.round(r.height)), menu.trays.length, menu.stations.length);
-      for (const c of [bg, live]) {
-        c.width = Math.round(L.w * dpr);
-        c.height = Math.round(L.h * dpr);
-      }
+      bg.width = Math.round(L.w * dpr);
+      bg.height = Math.round(L.h * dpr);
+      liveDpr = liveRatio(L.w, L.h, dpr, capMp);
+      live.width = Math.round(L.w * liveDpr);
+      live.height = Math.round(L.h * liveDpr);
       art.plate = null;
       for (const l of art.looks.values()) l.ticket = null;
       drawStatic();
@@ -329,9 +345,9 @@ export function DapurRasaPlay({ settings, seed, character, reducedMotion, debug,
       }
       stepLooks(art, s, dt);
       updateEffects(fx, s, L, dt, pausedRef.current);
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.setTransform(liveDpr, 0, 0, liveDpr, 0, 0);
       const d = dragRef.current;
-      drawLive(ctx, s, menu, L, art, fx, { dark, px: dpr, selectedSeat: selectedRef.current, drag: d && d.moving ? { x: d.x, y: d.y } : null, time: now / 1000 });
+      drawLive(ctx, s, menu, L, art, fx, { dark, px: liveDpr, selectedSeat: selectedRef.current, drag: d && d.moving ? { x: d.x, y: d.y } : null, time: now / 1000 });
       sync();
       if (debug) {
         fpsTimes.push(now);
@@ -339,7 +355,7 @@ export function DapurRasaPlay({ settings, seed, character, reducedMotion, debug,
         const fps = fpsTimes.length > 1 ? ((fpsTimes.length - 1) * 1000) / (fpsTimes[fpsTimes.length - 1] - fpsTimes[0]) : 0;
         if (Math.abs(fps - fpsShown) >= 0.5 && fpsRef.current) {
           fpsShown = fps;
-          fpsRef.current.textContent = `${fps.toFixed(1)} fps · dpr ${dpr} · ${Math.round(L.w * dpr)}x${Math.round(L.h * dpr)}`;
+          fpsRef.current.textContent = `${fps.toFixed(1)} fps · dpr ${dpr} · ${Math.round(L.w * dpr)}x${Math.round(L.h * dpr)} · live ${Math.round(L.w * liveDpr)}x${Math.round(L.h * liveDpr)}`;
         }
       }
     };

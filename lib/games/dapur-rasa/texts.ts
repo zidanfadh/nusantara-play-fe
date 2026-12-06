@@ -387,6 +387,8 @@ export const END_TEXT = {
   bestCombo: 'Kombo terbaik',
   best: 'Skor terbaik di perangkat ini',
   newBest: 'Skor terbaik baru!',
+  /** Phase 40: the start screen, before any round in this browser. */
+  bestNone: 'Belum ada skor terbaik untuk warung dan tingkat ini',
   stars: (n: number) => `${n} dari 3 bintang`,
   learn: 'Kenali hidangan',
   learnEmpty: 'Belum ada hidangan yang tersaji. Coba lagi!',
