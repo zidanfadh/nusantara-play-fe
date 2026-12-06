@@ -6,7 +6,11 @@ const rootDir = fileURLToPath(new URL('./', import.meta.url));
 
 export default defineConfig({
   resolve: {
-    alias: [{ find: /^@\//, replacement: rootDir }],
+    alias: [
+      { find: /^@\//, replacement: rootDir },
+      // Phase 38: next/font/local is a Next.js compile-time feature; components that declare a font render with a stub.
+      { find: /^next\/font\/local$/, replacement: `${rootDir}tests/stubs/next-font-local.ts` },
+    ],
   },
   test: {
     environment: 'node',

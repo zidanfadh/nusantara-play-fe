@@ -49,6 +49,21 @@ describe('self-hosted fonts (no build-time download from Google Fonts)', () => {
     expect(existsSync(join(root, 'app/fonts/PlusJakartaSans-latin.woff2'))).toBe(false);
   });
 
+  it('Phase 38: plain Cinzel is self-hosted for the character page only; the logotype keeps Cinzel Decorative', () => {
+    expect(readFileSync(join(root, 'app/fonts/Cinzel-Bold-latin.woff2')).subarray(0, 4).toString()).toBe('wOF2');
+    expect(existsSync(join(root, 'app/fonts/OFL-Cinzel.txt'))).toBe(true);
+    expect(readFileSync(join(root, 'app/fonts/README.md'), 'utf8')).toContain('Cinzel-Bold-latin.woff2');
+    const mod = readFileSync(join(root, 'components/character/cinzel.ts'), 'utf8');
+    expect(mod).toMatch(/from 'next\/font\/local'/);
+    expect(mod).toContain('Cinzel-Bold-latin.woff2');
+    // Not in the root layout (no preload on every page).
+    expect(readFileSync(join(root, 'app/layout.tsx'), 'utf8')).not.toContain('Cinzel-Bold-latin');
+    const page = readFileSync(join(root, 'components/character/CharacterPage.tsx'), 'utf8');
+    expect(page).toContain('cinzel.className');
+    expect(page).not.toMatch(/font-display[^"`]*data-testid="character-province"/);
+    expect(readFileSync(join(root, 'app/globals.css'), 'utf8')).toMatch(/font-family: var\(--font-cinzel-decorative\)/);
+  });
+
   it('the fonts are actually used (Phase 14 / 27): font theme lines inline, body on the next/font variable', () => {
     const css = readFileSync(join(root, 'app/globals.css'), 'utf8');
     const inline = css.match(/@theme inline\s*\{([^}]*)\}/)?.[1] ?? '';

@@ -13,6 +13,8 @@ import Link from 'next/link';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { ChevronLeft } from 'lucide-react';
 import { CharacterBadge } from './CharacterBadge';
+// Phase 38 (owner): the province name in plain Cinzel, as in the design PDF.
+import { cinzel } from './cinzel';
 import { CHARACTER_PAGE_COLORS, CHARACTER_TEXT } from '@/lib/character/page';
 import { characterProvince, DEFAULT_PREVIEW_PROVINCE, stepProvince } from '@/lib/character/provinces';
 import { CHARACTER_SYNC } from '@/lib/character/preference';
@@ -182,7 +184,7 @@ export function CharacterPage() {
             </div>
             <Arrow dir="next" onClick={() => step(1)} />
           </div>
-          <p className="mt-2 text-center font-display text-3xl font-bold uppercase tracking-wide sm:text-5xl" style={{ color: dark ? CHARACTER_PAGE_COLORS.nameDark : CHARACTER_PAGE_COLORS.nameLight }} data-testid="character-province">
+          <p className={`mt-2 text-center ${cinzel.className} text-3xl font-bold uppercase tracking-wide sm:text-5xl`} style={{ color: dark ? CHARACTER_PAGE_COLORS.nameDark : CHARACTER_PAGE_COLORS.nameLight }} data-testid="character-province">
             {current.nama}
           </p>
           {current.provisional && <p className="mt-1 text-center text-sm text-text-muted">{CHARACTER_TEXT.provisional}</p>}
