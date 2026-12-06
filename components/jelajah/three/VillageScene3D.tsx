@@ -65,6 +65,7 @@ import { resolveMove, sceneColliders, STAND_SIZE } from '@/lib/jelajah/engine/co
 import {
   combineInput,
   headingOf,
+  keyboardInput,
   keysToVector,
   MOVEMENT_CODES,
   turnTowards,
@@ -110,8 +111,6 @@ import { AutoFallbackProbe, StatsOverlay, StatsProbe, type DebugStats } from './
 const IS_DEV = process.env.NODE_ENV === 'development';
 const DEFAULT_FOG = { near: 34, far: 80 } as const;
 const WALK_SPEED = 4.2; // m/s at full input (Phase 37: the character runs at this speed)
-/** Phase 37: holding Shift walks (keyboard; the joystick walks when pushed part of the way). */
-const SHIFT_WALK = 0.42;
 const TURN_SPEED = 10; // rad/s
 /** Camera follow smoothing (seconds, critically damped). */
 const FOLLOW_SMOOTH_TIME = 0.16;
@@ -710,7 +709,7 @@ function Player({
     snapped: false,
   });
   const keys = useRef(new Set<string>());
-  /** Phase 37: Shift held (keyboard walk). */
+  /** Shift held: the keyboard runs (Phase 38; the keys walk otherwise, lib/jelajah/engine/input.ts keyboardInput). */
   const shift = useRef(false);
   /** Phase 34: held camera rotation keys (Q/E, comma/period). */
   const rotateKeys = useRef(new Set<string>());
@@ -916,9 +915,8 @@ function Player({
     orbit.keyYaw = latest.current.paused ? 0 : keyYawOf(rotateKeys.current);
     stepOrbit(orbit, dt, reducedMotion);
     const view = orbit.current;
-    const keyInput = keysToVector(keys.current);
-    const walkKeys = shift.current && (keyInput.x !== 0 || keyInput.y !== 0);
-    const input = latest.current.paused ? ZERO_INPUT : combineInput(walkKeys ? { x: keyInput.x * SHIFT_WALK, y: keyInput.y * SHIFT_WALK } : keyInput, joystickRef.current);
+    const keyInput = keyboardInput(keysToVector(keys.current), shift.current);
+    const input = latest.current.paused ? ZERO_INPUT : combineInput(keyInput, joystickRef.current);
     const strength = Math.hypot(input.x, input.y);
     const moving = strength > 0.02;
     const before = s.pos;

@@ -56,7 +56,7 @@ function reachable(scene: SceneDefinition) {
 
 describe.each(SCENES.map((s) => [s.slug, s] as const))('scene %s', (_slug, scene) => {
   it('uses the shared asset files only (no copies per province)', () => {
-    expect(scene.assets).toEqual({ nature: '/jelajah/assets/v1/nature.glb', player: '/jelajah/assets/v1/player.glb' });
+    expect(scene.assets).toEqual({ nature: '/jelajah/assets/v1/nature.glb' });
   });
 
   it('the scene file only uses `import type` (pnpm check:jelajah loads it with type stripping)', () => {

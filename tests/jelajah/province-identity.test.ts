@@ -92,6 +92,17 @@ const PHASE_37: Record<string, Record<string, string>> = {
   'kepulauan-riau': { village: '4250e52f98862dde' },
 };
 
+/**
+ * Phase 38: `assets.player` (the unused player.glb, Phase 37 cleanup item) was removed from the scene data; only the
+ * scene data hash changes (the test below puts the field back and gets the previous hash).
+ */
+const PHASE_38: Record<string, Record<string, string>> = {
+  'kepulauan-riau': { scene: '0447c645d4fe5989' },
+  aceh: { scene: '02415128da974650' },
+  'jawa-tengah': { scene: 'd2f7ab5f36cce087' },
+  'sulawesi-selatan': { scene: 'f6bc2fd311588b58' },
+};
+
 /** Phase 35: provinces whose houses became rumah adat (Sulawesi Selatan only got its gate). */
 const HOUSES_CHANGED = ['aceh', 'jawa-tengah', 'kepulauan-riau'];
 
@@ -120,6 +131,12 @@ describe.each(Object.keys(FINGERPRINTS))('%s fingerprints (Phase 23)', (slug) =>
       colliders: hashJson(sceneColliders(scene, true)),
       framePoints: hashJson(spawnFramePoints(scene)),
       scene: hashJson(scene),
-    }).toEqual({ ...FINGERPRINTS[slug], ...PHASE_34[slug], ...PHASE_35[slug], ...PHASE_37[slug] });
+    }).toEqual({ ...FINGERPRINTS[slug], ...PHASE_34[slug], ...PHASE_35[slug], ...PHASE_37[slug], ...PHASE_38[slug] });
+  });
+
+  it('Phase 38: the scene data differs from Phase 37 only by the removed assets.player', () => {
+    const scene = findScene(slug)!;
+    const before = { ...FINGERPRINTS[slug], ...PHASE_34[slug], ...PHASE_35[slug], ...PHASE_37[slug] }.scene;
+    expect(hashJson({ ...scene, assets: { ...scene.assets, player: '/jelajah/assets/v1/player.glb' } })).toBe(before);
   });
 });

@@ -96,8 +96,9 @@ export const UI = {
   metres: 'm',
   tapHint: 'Ketuk sisi kiri dan kanan bergantian.',
   keyboardHint: 'Keyboard: ← dan → (atau A dan L) untuk melangkah bergantian.',
-  legendPlayer: 'Kamu (sarung merah bertitik)',
-  legendComputer: 'Komputer (sarung biru bergaris)',
+  // Phase 38: the racers are the 2D characters; the lane marker under each one carries the colour AND the pattern.
+  legendPlayer: 'Kamu (penanda lajur merah bertitik)',
+  legendComputer: 'Komputer (penanda lajur biru bergaris, tutup kepala berbeda)',
   rulesTitle: 'Cara bermain egrang',
   obstacle: { batu: 'Batu', genangan: 'Genangan' },
   debugFps: 'fps',

@@ -271,8 +271,11 @@ export interface SceneDefinition {
   slug: string;
   provinsiKode: string;
   nama: string;
-  /** Public URLs of the asset files this scene needs (all counted by pnpm check:jelajah). */
-  assets: { nature: string; player: string };
+  /**
+   * Public URLs of the asset files this scene needs (all counted by pnpm check:jelajah). Phase 38: `player` (the Kenney
+   * model, unused since the Phase 37 procedural character) was removed with `player.glb`.
+   */
+  assets: { nature: string };
   /** 1 Nature Kit unit = this many metres. */
   modelScale: number;
   /** Ground plane size, centred on the origin. */

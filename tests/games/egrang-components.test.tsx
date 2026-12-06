@@ -3,7 +3,8 @@ import { fileURLToPath } from 'node:url';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { AboutSheet, RulesSheet } from '@/components/games/egrang/InfoSheets';
-import { RACER_STYLES, ROW, SWATCH_CSS, computeView, figureHeight, toScreen } from '@/components/games/egrang/render';
+import { ROW, SWATCH_CSS, computeView, figureHeight, toScreen } from '@/components/games/egrang/render';
+import { LANE_MARKERS } from '@/components/games/egrang/racers';
 import { StartScreen } from '@/components/games/egrang/StartScreen';
 import { Tutorial } from '@/components/games/egrang/Tutorial';
 import { createAi } from '@/lib/games/egrang/ai';
@@ -58,11 +59,11 @@ describe('egrang info sheets and tutorial (Phase 23)', () => {
 });
 
 describe('egrang look (Phase 23)', () => {
-  it('player and computer differ in colour AND pattern', () => {
-    expect(RACER_STYLES[0].sarong).not.toBe(RACER_STYLES[1].sarong);
-    expect(RACER_STYLES[0].pattern).not.toBe(RACER_STYLES[1].pattern);
-    expect(RACER_STYLES[0].head).not.toBe(RACER_STYLES[1].head);
-    expect(SWATCH_CSS[0]).toBe(RACER_STYLES[0].sarong);
+  it('player and computer lane markers differ in colour AND pattern; the HUD swatches match (Phase 38)', () => {
+    expect(LANE_MARKERS[0].colour).not.toBe(LANE_MARKERS[1].colour);
+    expect(LANE_MARKERS[0].pattern).not.toBe(LANE_MARKERS[1].pattern);
+    expect(SWATCH_CSS[0]).toBe(LANE_MARKERS[0].colour);
+    expect(SWATCH_CSS[1]).toBe(LANE_MARKERS[1].colour);
   });
 
   it.each([[390, 640], [844, 260], [1120, 720]])('the racers never overlap: the computer stands above the player (%i x %i)', (w, h) => {

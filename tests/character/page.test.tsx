@@ -12,7 +12,7 @@ const api = vi.hoisted(() => ({ get: vi.fn(), put: vi.fn() }));
 vi.mock('@/lib/api/client', () => ({ apiClient: api }));
 
 import { CharacterPage } from '@/components/character/CharacterPage';
-import { CharacterBadge } from '@/components/character/CharacterBadge';
+import { FlatCharacter } from '@/components/character/FlatCharacter';
 import { CHARACTER_PAGE_COLORS, CHARACTER_TEXT } from '@/lib/character/page';
 import { CHARACTER_STORAGE_KEY, CHARACTER_SYNC, readLocalChoice, resolveChoice, writeLocalChoice } from '@/lib/character/preference';
 import { getAccountCharacter, putAccountCharacter } from '@/lib/api/character';
@@ -66,9 +66,9 @@ describe('the character page', () => {
     expect(CHARACTER_PAGE_COLORS.nameLight).toBe('#8B6045');
   });
 
-  it('the badge is decorative unless labelled', () => {
-    expect(renderToString(<CharacterBadge gender="perempuan" skinTone={2} />)).toContain('aria-hidden="true"');
-    expect(renderToString(<CharacterBadge gender="perempuan" skinTone={2} province="aceh" label="Karaktermu" />)).toContain('role="img" aria-label="Karaktermu"');
+  it('the flat 2D badge (Phase 38, replaces CharacterBadge) is decorative unless labelled', () => {
+    expect(renderToString(<FlatCharacter province="plain" gender="perempuan" skinTone={2} crop="bust" />)).toContain('aria-hidden="true"');
+    expect(renderToString(<FlatCharacter province="aceh" gender="perempuan" skinTone={2} crop="bust" label="Karaktermu" />)).toContain('role="img" aria-label="Karaktermu"');
   });
 });
 
@@ -128,7 +128,7 @@ describe('links and isolation', () => {
   it('the page loads the 3D preview only through next/dynamic with ssr: false; nothing else on the page imports three', () => {
     const page = readFileSync('components/character/CharacterPage.tsx', 'utf8');
     expect(page).toMatch(/dynamic\(\(\) => import\('@\/components\/jelajah\/three\/CharacterPreview3D'\), \{ ssr: false \}\)/);
-    for (const f of ['components/character/CharacterPage.tsx', 'components/character/CharacterBadge.tsx', 'app/(protected)/profile/karakter/page.tsx']) {
+    for (const f of ['components/character/CharacterPage.tsx', 'components/character/FlatCharacter.tsx', 'app/(protected)/profile/karakter/page.tsx']) {
       expect(readFileSync(f, 'utf8')).not.toMatch(/from ['"](three|@react-three\/[^'"]+)['"]/);
     }
   });

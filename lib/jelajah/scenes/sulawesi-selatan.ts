@@ -131,7 +131,6 @@ export const SULAWESI_SELATAN_SCENE: SceneDefinition = {
   nama: 'Sulawesi Selatan',
   assets: {
     nature: '/jelajah/assets/v1/nature.glb',
-    player: '/jelajah/assets/v1/player.glb',
   },
   modelScale: 3,
   ground: { width: 160, depth: 160 },

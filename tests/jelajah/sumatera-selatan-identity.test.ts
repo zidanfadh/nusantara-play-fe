@@ -58,6 +58,13 @@ const PHASE_37 = { village: '0c712fd42bd28544' };
 
 const MAIN_WITHOUT_HOUSES = { village: 'cd5ba273e02da732', colliders: '58f4b2e92573aad5', blockingDecor: 'e6c6e44fcb93d122' };
 
+/**
+ * Phase 38: `assets.player` (the unused player.glb, Phase 37 cleanup item) was removed from the scene data; only the
+ * scene data hash changes (the test below puts the field back and gets the Phase 37 hash).
+ */
+const PHASE_38 = { scene: 'fd0bbca51421ec41' };
+const PHASE_37_SCENE = '658bfc25005aacab';
+
 /** Phase 35: decor moved aside for the rumah utama: [model, old x, old z, new x, new z]. */
 const MOVED: Moved[] = [
   ['crops_bambooStageA', -18.2, -0.5, -18.6, 2],
@@ -78,7 +85,11 @@ describe('Sumatera Selatan is unchanged by the Phase 22 engine changes', () => {
   };
 
   it('same merged village mesh, water, colliders, camera framing and scene data', () => {
-    expect(now).toEqual({ ...BEFORE, ...PHASE_34, ...PHASE_35, ...PHASE_37 });
+    expect(now).toEqual({ ...BEFORE, ...PHASE_34, ...PHASE_35, ...PHASE_37, ...PHASE_38 });
+  });
+
+  it('Phase 38: the scene data differs from Phase 37 only by the removed assets.player', () => {
+    expect(hashJson({ ...scene, assets: { ...scene.assets, player: '/jelajah/assets/v1/player.glb' } })).toBe(PHASE_37_SCENE);
   });
 
   it('Phase 35: without the houses and the gate, and with the moved decor put back, everything else is as on main', () => {

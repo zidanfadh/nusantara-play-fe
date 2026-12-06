@@ -21,12 +21,9 @@ built procedurally in code (`lib/jelajah/three/village-geometry.ts`).
   `fence_planks.glb`, `log_stack.glb`, `log.glb`, `stump_round.glb`, `pot_large.glb`, `pot_small.glb`,
   `canoe.glb`, `lily_large.glb`, `lily_small.glb`
 
-## Kenney — Mini Characters (2.0)
+## Removed
 
-- Author: Kenney (www.kenney.nl)
-- Source: https://kenney.nl/assets/mini-characters-1 (downloaded 2026-11-18)
-- Licence: Creative Commons Zero (CC0 1.0), https://creativecommons.org/publicdomain/zero/1.0/
-  (checked in the pack's `License.txt`: "License: (Creative Commons Zero, CC0)")
-- Files used: `Models/GLB format/character-male-a.glb` with its texture `Models/Textures/colormap.png`
-  → `v1/player.glb` (rigged, about 690 triangles; only the `idle` and `walk` animations are kept; texture
-  512 px, WebP).
+- Kenney — Mini Characters (2.0) (`v1/player.glb`): removed in Phase 38. The village player is the procedural
+  character built in code since Phase 37 (`lib/jelajah/three/character/`); the file was no longer downloaded and is
+  no longer shipped.
+
