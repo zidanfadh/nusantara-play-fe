@@ -2,47 +2,24 @@
  * What every rumah adat builder shares (Phase 35): the build context (builder, house matrix, house, spec, detail level,
  * colours) and the roof shapes used by more than one style. Only imported by lib/jelajah/three/* (three.js isolation).
  */
-import { Color, type Matrix4, type Vector3 } from 'three';
+import { Color, LinearSRGBColorSpace, type Matrix4, type Vector3 } from 'three';
+import { albedoLinear, DEFAULT_LIGHTS } from '@/lib/jelajah/engine/display-color';
+import type { VillageLights } from '@/lib/jelajah/engine/village-light';
 import { houseDetail, rumahAdatSpec, type HouseDetail, type RumahAdatSpec } from '@/lib/jelajah/rumah-adat';
 import type { HouseDef } from '@/lib/jelajah/scenes/types';
 import { Builder, placement, v } from '../mesh-builder';
 import { beam } from './parts';
 
 /**
- * How the village lights show a vertex colour (Phase 35, measured): the displayed sRGB value of each channel (average of
- * a face lit from above and one facing the front, ambient 1.45 + sun 1.3 with ACES tone mapping as in VillageScene3D,
- * Aceh's warm light colours; Sumatera Selatan's differ by at most 5/255) for the input values 0, 16, 32 … 240, 255.
- * The warm light holds blue back most: even white shows as about #D3C5AE.
- */
-export const DISPLAY_CURVE = {
-  input: [0, 16, 32, 48, 64, 80, 96, 112, 128, 144, 160, 176, 192, 208, 224, 240, 255],
-  r: [0, 1, 7.5, 19.5, 34.5, 51.5, 71, 90.5, 110, 129, 146, 162, 175.5, 187.5, 197, 205, 211.5],
-  g: [0, 0.5, 4.5, 14, 26.5, 41, 57, 74, 91, 109, 125.5, 141.5, 155.5, 168, 179, 189, 197],
-  b: [0, 0, 2.5, 8, 17.5, 28, 40.5, 54, 68, 83, 98.5, 112.5, 127.5, 140.5, 153, 164.5, 173.5],
-} as const;
-
-function invert(curve: readonly number[], target: number): number {
-  const xs = DISPLAY_CURVE.input;
-  if (target <= curve[0]) return xs[0];
-  for (let i = 1; i < curve.length; i += 1) {
-    if (target <= curve[i]) {
-      const t = (target - curve[i - 1]) / Math.max(1e-6, curve[i] - curve[i - 1]);
-      return xs[i - 1] + t * (xs[i] - xs[i - 1]);
-    }
-  }
-  return 255;
-}
-
-/**
  * The vertex colour that the village lights show as `hex` (a colour sampled from a reference render), clamped where
- * the lights cannot reach it (light creams, strong blues). The palettes in lib/jelajah/rumah-adat keep the colours
- * as sampled; the builders convert them here.
+ * the lights cannot reach it. Phase 37: from the display model (lib/jelajah/engine/display-color.ts: Lambert, the
+ * Neutral tone mapping, sRGB) under the village's own lights (`villageLights(scene.colors)`), replacing the Phase 35
+ * measured curve of Aceh's warm ACES lights. The palettes in lib/jelajah/rumah-adat keep the colours as sampled; the
+ * builders convert them here.
  */
-export function albedo(hex: string): Color {
-  const n = parseInt(hex.slice(1), 16);
-  const ch = [(n >> 16) & 255, (n >> 8) & 255, n & 255];
-  const [r, g, b] = [invert(DISPLAY_CURVE.r, ch[0]), invert(DISPLAY_CURVE.g, ch[1]), invert(DISPLAY_CURVE.b, ch[2])];
-  return new Color().setRGB(r / 255, g / 255, b / 255, 'srgb');
+export function albedo(hex: string, lights: VillageLights = DEFAULT_LIGHTS): Color {
+  const [r, g, b] = albedoLinear(hex, lights);
+  return new Color().setRGB(r, g, b, LinearSRGBColorSpace);
 }
 
 export interface HouseContext {
@@ -55,12 +32,12 @@ export interface HouseContext {
   c: Record<keyof RumahAdatSpec['palette'], Color> & { roofUnder: Color; trimShade: Color };
 }
 
-export function houseContext(b: Builder, h: HouseDef, lite: boolean): HouseContext {
+export function houseContext(b: Builder, h: HouseDef, lite: boolean, lights: VillageLights = DEFAULT_LIGHTS): HouseContext {
   const spec = rumahAdatSpec(h);
   const p = spec.palette;
-  const c = Object.fromEntries(Object.entries(p).map(([k, hex]) => [k, albedo(hex)])) as HouseContext['c'];
-  c.roofUnder = albedo(p.roof).multiplyScalar(0.62);
-  c.trimShade = albedo(p.trim).multiplyScalar(0.82);
+  const c = Object.fromEntries(Object.entries(p).map(([k, hex]) => [k, albedo(hex, lights)])) as HouseContext['c'];
+  c.roofUnder = albedo(p.roof, lights).multiplyScalar(0.62);
+  c.trimShade = albedo(p.trim, lights).multiplyScalar(0.82);
   return { b, m: placement(h.x, h.z, h.rotation), h, spec, detail: houseDetail(h, lite), c };
 }
 

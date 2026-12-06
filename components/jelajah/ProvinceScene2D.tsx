@@ -9,6 +9,8 @@ import { ProtPhoto } from '@/components/prot/ProtPhoto';
 import type { SceneProt } from '@/lib/jelajah/engine/scene-prot';
 import type { StandContent } from '@/lib/jelajah/engine/stands';
 import { illustrationLook, type IllustrationLook } from '@/lib/jelajah/engine/illustration';
+import type { CharacterChoice } from '@/lib/character/types';
+import { CharacterBadge } from '@/components/character/CharacterBadge';
 import type { SceneDefinition } from '@/lib/jelajah/scenes/types';
 
 interface ProvinceScene2DProps {
@@ -19,6 +21,8 @@ interface ProvinceScene2DProps {
   scene: SceneDefinition;
   /** Phase 17: shown between the header and the stands (the game pavilion's card; Phase 22: or "Game segera hadir"). */
   extra?: ReactNode;
+  /** Phase 37: the user's character, shown as a small badge in this province's headwear. */
+  character?: CharacterChoice;
 }
 
 /** Raised house with a roof drawn for the scene's house style. */
@@ -265,14 +269,22 @@ function VillageIllustration({ look }: { look: IllustrationLook }) {
   );
 }
 
-export function ProvinceScene2D({ nama, stands, onOpen, scene, extra }: ProvinceScene2DProps) {
+export function ProvinceScene2D({ nama, stands, onOpen, scene, extra, character }: ProvinceScene2DProps) {
   return (
     <div className="mx-auto max-w-5xl space-y-6 px-4 py-6 sm:px-6">
       <div className="overflow-hidden rounded-2xl border border-border bg-card">
         <VillageIllustration look={illustrationLook(scene)} />
-        <div className="px-4 py-3">
-          <h2 className="text-lg font-bold text-foreground">Stand PROT {nama}</h2>
-          <p className="text-sm text-muted-foreground">Tampilan 2D. Pilih stand untuk melihat PROT-nya.</p>
+        <div className="flex items-center gap-3 px-4 py-3">
+          {character && (
+            // Phase 37: the player's badge (the 2d tier has no walking character).
+            <span className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-full border-2 border-primary bg-muted" data-testid="player-badge">
+              <CharacterBadge gender={character.gender} skinTone={character.skinTone} province={scene.slug} className="mt-2 h-full w-full" label={`Karaktermu di ${nama}`} />
+            </span>
+          )}
+          <div>
+            <h2 className="text-lg font-bold text-foreground">Stand PROT {nama}</h2>
+            <p className="text-sm text-muted-foreground">Tampilan 2D. Pilih stand untuk melihat PROT-nya.</p>
+          </div>
         </div>
       </div>
       {extra}

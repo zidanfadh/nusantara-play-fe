@@ -26,8 +26,14 @@ export const SEE_THROUGH = {
   /** Half-width of the ellipse at the player's depth (m), and its height as a multiple of the width. */
   radius: 2.4,
   tall: 1.3,
-  /** Share of the ellipse that is fully faded; from there a soft ramp to the rim. */
+  /** Share of the ellipse that is faded the most; from there a soft ramp to the rim. */
   inner: 0.55,
+  /**
+   * Phase 37 (owner): what stays of a wall or roof inside the ellipse (opacity, dithered): faintly visible instead of
+   * fully clear. Fully clear only when the camera is inside a building's volume (`full` = 1) and right in front of the
+   * camera (`nearCamera`).
+   */
+  keep: 0.25,
   /** In front of the player's chest by this much (m along the view axis): no fade at `from`, full at `full`. */
   front: { from: 0.15, full: 0.5 },
   /** Height of the line of sight at the player's depth above the player's feet (m): no fade at `from`, full at `full`. */
@@ -82,5 +88,6 @@ export function seeThroughFade(p: Vec3, player: Vec3, worldYRow: readonly [numbe
     full * smoothstep(SEE_THROUGH.insideFloor.from, SEE_THROUGH.insideFloor.full, own - groundY),
   );
   const near = 1 - smoothstep(SEE_THROUGH.nearCamera.full, SEE_THROUGH.nearCamera.none, df);
-  return Math.max(front * circle * above, near) * Math.min(1, strength);
+  const most = 1 - SEE_THROUGH.keep * (1 - Math.min(1, full));
+  return Math.max(front * circle * above * most, near) * Math.min(1, strength);
 }

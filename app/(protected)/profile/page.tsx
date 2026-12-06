@@ -1,7 +1,8 @@
 'use client';
 
 import { useState } from 'react';
-import { Mail, Phone, Building2 } from 'lucide-react';
+import Link from 'next/link';
+import { Mail, Phone, Building2, Shirt } from 'lucide-react';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { UserProfileCard } from '@/components/users/UserProfileCard';
 import { EditProfileForm } from '@/components/users/EditProfileForm';
@@ -62,6 +63,15 @@ export default function ProfilePage() {
         <p className="text-muted-foreground max-w-2xl text-lg leading-relaxed">
           Kelola informasi digital Anda sebagai bagian dari komunitas warisan budaya Indonesia.
         </p>
+        {/* Phase 37: the character page (gender, skin tone, the provinces' costumes). */}
+        <Link
+          href="/profile/karakter"
+          className="mt-5 inline-flex min-h-11 items-center gap-2 rounded-xl bg-primary px-5 py-2.5 text-sm font-bold text-primary-foreground hover:bg-primary-hover focus:outline-none focus-visible:ring-4 focus-visible:ring-focus-ring"
+          data-testid="profile-karakter-link"
+        >
+          <Shirt className="h-4 w-4" aria-hidden />
+          Karakter
+        </Link>
         <div className="w-full h-px bg-border/20 mt-8" />
       </div>
 

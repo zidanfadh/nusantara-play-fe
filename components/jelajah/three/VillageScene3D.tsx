@@ -29,7 +29,7 @@
  */
 import { Suspense, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
-import { useAnimations, useGLTF, useProgress } from '@react-three/drei';
+import { useGLTF, useProgress } from '@react-three/drei';
 import {
   AddEquation,
   BackSide,
@@ -42,6 +42,7 @@ import {
   Mesh,
   MeshBasicMaterial,
   MeshLambertMaterial,
+  NeutralToneMapping,
   NotEqualStencilFunc,
   OneMinusSrcAlphaFactor,
   PlaneGeometry,
@@ -52,7 +53,6 @@ import {
   Sprite,
   SpriteMaterial,
   Vector3,
-  type AnimationAction,
   type BufferGeometry,
   type Group,
   type Material,
@@ -88,6 +88,10 @@ import {
 import { OrbitGesture } from '@/lib/jelajah/engine/orbit-gesture';
 import { cameraSolids, clampCameraHeight, insideSolid, occluderSolids, segmentBlocked, terrainSolids } from '@/lib/jelajah/engine/camera-volumes';
 import { SEE_THROUGH } from '@/lib/jelajah/engine/see-through';
+import { villageLights, type VillageLights } from '@/lib/jelajah/engine/village-light';
+import type { CharacterChoice } from '@/lib/character/types';
+import { buildCharacter, buildCharacterGeometry, type Character } from '@/lib/jelajah/three/character/build';
+import { createAnimator } from '@/lib/jelajah/three/character/animator';
 import { createSeeThrough, type SeeThrough } from '@/lib/jelajah/three/see-through';
 import type { SceneProt } from '@/lib/jelajah/engine/scene-prot';
 import { nearestTarget } from '@/lib/jelajah/engine/pavilion';
@@ -105,8 +109,9 @@ import { AutoFallbackProbe, StatsOverlay, StatsProbe, type DebugStats } from './
 
 const IS_DEV = process.env.NODE_ENV === 'development';
 const DEFAULT_FOG = { near: 34, far: 80 } as const;
-const PLAYER_SCALE = 2.5;
-const WALK_SPEED = 4.2; // m/s at full input
+const WALK_SPEED = 4.2; // m/s at full input (Phase 37: the character runs at this speed)
+/** Phase 37: holding Shift walks (keyboard; the joystick walks when pushed part of the way). */
+const SHIFT_WALK = 0.42;
 const TURN_SPEED = 10; // rad/s
 /** Camera follow smoothing (seconds, critically damped). */
 const FOLLOW_SMOOTH_TIME = 0.16;
@@ -145,6 +150,8 @@ export interface VillageScene3DProps {
   debug: boolean;
   /** Set only while the tier is automatic: called once when the frame rate stays too low (Phase 13). */
   onAutoFallback?: (to: 'lite' | '2d') => void;
+  /** Phase 37: the user's character (gender, skin tone); the costume follows the province. */
+  character: CharacterChoice;
 }
 
 function signContent(content: StandContent<SceneProt>): SignContent {
@@ -618,6 +625,8 @@ export interface VillageDebugHook {
   teleport: (x: number, z: number) => void;
   /** Phase 36: whether the see-through is compiled in, its strength and whether the camera is inside a volume. */
   seeThrough: () => { active: boolean; strength: number; full: number };
+  /** Phase 37: the character (costume, choice, triangles) and its last pose's gait weights and ground speed. */
+  character: () => { province: string; gender: string; skinTone: number; triangles: number; speed: number; turnRate: number };
 }
 
 declare global {
@@ -641,7 +650,9 @@ function Player({
   reducedMotion,
   debug,
   see,
-}: { see: SeeThrough } & Pick<
+  character: choice,
+  lights,
+}: { see: SeeThrough; lights: VillageLights } & Pick<
   VillageScene3DProps,
   | 'scene'
   | 'tier'
@@ -655,11 +666,24 @@ function Player({
   | 'onInteract'
   | 'reducedMotion'
   | 'debug'
+  | 'character'
 >) {
-  const gltf = useGLTF(scene.assets.player, false, true);
+  // Phase 37: the procedural chibi character in this province's costume (lib/jelajah/three/character/), replacing the
+  // Kenney model. Built here (a few ms), rebuilt only when the gender or the tier changes; a new skin tone recolours.
+  const ch = useMemo<Character>(
+    () => buildCharacter({ province: scene.slug, gender: choice.gender, skinTone: choice.skinTone, lite: tier === 'lite', lights }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [scene.slug, choice.gender, tier, lights],
+  );
+  useEffect(() => () => ch.dispose(), [ch]);
+  useEffect(() => {
+    ch.setSkinTone(choice.skinTone);
+  }, [ch, choice.skinTone]);
+  const animator = useMemo(() => createAnimator(ch, { reducedMotion }), [ch, reducedMotion]);
+  /** Ground speed and turn rate of the last frame (the animation's inputs, the debug hook). */
+  const motion = useRef({ speed: 0, turnRate: 0 });
   const group = useRef<Group>(null);
   const blob = useRef<Group>(null);
-  const { actions } = useAnimations(gltf.animations, group);
   const size = useThree((s) => s.size);
   const colliders = useMemo(() => sceneColliders(scene, tier === 'full'), [scene, tier]);
   // Phase 36: the volumes only tell when the camera is inside a building (the see-through then covers the view); the
@@ -686,6 +710,8 @@ function Player({
     snapped: false,
   });
   const keys = useRef(new Set<string>());
+  /** Phase 37: Shift held (keyboard walk). */
+  const shift = useRef(false);
   /** Phase 34: held camera rotation keys (Q/E, comma/period). */
   const rotateKeys = useRef(new Set<string>());
   const latest = useRef({ paused, onNearStand, onNearPavilion, onInteract, onUserOrbit, onViewYaw });
@@ -696,11 +722,7 @@ function Player({
   useEffect(() => () => blobTexture.dispose(), [blobTexture]);
 
   useEffect(() => {
-    const skinned: SkinnedMesh[] = [];
-    gltf.scene.traverse((o) => {
-      o.frustumCulled = false; // skinned meshes: the bind-pose bounds do not follow the animation
-      if (o instanceof SkinnedMesh) skinned.push(o);
-    });
+    const skinned: SkinnedMesh[] = [ch.mesh];
     // Silhouette where the player is hidden behind a roof or a house (Phase 11, restyled in Phase 12):
     // copies of each skinned mesh (sharing the skeleton) that draw only where they are BEHIND the depth
     // buffer. Order in the opaque pass: scene (0) → fill (1) → edge (1.5) → player (2), so both are
@@ -744,34 +766,39 @@ function Player({
         gl_Position = projectionMatrix * mvPosition;`,
       );
     };
+    // Phase 37: the two silhouette copies draw the LITE build of the same character (same bones, same silhouette, about
+    // 40 % of the triangles): skinning the full character three times cost frame time in the A/B.
+    const silhouetteGeometry =
+      tier === 'lite'
+        ? null
+        : buildCharacterGeometry({ province: scene.slug, gender: choice.gender, skinTone: choice.skinTone, lite: true, lights }).geometry;
     const copies = skinned.flatMap((mesh) => {
       mesh.renderOrder = 2;
       return [
         [fill, 1],
         [edge, 1.5],
       ].map(([material, order]) => {
-        const copy = mesh.clone();
-        copy.material = material as MeshBasicMaterial;
+        const copy = new SkinnedMesh(silhouetteGeometry ?? mesh.geometry, material as MeshBasicMaterial);
+        copy.bind(mesh.skeleton, mesh.bindMatrix);
+        copy.frustumCulled = false;
         copy.renderOrder = order as number;
         mesh.parent?.add(copy);
         return copy;
       });
     });
     return () => {
+      silhouetteGeometry?.dispose();
       for (const c of copies) c.removeFromParent();
       fill.dispose();
       edge.dispose();
     };
-  }, [gltf.scene]);
-
-  useEffect(() => {
-    actions.idle?.reset().play();
-  }, [actions]);
+  }, [ch, tier, scene.slug, choice.gender, choice.skinTone, lights]);
 
   useEffect(() => {
     const pressed = keys.current;
     const rotating = rotateKeys.current;
     const onDown = (e: KeyboardEvent) => {
+      shift.current = e.shiftKey;
       if (isEditable(e.target) || e.metaKey || e.ctrlKey || e.altKey) return;
       if (MOVEMENT_CODES.has(e.code)) {
         if (latest.current.paused) return;
@@ -802,10 +829,12 @@ function Player({
       if (e.code === RESET_VIEW_CODE && !e.repeat) resetOrbit(orbitRef.current);
     };
     const onUp = (e: KeyboardEvent) => {
+      shift.current = e.shiftKey;
       pressed.delete(e.code);
       rotating.delete(e.code);
     };
     const clear = () => {
+      shift.current = false;
       pressed.clear();
       rotating.clear();
     };
@@ -850,11 +879,12 @@ function Player({
         state.current.snapped = false;
       },
       seeThrough: () => ({ active: see.active, strength: seeState.current.strength, full: seeState.current.full }),
+      character: () => ({ province: scene.slug, gender: choice.gender, skinTone: choice.skinTone, triangles: ch.triangles, ...motion.current }),
     };
     return () => {
       delete window.__nlVillage;
     };
-  }, [debug, orbitRef, frame.distance, colliders, scene.walkable, see]);
+  }, [debug, orbitRef, frame.distance, colliders, scene.walkable, see, scene.slug, choice, ch]);
 
   // Entry glide from a higher view (full tier only, never with reduced motion); any input skips it.
   const intro = useRef({ active: tier === 'full' && !reducedMotion, elapsed: 0 });
@@ -873,18 +903,6 @@ function Player({
   /** Last yaw reported to the page, so the compass icon is only touched when the yaw changes. */
   const reportedYaw = useRef<number | null>(null);
 
-  const setAction = (moving: boolean, strength: number) => {
-    const walk = actions.walk as AnimationAction | null | undefined;
-    const idle = actions.idle as AnimationAction | null | undefined;
-    walk?.setEffectiveTimeScale(0.8 + strength * 0.9);
-    if (moving === state.current.moving) return;
-    state.current.moving = moving;
-    const from = moving ? idle : walk;
-    const to = moving ? walk : idle;
-    to?.reset().fadeIn(0.18).play();
-    from?.fadeOut(0.18);
-  };
-
   useFrame((three, rawDt) => {
     const dt = Math.min(rawDt, 0.1);
     const cam = three.camera as PerspectiveCamera;
@@ -898,9 +916,13 @@ function Player({
     orbit.keyYaw = latest.current.paused ? 0 : keyYawOf(rotateKeys.current);
     stepOrbit(orbit, dt, reducedMotion);
     const view = orbit.current;
-    const input = latest.current.paused ? ZERO_INPUT : combineInput(keysToVector(keys.current), joystickRef.current);
+    const keyInput = keysToVector(keys.current);
+    const walkKeys = shift.current && (keyInput.x !== 0 || keyInput.y !== 0);
+    const input = latest.current.paused ? ZERO_INPUT : combineInput(walkKeys ? { x: keyInput.x * SHIFT_WALK, y: keyInput.y * SHIFT_WALK } : keyInput, joystickRef.current);
     const strength = Math.hypot(input.x, input.y);
     const moving = strength > 0.02;
+    const before = s.pos;
+    const headingBefore = s.heading;
     if (moving) {
       // Relative to the camera: "forward" is where the camera looks.
       const [dx, dz] = inputToWorldYaw(input, view.yaw);
@@ -908,7 +930,15 @@ function Player({
       s.pos = resolveMove(s.pos, [(dx / strength) * step, (dz / strength) * step], colliders, scene.walkable);
       s.heading = turnTowards(s.heading, headingOf(dx, dz), TURN_SPEED * dt);
     }
-    setAction(moving, strength);
+    s.moving = moving;
+    // Phase 37: the animation follows the ground speed the player really moved (sliding along a wall is slower) and
+    // the turn rate (it leans into turns).
+    const m = motion.current;
+    m.speed = dt > 0 ? Math.hypot(s.pos[0] - before[0], s.pos[1] - before[1]) / dt : 0;
+    let dh = s.heading - headingBefore;
+    dh = Math.atan2(Math.sin(dh), Math.cos(dh));
+    m.turnRate = dt > 0 ? dh / dt : 0;
+    animator.update(m.speed, m.turnRate, dt);
 
     const g = group.current;
     if (g) {
@@ -987,8 +1017,8 @@ function Player({
 
   return (
     <>
-      <group ref={group} scale={PLAYER_SCALE}>
-        <primitive object={gltf.scene} />
+      <group ref={group}>
+        <primitive object={ch.mesh} />
       </group>
       <group ref={blob}>
         <mesh rotation-x={-Math.PI / 2} renderOrder={2}>
@@ -1037,10 +1067,10 @@ export default function VillageScene3D(props: VillageScene3DProps) {
   const fog = scene.fog ?? DEFAULT_FOG;
   const cameraFar = Math.max(140, fog.far + 30);
   const [ready, setReady] = useState(false);
-  // Start both downloads at once (Suspense would otherwise request them one after the other).
+  const lights = useMemo(() => villageLights(scene.colors), [scene]);
+  // Start the download at once. Phase 37: the player is built in code (no player.glb any more).
   useState(() => {
     useGLTF.preload(scene.assets.nature, false, true);
-    useGLTF.preload(scene.assets.player, false, true);
     return true;
   });
   const [stats, setStats] = useState<DebugStats | null>(null);
@@ -1062,6 +1092,9 @@ export default function VillageScene3D(props: VillageScene3DProps) {
         key={tier}
         dpr={settings.dpr}
         gl={{ antialias: settings.antialias, powerPreference: 'default', stencil: true }}
+        onCreated={({ gl }) => {
+          gl.toneMapping = NeutralToneMapping;
+        }}
         camera={{ fov: 50, near: 0.5, far: cameraFar, position: [0, 10, 25] }}
         aria-label={`Desa virtual 3D ${scene.nama}`}
         role="img"
@@ -1069,8 +1102,9 @@ export default function VillageScene3D(props: VillageScene3DProps) {
       >
         <color attach="background" args={[scene.colors.background]} />
         <fog attach="fog" args={[scene.colors.background, fog.near, fog.far]} />
-        <ambientLight color={scene.colors.ambient} intensity={1.45} />
-        <directionalLight color={scene.colors.sun} position={[-22, 20, 14]} intensity={1.3} />
+        {/* Phase 37: neutral, brighter lights and the Neutral tone mapping (lib/jelajah/engine/village-light.ts). */}
+        <ambientLight color={lights.ambient.color} intensity={lights.ambient.intensity} />
+        <directionalLight color={lights.sun.color} position={[...lights.sun.position]} intensity={lights.sun.intensity} />
         <Suspense fallback={null}>
           <Sky scene={scene} radius={cameraFar * 0.9} />
           <World scene={scene} tier={tier} animate={tier === 'full' && !props.reducedMotion} see={see} />
@@ -1078,6 +1112,8 @@ export default function VillageScene3D(props: VillageScene3DProps) {
           <GameSoonBoard scene={scene} see={see} />
           <Player
             see={see}
+            lights={lights}
+            character={props.character}
             scene={scene}
             tier={tier}
             joystickRef={props.joystickRef}

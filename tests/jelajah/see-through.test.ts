@@ -3,6 +3,7 @@
  * lib/jelajah/three/see-through.ts). What stands between the camera and the player fades in a soft circle around the
  * player; the ground in front of the player, things behind the player and things away from the player never fade;
  * a camera inside a building sees the whole view cleared; the GLSL uses the same numbers as the tested formula.
+ * Phase 37: outside a building a wall or roof keeps about 25 % (dithered) instead of fully clearing.
  */
 import { describe, expect, it } from 'vitest';
 import { MeshBasicMaterial, MeshLambertMaterial, PerspectiveCamera, ShaderLib, Vector3 } from 'three';
@@ -27,11 +28,16 @@ function setup(camera = new Vector3(0, 8.1, 9)) {
 }
 
 describe('seeThroughFade', () => {
-  it('a wall or roof on the line of sight between the camera and the player fades fully', () => {
+  it('a wall or roof on the line of sight between the camera and the player fades, keeping about 25 % (Phase 37)', () => {
     const { fade, onSight } = setup();
+    expect(SEE_THROUGH.keep).toBe(0.25);
     for (const t of [0.4, 0.6, 0.8, 0.9]) {
       const p = onSight(t);
-      expect(fade(p.x, p.y, p.z)).toBe(1);
+      expect(fade(p.x, p.y, p.z)).toBeCloseTo(1 - SEE_THROUGH.keep, 9);
+      // Fully clear only with the camera inside a building's volume.
+      expect(fade(p.x, p.y, p.z, 1)).toBe(1);
+      // Between the two (the 0.18 s widening when the camera enters a building) it ramps smoothly.
+      expect(fade(p.x, p.y, p.z, 0.5)).toBeCloseTo(1 - SEE_THROUGH.keep / 2, 9);
     }
   });
 
@@ -60,7 +66,7 @@ describe('seeThroughFade', () => {
       values.push(v);
       last = v;
     }
-    expect(values[0]).toBe(1);
+    expect(values[0]).toBeCloseTo(1 - SEE_THROUGH.keep, 9);
     expect(values[values.length - 1]).toBe(0);
     // Somewhere in between it is partly faded (dithered): a ramp, not a hard edge.
     expect(values.some((v) => v > 0.2 && v < 0.8)).toBe(true);
@@ -93,14 +99,14 @@ describe('seeThroughFade', () => {
   it('works from a low camera too (looking almost along the ground)', () => {
     const { fade, onSight } = setup(new Vector3(0, 2.8, 8));
     const p = onSight(0.6);
-    expect(fade(p.x, p.y, p.z)).toBe(1);
+    expect(fade(p.x, p.y, p.z)).toBeCloseTo(1 - SEE_THROUGH.keep, 9);
     expect(fade(0, 0, 3)).toBe(0);
   });
 });
 
 describe('GLSL', () => {
   it('uses the same numbers as the formula', () => {
-    for (const v of [SEE_THROUGH.radius, SEE_THROUGH.radius * SEE_THROUGH.inner, SEE_THROUGH.tall, SEE_THROUGH.front.from, SEE_THROUGH.front.full, SEE_THROUGH.ground.from, SEE_THROUGH.ground.full, SEE_THROUGH.nearCamera.full, SEE_THROUGH.nearCamera.none, SEE_THROUGH.insideFloor.from, SEE_THROUGH.insideFloor.full]) {
+    for (const v of [SEE_THROUGH.radius, SEE_THROUGH.radius * SEE_THROUGH.inner, SEE_THROUGH.tall, SEE_THROUGH.front.from, SEE_THROUGH.front.full, SEE_THROUGH.ground.from, SEE_THROUGH.ground.full, SEE_THROUGH.nearCamera.full, SEE_THROUGH.nearCamera.none, SEE_THROUGH.insideFloor.from, SEE_THROUGH.insideFloor.full, SEE_THROUGH.keep]) {
       const s = Number.isInteger(v) ? `${v}.0` : `${v}`;
       expect(SEE_THROUGH_GLSL).toContain(s);
     }
@@ -130,7 +136,7 @@ describe('createSeeThrough', () => {
     see.apply(a);
     see.apply(a);
     see.apply(b);
-    expect(a.customProgramCacheKey()).toContain('nl-see-through-v1');
+    expect(a.customProgramCacheKey()).toContain('nl-see-through-v2');
     const shader = { uniforms: {} as Record<string, unknown>, vertexShader: ShaderLib.lambert.vertexShader, fragmentShader: ShaderLib.lambert.fragmentShader };
     (a.onBeforeCompile as unknown as (s: typeof shader) => void)(shader);
     expect(shader.uniforms.nlSeePlayer).toBe(see.uniforms.nlSeePlayer);

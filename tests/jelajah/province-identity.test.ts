@@ -80,6 +80,17 @@ const PHASE_35: Record<string, Record<string, string | null>> = {
   'sulawesi-selatan': { village: 'eee85ff420527cf5', colliders: '39043e6d9ef0fa3e', scene: '2b7c66a0d5278710' },
 };
 
+/**
+ * Phase 37: the house and gate colours are converted for the neutral village lights (`albedo()` with the display
+ * model), so the full village mesh's colours changed where there are rumah adat; the shape equals main
+ * (tests/jelajah/village-light-identity.test.ts) and the WITHOUT_HOUSES fingerprints still hold. Sulawesi Selatan's
+ * gate keeps its Phase 22 bugis colours (its builder does not use `albedo()`).
+ */
+const PHASE_37: Record<string, Record<string, string>> = {
+  aceh: { village: '6d963f34e0c01b0d' },
+  'jawa-tengah': { village: '2b5184caa9badefb' },
+  'kepulauan-riau': { village: '4250e52f98862dde' },
+};
 
 /** Phase 35: provinces whose houses became rumah adat (Sulawesi Selatan only got its gate). */
 const HOUSES_CHANGED = ['aceh', 'jawa-tengah', 'kepulauan-riau'];
@@ -109,6 +120,6 @@ describe.each(Object.keys(FINGERPRINTS))('%s fingerprints (Phase 23)', (slug) =>
       colliders: hashJson(sceneColliders(scene, true)),
       framePoints: hashJson(spawnFramePoints(scene)),
       scene: hashJson(scene),
-    }).toEqual({ ...FINGERPRINTS[slug], ...PHASE_34[slug], ...PHASE_35[slug] });
+    }).toEqual({ ...FINGERPRINTS[slug], ...PHASE_34[slug], ...PHASE_35[slug], ...PHASE_37[slug] });
   });
 });

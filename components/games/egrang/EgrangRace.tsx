@@ -13,7 +13,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from '
 import { createAi } from '@/lib/games/egrang/ai';
 import { DT, TUNING, cloneWorld, createWorld, firstCountInBeat, nearestBeat, raceTime, stepWorld, timeToIdeal, beatTime, type Controller, type StepInput } from '@/lib/games/egrang/engine';
 import { beatTrackState } from '@/lib/games/egrang/beat-track';
-import { readBeatOffset } from '@/lib/games/egrang/calibration';
+import { readStoredBeatOffset, tapOffsetMs } from '@/lib/games/egrang/calibration';
 import { DEFAULT_RULES } from '@/lib/games/egrang/rules';
 import {
   MAX_LAG_SECONDS,
@@ -159,8 +159,11 @@ export function EgrangRace({ settings, seed, reducedMotion, debug, dialogOpen, b
    * React render and no new compositor layer per step; both cost frame time in the Phase 36 A/B).
    */
   const feedbackRef = useRef<HTMLDivElement>(null);
-  /** Phase 36: the calibrated tap offset (ms, "Kalibrasi ketukan"), taken off every Batok tap. */
-  const offsetRef = useRef(variant === 'batok' ? readBeatOffset() : 0);
+  /**
+   * Phase 36: the calibrated tap offset (ms, "Kalibrasi ketukan"), taken off every Batok tap; null = none stored, then
+   * touch taps get the Phase 37 default (`tapOffsetMs`).
+   */
+  const offsetRef = useRef(variant === 'batok' ? readStoredBeatOffset() : null);
   const [tutorialOpen, setTutorialOpen] = useState(() => !tutorialSeen(variant));
   const [inputMode, setInputMode] = useState<'touch' | 'keyboard'>('touch');
   const compact = useSyncExternalStore(subscribeCompact, isCompact, () => false);
@@ -190,9 +193,10 @@ export function EgrangRace({ settings, seed, reducedMotion, debug, dialogOpen, b
     const q = queueRef.current;
     const c = clockRef.current;
     if (!w || !q || !c || pausedRef.current || w.result) return;
-    // The event's own moment on the game clock, minus the calibrated offset (Batok).
+    // The event's own moment on the game clock, minus the calibrated offset (Batok; Phase 37: +30 ms for touch while
+    // nothing is calibrated, see tapOffsetMs).
     const evSim = simAt(c, timeStampMs);
-    const at = evSim - offsetRef.current / 1000;
+    const at = evSim - (variant === 'batok' ? tapOffsetMs(src, offsetRef.current) : 0) / 1000;
     const queued = queueStep(q, foot, at, w.t);
     const tl = timingRef.current;
     if (tl) {
@@ -218,7 +222,7 @@ export function EgrangRace({ settings, seed, reducedMotion, debug, dialogOpen, b
         tl.pending.sort((a, b) => a.evSim - b.evSim);
       }
     }
-  }, []);
+  }, [variant]);
 
   // The race and the frame loop. A new seed (restart) starts a new race.
   useEffect(() => {

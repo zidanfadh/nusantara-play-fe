@@ -5,7 +5,9 @@
  * Why it exists although the beat is already aligned with the judging clock (audio-clock.ts): what happens before the
  * browser sees a tap (a phone's touchscreen latency, about 20 to 100 ms and different on every phone) and audio
  * latency that the browser under-reports (Bluetooth headphones) cannot be measured by the page, so no single fixed
- * compensation fits every device. Default 0 (no calibration = the measured compensation only).
+ * compensation fits every device. Default without a calibration (Phase 37, owner): touch taps (pointerType "touch") get
+ * `TOUCH_DEFAULT_OFFSET_MS` (+30 ms, a typical touchscreen's latency), mouse and keyboard 0; a stored calibration
+ * replaces it for every input type (`tapOffsetMs`).
  *
  * Pure except the storage helpers (localStorage, every access in try/catch; games record nothing else).
  */
@@ -24,6 +26,19 @@ export const CALIBRATION = {
   maxSpreadMs: 90,
   storageKey: 'games.egrang.beatOffset.v1',
 } as const;
+
+/** Phase 37 (owner): the offset taken off a TOUCH tap while no calibration is stored (ms; mouse and keyboard: 0). */
+export const TOUCH_DEFAULT_OFFSET_MS = 30;
+
+/**
+ * The offset (ms) taken off one Batok tap: the stored calibration when there is one (it measured this device's whole
+ * chain, so it replaces the default for every input), otherwise `TOUCH_DEFAULT_OFFSET_MS` for touch and 0 for the
+ * mouse, the keyboard and anything else. `source` is the input's name as the race logs it (a pointerType or 'key').
+ */
+export function tapOffsetMs(source: string, stored: number | null): number {
+  if (stored !== null) return stored;
+  return source === 'touch' ? TOUCH_DEFAULT_OFFSET_MS : 0;
+}
 
 export interface CalibrationResult {
   /** Median of tap − heard beat (ms): positive = taps arrive after the beat. */
@@ -74,16 +89,21 @@ function local(): Store | null {
   }
 }
 
-/** The stored offset (ms), 0 when none, unreadable or out of range. */
-export function readBeatOffset(store: Store | null = local()): number {
+/** The stored offset (ms), null when none, unreadable or out of range (Phase 37: tells "none" apart from a stored 0). */
+export function readStoredBeatOffset(store: Store | null = local()): number | null {
   try {
     const raw = store?.getItem(CALIBRATION.storageKey);
-    if (!raw) return 0;
+    if (!raw) return null;
     const v = Number(raw);
-    return Number.isFinite(v) && v >= CALIBRATION.minMs && v <= CALIBRATION.maxMs ? Math.round(v) : 0;
+    return Number.isFinite(v) && v >= CALIBRATION.minMs && v <= CALIBRATION.maxMs ? Math.round(v) : null;
   } catch {
-    return 0;
+    return null;
   }
+}
+
+/** The stored offset (ms), 0 when none, unreadable or out of range. */
+export function readBeatOffset(store: Store | null = local()): number {
+  return readStoredBeatOffset(store) ?? 0;
 }
 
 export function saveBeatOffset(ms: number, store: Store | null = local()): void {
