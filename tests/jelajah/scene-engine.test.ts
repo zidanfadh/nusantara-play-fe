@@ -225,3 +225,24 @@ describe('input', () => {
     expect(turnTowards(1, 1.1, 0.5)).toBe(1.1);
   });
 });
+
+describe('keyboard speed (Phase 38, owner): the keys walk, Shift runs', () => {
+  it('without Shift the keys give a walk, with Shift the full speed; the joystick is unchanged', async () => {
+    const { KEY_WALK, keyboardInput, keysToVector, combineInput, joystickVector } = await import('@/lib/jelajah/engine/input');
+    const w = keysToVector(new Set(['KeyW']));
+    const walk = keyboardInput(w, false);
+    const run = keyboardInput(w, true);
+    expect(Math.hypot(walk.x, walk.y)).toBeCloseTo(KEY_WALK, 6);
+    expect(Math.hypot(run.x, run.y)).toBeCloseTo(1, 6);
+    // A walk is below the village's run threshold (3.6 m/s of 4.2) and above idle; a run reaches the top speed.
+    expect(KEY_WALK * 4.2).toBeGreaterThan(0.05);
+    expect(KEY_WALK * 4.2).toBeLessThan(2.2);
+    expect(keyboardInput({ x: 0, y: 0 }, true)).toEqual({ x: 0, y: 0 });
+    // Joystick: part-way walks, full runs (unchanged).
+    const part = joystickVector(0, -20, 50);
+    const full = joystickVector(0, -50, 50);
+    expect(Math.hypot(part.x, part.y)).toBeLessThan(0.6);
+    expect(Math.hypot(full.x, full.y)).toBeCloseTo(1, 2);
+    expect(combineInput(walk, { x: 0, y: 0 })).toEqual(walk);
+  });
+});

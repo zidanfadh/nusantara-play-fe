@@ -26,9 +26,13 @@ describe('the village player', () => {
     expect(village).not.toMatch(/useGLTF\(scene\.assets\.player/);
   });
 
-  it('animates from the real ground speed and turn rate; Shift walks', () => {
+  it('animates from the real ground speed and turn rate; the keys walk, Shift runs (Phase 38)', () => {
     expect(village).toContain('animator.update(m.speed, m.turnRate, dt)');
-    expect(village).toMatch(/SHIFT_WALK = 0\.4\d/);
+    expect(village).toContain('keyboardInput(keysToVector(keys.current), shift.current)');
+    expect(village).not.toMatch(/SHIFT_WALK/);
+    const exp = readFileSync('components/jelajah/ProvinceExperience.tsx', 'utf8');
+    expect(exp).toContain('tahan Shift untuk berlari');
+    expect(exp).toContain('sedikit untuk berjalan, penuh untuk berlari');
   });
 
   it('ProvinceExperience passes the choice to both the 3D and the 2d scene', () => {

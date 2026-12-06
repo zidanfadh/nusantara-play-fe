@@ -355,8 +355,8 @@ export function ProvinceExperience({ scene }: { scene: SceneDefinition }) {
             <p className="flex items-start gap-2">
               <Hand className="mt-0.5 h-4 w-4 shrink-0 text-primary-text" aria-hidden />
               {touch
-                ? 'Geser joystick di kiri bawah untuk berjalan. Dekati stand, lalu ketuk Lihat.'
-                : 'Berjalan dengan W A S D atau tombol panah. Dekati stand, lalu tekan E atau klik Lihat.'}
+                ? 'Geser joystick di kiri bawah: sedikit untuk berjalan, penuh untuk berlari. Dekati stand, lalu ketuk Lihat.'
+                : 'Berjalan dengan W A S D atau tombol panah, tahan Shift untuk berlari. Dekati stand, lalu tekan E atau klik Lihat.'}
             </p>
             <button
               type="button"

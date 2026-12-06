@@ -54,6 +54,17 @@ export function keysToVector(pressed: ReadonlySet<string>): InputVector {
 }
 
 /** Sum of two inputs, clamped to length 1. */
+/**
+ * Phase 38 (owner): the keyboard WALKS by default and runs while Shift is held (Phase 37 had it the other way round).
+ * The joystick is unchanged: pushed part of the way it walks, pushed fully it runs. `KEY_WALK` = the share of the top
+ * speed the keys give without Shift (0.42 × 4.2 m/s ≈ 1.8 m/s, a walk for the character's animation).
+ */
+export const KEY_WALK = 0.42;
+
+export function keyboardInput(keys: InputVector, shift: boolean): InputVector {
+  return shift ? keys : { x: keys.x * KEY_WALK, y: keys.y * KEY_WALK };
+}
+
 export function combineInput(a: InputVector, b: InputVector): InputVector {
   const x = a.x + b.x;
   const y = a.y + b.y;
