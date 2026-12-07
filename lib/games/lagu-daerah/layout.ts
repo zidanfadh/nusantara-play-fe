@@ -1,7 +1,7 @@
 /**
  * Screen layout of Lagu Daerah (Phase 42), pure: where the stage (the pendopo with the player and the audience) and the
  * lane highway go, the hit line, the pads (the tap targets, always at the bottom, at least 44 px wide and tall), and how
- * fast notes fall. Three shapes:
+ * fast notes fall. The characters' size follows the pendopo (components/games/lagu-daerah/render.ts `castScales`). Three shapes:
  *
  * - portrait (phones upright): the stage on top, the highway below it, centred;
  * - landscape (short screens, at most 500 px high): the stage on the left, the highway on the right, full height;
@@ -33,8 +33,6 @@ export interface StageLayout {
   padH: number;
   /** Seconds a note takes from the top to the hit line. */
   lead: number;
-  /** Pixels per model unit for the stage's characters. */
-  figScale: number;
 }
 
 /** Screens at most this high are "short" (the site's landscape-phone rule, Phase 30). */
@@ -80,9 +78,7 @@ export function computeLayout(w: number, h: number, lanes: number, mode: PlayMod
   const laneX = Array.from({ length: lanes }, (_, i) => highway.x + i * laneW);
   const hitY = highway.y + highway.h - padH;
   const topY = highway.y + TOP_BAND;
-  // characters: about 40 % of the stage's height tall (model units: about 100 high)
-  const figScale = clamp((orient === 'wide' ? stage.h * 0.3 : stage.h * 0.55) / 100, 0.6, 3.2);
-  return { w, h, orient, stage, highway, lanes, laneW, laneX, hitY, topY, padH, lead, figScale };
+  return { w, h, orient, stage, highway, lanes, laneW, laneX, hitY, topY, padH, lead };
 }
 
 /** The y (px) of a note at song time `t` when the song is at `now` (below the hit line once it is past). */

@@ -32,7 +32,7 @@ import { ANNOUNCE, END_TEXT, MODE_LABELS, PROVINCE_NAMES, UI } from '@/lib/games
 import type { GameEvent, GameState, LaneInput, Song } from '@/lib/games/lagu-daerah/types';
 import { clearBanks, createCast, refreshCast, stepCast } from './figures';
 import { AboutSongContent } from './InfoSheets';
-import { createEffects, drawLive, onCombo, onJudge, updateEffects } from './render';
+import { createEffects, drawLive, drawStageLive, onCombo, onJudge, stageFrame, updateEffects } from './render';
 import { drawStage } from './stage-art';
 import { Tutorial } from './Tutorial';
 import type { LaguSoundApi } from './use-lagu-sound';
@@ -110,6 +110,7 @@ export function LaguPlay({ settings, song, seed, character, reducedMotion, debug
   const instruments = LANE_INSTRUMENTS[lanes];
   const wrapRef = useRef<HTMLDivElement>(null);
   const bgRef = useRef<HTMLCanvasElement>(null);
+  const stageRef = useRef<HTMLCanvasElement>(null);
   const liveRef = useRef<HTMLCanvasElement>(null);
   const fpsRef = useRef<HTMLParagraphElement>(null);
   const [layout, setLayout] = useState<StageLayout | null>(null);
@@ -145,11 +146,15 @@ export function LaguPlay({ settings, song, seed, character, reducedMotion, debug
   useEffect(() => {
     const wrap = wrapRef.current;
     const bg = bgRef.current;
+    const stage = stageRef.current;
     const live = liveRef.current;
-    if (!wrap || !bg || !live) return;
+    if (!wrap || !bg || !stage || !live) return;
     const ctx = live.getContext('2d');
     const bctx = bg.getContext('2d');
-    if (!ctx || !bctx) return;
+    const sctx = stage.getContext('2d');
+    if (!ctx || !bctx || !sctx) return;
+    /** The stage layer (the cast, the gong) is redrawn only when its picture changes (a few times per beat). */
+    let stageSig = '';
     const chart = buildChart(song, mode);
     const s = createGame(chart);
     const cast = createCast(song.source.province, character, 4);
@@ -186,11 +191,12 @@ export function LaguPlay({ settings, song, seed, character, reducedMotion, debug
       dpr = Math.min(DPR_CAP, window.devicePixelRatio || 1);
       L = computeLayout(Math.max(1, Math.round(r.width)), Math.max(1, Math.round(r.height)), lanes, mode);
       setLayout(L);
-      for (const c of [bg, live]) {
+      for (const c of [bg, stage, live]) {
         c.width = Math.round(L.w * dpr);
         c.height = Math.round(L.h * dpr);
       }
       clearBanks(cast);
+      stageSig = '';
       drawStatic();
     };
     resize();
@@ -373,12 +379,11 @@ export function LaguPlay({ settings, song, seed, character, reducedMotion, debug
           }
         }
       } else if (s.over && autoQueue.length) autoQueue.length = 0;
-      refreshCast(cast);
+      if (refreshCast(cast)) stageSig = '';
       stepCast(cast, dt);
       updateEffects(fx, dt, pausedRef.current && !s.over);
       const beatPos = songDraw / song.spb;
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      drawLive(ctx, s, L, cast, fx, {
+      const view = {
         song,
         chart,
         now: songDraw,
@@ -386,7 +391,15 @@ export function LaguPlay({ settings, song, seed, character, reducedMotion, debug
         beat: beatPos - Math.floor(beatPos),
         playing: !!clock && !pausedRef.current && songDraw >= 0 && !s.over,
         failed: s.over ? s.failed : null,
-      });
+      };
+      const sf = stageFrame(s, L, cast, fx, view);
+      if (sf.sig !== stageSig) {
+        stageSig = sf.sig;
+        sctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        drawStageLive(sctx, L, sf);
+      }
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      drawLive(ctx, s, L, fx, view);
       // HUD and karaoke (state only when something changed)
       let line = 0;
       for (let i = 0; i < song.lines.length; i += 1) if (song.lines[i].start - 0.6 <= songDraw) line = i;
@@ -584,6 +597,7 @@ export function LaguPlay({ settings, song, seed, character, reducedMotion, debug
 
       <div ref={wrapRef} className="relative min-h-0 flex-1 touch-none select-none overflow-hidden rounded-xl" data-testid="lagu-field">
         <canvas ref={bgRef} className="absolute inset-0 h-full w-full" aria-hidden />
+        <canvas ref={stageRef} className="absolute inset-0 h-full w-full" aria-hidden />
         <canvas ref={liveRef} className="absolute inset-0 h-full w-full" aria-hidden />
         {L && (
           <>

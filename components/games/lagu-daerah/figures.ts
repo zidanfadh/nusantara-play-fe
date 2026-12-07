@@ -91,6 +91,8 @@ export function drawFigure(ctx: CanvasRenderingContext2D, f: Figure, pose: FlatP
 }
 
 const q = (v: number, steps: number) => Math.round(Math.max(0, Math.min(1, v)) * steps) / steps;
+/** The quarter of the beat (0 … 3) a phase 0 … 1 falls in. */
+const quarter = (phase: number) => Math.min(3, Math.floor(Math.max(0, phase) * 4));
 
 export type PlayerAct =
   | { kind: 'sing'; beat: number; happy: boolean }
@@ -106,7 +108,7 @@ export type PlayerAct =
 export function playerPose(act: PlayerAct, blink: FaceFrame): { pose: FlatPose; key: string } {
   switch (act.kind) {
     case 'sing': {
-      const f = Math.floor(q(act.beat, 1) * 4) % 4;
+      const f = quarter(act.beat);
       const nod = [0.08, 0.04, 0, 0.04][f];
       const sway = [0, 0.03, 0, -0.03][f];
       const pose = standPose(act.happy ? 'happy' : 'neutral', blink);
@@ -153,7 +155,7 @@ export function audiencePose(state: 'clap' | 'still' | 'cheer' | 'sad', beat: nu
     return { pose: cheerPose(f * 0.08 + i * 0.15, blink), key: `cheer${f}:${blink}` };
   }
   if (state === 'sad') return { pose: disappointedPose(0, blink), key: `sad:${blink}` };
-  const f = state === 'still' ? 0 : Math.floor(q(beat, 1) * 4) % 4;
+  const f = state === 'still' ? 0 : quarter(beat);
   const apart = [0, 0.55, 1, 0.55][f];
   const pose = standPose('happy', blink);
   const x = 4 + 12 * apart;

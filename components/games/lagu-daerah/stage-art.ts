@@ -28,8 +28,8 @@ export function pendopoFrame(L: StageLayout): { cx: number; floorY: number; widt
     return { cx: left + width / 2, floorY, width, roofY: floorY - Math.min(width * 0.75, s.h * 0.42) };
   }
   const width = Math.min(s.w * 0.62, 420);
-  const floorY = s.y + s.h * (L.orient === 'landscape' ? 0.62 : 0.8);
-  return { cx: s.x + s.w / 2, floorY, width, roofY: floorY - Math.min(width * 0.62, s.h * (L.orient === 'landscape' ? 0.42 : 0.62)) };
+  const floorY = s.y + s.h * (L.orient === 'landscape' ? 0.68 : 0.8);
+  return { cx: s.x + s.w / 2, floorY, width, roofY: floorY - Math.min(width * 0.62, s.h * (L.orient === 'landscape' ? 0.55 : 0.62)) };
 }
 
 /** The gong's centre and radius (the live layer swings it). */

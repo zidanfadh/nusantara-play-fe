@@ -127,18 +127,88 @@ export interface LiveView {
   failed: boolean | null;
 }
 
-/** Draws one frame of the live layer (the canvas is cleared first). */
-export function drawLive(ctx: CanvasRenderingContext2D, s: Readonly<GameState>, L: StageLayout, cast: Cast, fx: Effects, v: LiveView): void {
+/** Draws the highway's live layer (the canvas is cleared first): every frame. */
+export function drawLive(ctx: CanvasRenderingContext2D, s: Readonly<GameState>, L: StageLayout, fx: Effects, v: LiveView): void {
   ctx.clearRect(0, 0, L.w, L.h);
-  drawGong(ctx, L, fx);
-  drawCast(ctx, s, L, cast, fx, v);
   drawHighwayLive(ctx, s, L, fx, v);
 }
 
-function drawGong(ctx: CanvasRenderingContext2D, L: StageLayout, fx: Effects): void {
-  const g = gongFrame(L);
+interface FigureOp {
+  fig: Cast['player'];
+  pose: ReturnType<typeof playerPose>['pose'];
+  key: string;
+  x: number;
+  y: number;
+  scale: number;
+  flip: boolean;
+}
+
+/** What the stage layer shows now (the cast's poses and the gong): `sig` changes only when the picture does. */
+export interface StageFrame {
+  sig: string;
+  ops: FigureOp[];
+  gongSwing: number;
+  gongGlow: number;
+}
+
+/** The player's scale: standing under the pendopo's roof (about half the hall's height), and the audience's. */
+export function castScales(L: StageLayout): { player: number; audience: number } {
+  const p = pendopoFrame(L);
+  const player = Math.max(0.45, ((p.floorY - p.roofY) * 0.5) / 100);
+  // the audience stands in front (closer to us), so it may be a little larger than the player, never much
+  const audience = Math.max(0.4, Math.min(player * 1.25, (L.orient === 'wide' ? L.stage.h * 0.2 : L.stage.h * 0.3) / 100));
+  return { player, audience };
+}
+
+export function stageFrame(s: Readonly<GameState>, L: StageLayout, cast: Cast, fx: Effects, v: LiveView): StageFrame {
+  const p = pendopoFrame(L);
+  const sc = castScales(L);
+  const ops: FigureOp[] = [];
+  let act: PlayerAct;
+  const happy = s.combo >= 10;
+  if (v.failed === true) act = { kind: 'sad' };
+  else if (v.failed === false) act = { kind: 'cheer', t: Math.max(0, fx.sinceEnd) };
+  else if (fx.sinceMiss < 0.35) act = { kind: 'oops', t: fx.sinceMiss };
+  else if (fx.sinceHit < 0.22) act = { kind: 'strike', side: fx.hitSide, k: fx.sinceHit / 0.22, happy };
+  else act = { kind: 'sing', beat: fx.reduced ? 0.5 : v.beat, happy };
+  const pp = playerPose(act, cast.player.frame);
+  ops.push({ fig: cast.player, pose: pp.pose, key: pp.key, x: p.cx, y: p.floorY - (p.floorY - p.roofY) * 0.06, scale: sc.player, flip: false });
+  const n = cast.audience.length;
+  const state: 'clap' | 'still' | 'cheer' | 'sad' = v.failed === false ? 'cheer' : v.failed === true ? 'sad' : fx.reduced || !v.playing ? 'still' : 'clap';
+  for (let i = 0; i < n; i += 1) {
+    let x: number;
+    let y: number;
+    if (L.orient === 'wide') {
+      const left = L.highway.x + L.highway.w + 30;
+      const span = Math.max(80, L.w - left - 30);
+      x = left + (span * (i + 0.5)) / n;
+      y = p.floorY + (i % 2 ? 22 : 6) * sc.audience;
+    } else {
+      const left = L.stage.x + L.stage.w * 0.06;
+      const span = L.stage.w * 0.88;
+      x = left + (span * (i + 0.5)) / n;
+      // in front of the pendopo: feet at the stage's bottom edge, two rows
+      y = L.stage.y + L.stage.h - 2 - (i % 2 ? 0 : 6);
+    }
+    const ap = audiencePose(state, v.beat, Math.max(0, fx.sinceEnd), cast.audience[i].frame, i);
+    ops.push({ fig: cast.audience[i], pose: ap.pose, key: ap.key, x, y, scale: sc.audience, flip: i >= n / 2 });
+  }
   const t = fx.sinceGong;
-  const swing = !fx.reduced && Number.isFinite(t) ? Math.sin(t * 7) * 0.22 * Math.exp(-t * 1.6) : 0;
+  const gongSwing = !fx.reduced && Number.isFinite(t) && t < 3 ? Math.round(Math.sin(t * 7) * 0.22 * Math.exp(-t * 1.6) * 50) / 50 : 0;
+  const gongGlow = Number.isFinite(t) && t < 0.9 ? Math.round((1 - t / 0.9) * 10) / 10 : 0;
+  const sig = `${ops.map((o) => o.key).join('|')}#${gongSwing}#${gongGlow}`;
+  return { sig, ops, gongSwing, gongGlow };
+}
+
+/** Draws the stage layer (cleared first): only when its frame's `sig` changed. */
+export function drawStageLive(ctx: CanvasRenderingContext2D, L: StageLayout, f: StageFrame): void {
+  ctx.clearRect(0, 0, L.w, L.h);
+  drawGong(ctx, L, f.gongSwing, f.gongGlow);
+  for (const o of f.ops) drawFigure(ctx, o.fig, o.pose, o.key, o.x, o.y, o.scale, o.flip);
+}
+
+function drawGong(ctx: CanvasRenderingContext2D, L: StageLayout, swing: number, glow: number): void {
+  const g = gongFrame(L);
   ctx.save();
   ctx.translate(g.x, g.y - g.r * 1.3);
   ctx.rotate(swing);
@@ -157,53 +227,16 @@ function drawGong(ctx: CanvasRenderingContext2D, L: StageLayout, fx: Effects): v
   ctx.beginPath();
   ctx.arc(0, 0, g.r * 0.26, 0, Math.PI * 2);
   ctx.fill();
-  if (Number.isFinite(t) && t < 0.9) {
+  if (glow > 0) {
     // the shimmer of a struck gong (also with reduced motion: a still glow, no movement)
-    ctx.globalAlpha = 0.45 * (1 - t / 0.9);
+    ctx.globalAlpha = 0.45 * glow;
     ctx.strokeStyle = '#FEF3E2';
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.arc(0, 0, g.r * (fx.reduced ? 1.15 : 1.1 + t * 0.6), 0, Math.PI * 2);
+    ctx.arc(0, 0, g.r * (1.15 + (1 - glow) * 0.4), 0, Math.PI * 2);
     ctx.stroke();
   }
   ctx.restore();
-}
-
-function drawCast(ctx: CanvasRenderingContext2D, s: Readonly<GameState>, L: StageLayout, cast: Cast, fx: Effects, v: LiveView): void {
-  const p = pendopoFrame(L);
-  const sc = L.figScale;
-  // the player in the pendopo
-  let act: PlayerAct;
-  const happy = s.combo >= 10;
-  if (v.failed === true) act = { kind: 'sad' };
-  else if (v.failed === false) act = { kind: 'cheer', t: Math.max(0, fx.sinceEnd) };
-  else if (fx.sinceMiss < 0.35) act = { kind: 'oops', t: fx.sinceMiss };
-  else if (fx.sinceHit < 0.22) act = { kind: 'strike', side: fx.hitSide, k: fx.sinceHit / 0.22, happy };
-  else act = { kind: 'sing', beat: fx.reduced ? 0.5 : v.beat, happy };
-  const pp = playerPose(act, cast.player.frame);
-  drawFigure(ctx, cast.player, pp.pose, pp.key, p.cx, p.floorY - (p.floorY - p.roofY) * 0.06, sc);
-  // the audience
-  const n = cast.audience.length;
-  const state: 'clap' | 'still' | 'cheer' | 'sad' = v.failed === false ? 'cheer' : v.failed === true ? 'sad' : fx.reduced || !v.playing ? 'still' : 'clap';
-  const asc = sc * 0.82;
-  for (let i = 0; i < n; i += 1) {
-    let x: number;
-    let y: number;
-    if (L.orient === 'wide') {
-      const left = L.highway.x + L.highway.w + 30;
-      const span = Math.max(80, L.w - left - 30);
-      x = left + (span * (i + 0.5)) / n;
-      y = p.floorY + (i % 2 ? 26 : 8) * (sc / 1.6);
-    } else {
-      const left = L.stage.x + L.stage.w * 0.06;
-      const span = L.stage.w * 0.88;
-      x = left + (span * (i + 0.5)) / n;
-      // in front of the pendopo: feet at the stage's bottom edge, two rows
-      y = L.stage.y + L.stage.h - 2 - (i % 2 ? 0 : 6);
-    }
-    const ap = audiencePose(state, v.beat, Math.max(0, fx.sinceEnd), cast.audience[i].frame, i);
-    drawFigure(ctx, cast.audience[i], ap.pose, ap.key, x, y, asc, i >= n / 2);
-  }
 }
 
 function drawHighwayLive(ctx: CanvasRenderingContext2D, s: Readonly<GameState>, L: StageLayout, fx: Effects, v: LiveView): void {
