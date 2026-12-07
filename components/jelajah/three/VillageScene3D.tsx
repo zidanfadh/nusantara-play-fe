@@ -100,11 +100,13 @@ import type { StandContent } from '@/lib/jelajah/engine/stands';
 import type { DecorDef, NatureModel, SceneDefinition, Vec2 } from '@/lib/jelajah/scenes/types';
 import { SIGN_CENTER_Y, SIGN_FADE, SIGN_HEIGHT, SIGN_WIDTH } from '@/lib/jelajah/engine/sign-text';
 import { GAME_SOON_TITLE } from '@/lib/games/links';
-import { createBlobTexture, createNoticeTexture, createSignTexture, type SignContent } from '@/lib/jelajah/three/canvas-textures';
+import { createBlobTexture, createNoticeTexture, createSpotSignTexture, createSignTexture, type SignContent } from '@/lib/jelajah/three/canvas-textures';
 import { bakeModel } from '@/lib/jelajah/three/model-bake';
 import { buildVillageGeometry, buildWaterGeometry } from '@/lib/jelajah/three/village-geometry';
 import { buildSkyGeometry, buildSurroundingsGeometry } from '@/lib/jelajah/three/surroundings';
 import { buildGameSoonText } from '@/lib/jelajah/three/game-soon-text';
+import { buildSpotSign } from '@/lib/jelajah/three/spot-sign';
+import { spotSignFrame } from '@/lib/jelajah/engine/spot-sign';
 import { boundaryDecor } from '@/lib/jelajah/engine/surroundings';
 import { AutoFallbackProbe, StatsOverlay, StatsProbe, type DebugStats } from './StatsProbe';
 
@@ -499,6 +501,43 @@ function GameSoonBoard({ scene, see }: { scene: SceneDefinition; see: SeeThrough
     [mesh],
   );
   return mesh ? <primitive object={mesh} /> : null;
+}
+
+/**
+ * Phase 40: the names on the further game spots' boards ("Warung Dapur Rasa", "Lapangan Galasin"): one two-sided text
+ * plane per spot (one draw call each), facing the spot like a sign in the scene, see-through like the rest.
+ */
+function SpotSigns({ scene, see }: { scene: SceneDefinition; see: SeeThrough }) {
+  const meshes = useMemo(
+    () =>
+      (scene.gameSpots ?? []).flatMap((p) => {
+        const f = spotSignFrame(p);
+        if (!f) return [];
+        const material = new MeshBasicMaterial({ map: createSpotSignTexture(f), toneMapped: false });
+        see.apply(material);
+        const mesh = buildSpotSign(p, material);
+        return mesh ? [mesh] : [];
+      }),
+    [scene, see],
+  );
+  useEffect(
+    () => () => {
+      for (const m of meshes) {
+        m.geometry.dispose();
+        const mat = m.material as MeshBasicMaterial;
+        mat.map?.dispose();
+        mat.dispose();
+      }
+    },
+    [meshes],
+  );
+  return (
+    <>
+      {meshes.map((m, i) => (
+        <primitive key={i} object={m} />
+      ))}
+    </>
+  );
 }
 
 /** One canvas-texture sprite per stand, above its roof. */
@@ -1110,6 +1149,7 @@ export default function VillageScene3D(props: VillageScene3DProps) {
           <World scene={scene} tier={tier} animate={tier === 'full' && !props.reducedMotion} see={see} />
           <Signs scene={scene} stands={props.stands} />
           <GameSoonBoard scene={scene} see={see} />
+          <SpotSigns scene={scene} see={see} />
           <Player
             see={see}
             lights={lights}

@@ -23,6 +23,7 @@ import { isRumahAdat } from '@/lib/jelajah/rumah-adat';
 import { addRumahAdat } from './rumah-adat';
 import { addGate } from './rumah-adat/gate';
 import { WARUNG_AWNINGS, WARUNG_FALLBACK_AWNING, WARUNG_STALL } from '@/lib/jelajah/engine/warung';
+import { COURT_EARTH, COURT_FALLBACK_EARTH, VILLAGE_COURT, courtPoint } from '@/lib/jelajah/engine/court';
 
 /** Water surface height (ground = 0). */
 export { WATER_Y };
@@ -257,7 +258,47 @@ function addPavilion(b: Builder, p: PavilionDef, scene: SceneDefinition) {
     case 'warung':
       addWarung(b, p, scene);
       break;
+    case 'lapangan':
+      addCourt(b, p, scene);
+      break;
   }
+}
+
+/**
+ * Phase 40, "Lapangan Galasin": a patch of packed earth with a gobak sodor court in chalk (the frame, the middle line,
+ * VILLAGE_COURT.lines guard lines across), flat on the ground, and a small sign on a post beside the home line (the
+ * text is a canvas plane, lib/jelajah/three/spot-sign.ts). Everything is flat except the sign.
+ */
+function addCourt(b: Builder, p: PavilionDef, scene: SceneDefinition) {
+  const K = VILLAGE_COURT;
+  const W = K.width;
+  const D = K.depth;
+  const earth = new Color(COURT_EARTH[scene.slug] ?? COURT_FALLBACK_EARTH);
+  const chalk = new Color('#F4F1E6');
+  const at = (lx: number, lz: number) => courtPoint(p, lx, lz);
+  const [ex, ez] = at(0, 0);
+  flat(b, ex, K.earthY, ez, W + K.margin * 2, D + K.margin * 2, p.rotation, earth);
+  const across = (lz: number, width: number = K.chalk) => {
+    const [x, z] = at(0, lz);
+    flat(b, x, K.chalkY, z, W + K.chalk, width, p.rotation, chalk);
+  };
+  const along = (lx: number) => {
+    const [x, z] = at(lx, 0);
+    flat(b, x, K.chalkY, z, K.chalk, D, p.rotation, chalk);
+  };
+  across(D / 2, K.chalk * 1.5);
+  across(-D / 2);
+  along(-W / 2);
+  along(W / 2);
+  along(0);
+  for (let k = 1; k <= K.lines; k += 1) across(D / 2 - (k * D) / (K.lines + 1));
+  // the sign: a post and a board leaning back a little, facing the home side (local +z)
+  const c = scene.colors;
+  const m = placement(p.x, p.z, p.rotation);
+  const post = m.clone().multiply(new Matrix4().makeTranslation(K.signAt.x, 0, K.signAt.z));
+  b.box(post, 0.1, K.sign.centerY, 0.1, 0, K.sign.centerY / 2, -0.06, new Color(c.standPost));
+  const board = post.clone().multiply(new Matrix4().makeTranslation(0, K.sign.centerY, 0)).multiply(new Matrix4().makeRotationX(K.sign.tilt));
+  b.box(board, K.sign.width + 0.08, K.sign.height + 0.08, 0.06, 0, 0, -0.03, new Color(c.standPost).multiplyScalar(0.8));
 }
 
 /**
@@ -426,7 +467,7 @@ export function buildVillageGeometry(scene: SceneDefinition, opts: { lite?: bool
   if (scene.gamePavilion) addPavilion(b, scene.gamePavilion, scene);
   // Phase 35 (appended last, so a scene without a gate keeps the same mesh): the village gate.
   if (scene.gate) addGate(b, scene.gate, scene, lite);
-  // Phase 39 (appended last, so the rest of the mesh is unchanged): the further game spots (warungs).
+  // Phase 39 (appended last, so the rest of the mesh is unchanged): the further game spots (warungs; Phase 40 the court).
   for (const g of scene.gameSpots ?? []) addPavilion(b, g, scene);
   return b.build();
 }

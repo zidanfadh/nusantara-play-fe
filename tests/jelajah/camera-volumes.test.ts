@@ -49,8 +49,9 @@ describe('solids', () => {
     const colliders = sceneColliders(scene, true);
     const structures = scene.structures ?? [];
     const extra = structures.filter((s) => s.kind === 'mountain' || s.kind === 'terraces').length + 2 * structures.filter((s) => s.kind === 'boat').length;
-    // Phase 39: a warung is roofed too (the stall, then its wider awning above the chest).
-    const roofed = [scene.centrepiece, scene.gamePavilion, ...(scene.gameSpots ?? [])].filter((p) => p && p.style !== 'arena' && p.style !== 'egrang').length;
+    // Phase 39: a warung is roofed too (the stall, then its wider awning above the chest). Phase 40: a court is flat
+    // (one solid: its sign, the same footprint as its collider).
+    const roofed = [scene.centrepiece, scene.gamePavilion, ...(scene.gameSpots ?? [])].filter((p) => p && p.style !== 'arena' && p.style !== 'egrang' && p.style !== 'lapangan').length;
     const doubled = scene.houses.length + scene.stands.length + roofed + (scene.gameSoon ? 1 : 0) + (scene.gate ? 1 : 0);
     expect(solids.length).toBe(colliders.length + doubled + extra);
     expect(cameraSolids(scene, false).length).toBeLessThanOrEqual(solids.length);

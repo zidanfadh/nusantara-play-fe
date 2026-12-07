@@ -9,18 +9,19 @@
  * Pure TypeScript, no React, no network (games record nothing).
  */
 
-export type JelajahGame = 'congklak' | 'gasing' | 'egrang' | 'dapur-rasa';
+export type JelajahGame = 'congklak' | 'gasing' | 'egrang' | 'dapur-rasa' | 'galasin';
 
 /** Phase 23: egrang has two variants; a pavilion names its variant and the link preselects it (`?varian=`). */
 export type GameVariant = 'bambu' | 'batok';
 
-export const JELAJAH_GAMES: readonly JelajahGame[] = ['congklak', 'gasing', 'egrang', 'dapur-rasa'];
+export const JELAJAH_GAMES: readonly JelajahGame[] = ['congklak', 'gasing', 'egrang', 'dapur-rasa', 'galasin'];
 
 export const GAME_PATHS: Readonly<Record<JelajahGame, string>> = {
   congklak: '/main/congklak',
   gasing: '/main/gasing',
   egrang: '/main/egrang',
   'dapur-rasa': '/main/dapur-rasa',
+  galasin: '/main/galasin',
 };
 
 /** Neutral texts of a game pavilion: no claim about where a game comes from. */
@@ -41,6 +42,10 @@ export const GAME_TEXTS: Readonly<Record<JelajahGame, { play: string; descriptio
     play: 'Main Dapur Rasa',
     description: 'Sajikan hidangan khas daerah sebanyak-banyaknya dalam 3 menit, langsung di browser.',
   },
+  galasin: {
+    play: 'Main Galasin',
+    description: 'Lewati para penjaga garis tanpa tersentuh, lalu pulang lagi. Permainan ketepatan waktu, langsung di browser.',
+  },
 };
 
 /**
@@ -57,6 +62,15 @@ export function gamePlayLabel(game: JelajahGame, variant?: GameVariant): string 
   return game === 'egrang' && variant ? VARIANT_PLAY_LABELS[variant] : GAME_TEXTS[game].play;
 }
 
+/**
+ * Phase 40: the names of the further game spots in the villages (the prompt, the 2d cards, the screen-reader list and
+ * the canvas sign on the spot): the Phase 39 warung and the Phase 40 court.
+ */
+export const GAME_SPOT_TITLES: Readonly<Partial<Record<JelajahGame, string>>> = {
+  'dapur-rasa': 'Warung Dapur Rasa',
+  galasin: 'Lapangan Galasin',
+};
+
 /** Shown in provinces that have PROT but no playable game yet (a sign in the scene, a card on the 2d tier). */
 export const GAME_SOON_TITLE = 'Game segera hadir';
 export const GAME_SOON_DESCRIPTION = 'Permainan untuk desa ini sedang disiapkan.';
@@ -68,18 +82,23 @@ export const GAME_LINK_PROVINCES: Readonly<Record<JelajahGame, readonly string[]
   egrang: ['jawa-tengah', 'sulawesi-selatan'],
   // Phase 39: every village has a Warung Dapur Rasa (Aceh's replaced its "Game segera hadir" sign).
   'dapur-rasa': ['aceh', 'sumatera-selatan', 'kepulauan-riau', 'jawa-tengah', 'sulawesi-selatan'],
+  // Phase 40: the villages with a validated area for a "Lapangan Galasin" (chalk court).
+  galasin: ['aceh', 'sumatera-selatan', 'kepulauan-riau', 'jawa-tengah', 'sulawesi-selatan'],
 };
+
+/** Phase 40: games whose link carries the village's province (`?provinsi=`): the game is set in that province. */
+export const PROVINCE_GAMES: readonly JelajahGame[] = ['dapur-rasa', 'galasin'];
 
 export interface BackLink {
   href: string;
   label: string;
 }
 
-/** Phase 39: `province` = the village's slug; Dapur Rasa opens that province's warung (`?provinsi=`). */
+/** Phase 39: `province` = the village's slug; Dapur Rasa opens that province's warung, Galasin (Phase 40) its court (`?provinsi=`). */
 export function gameHref(game: JelajahGame, from?: string, variant?: GameVariant, province?: string): string {
   const params: string[] = [];
   if (variant && game === 'egrang') params.push(`varian=${variant}`);
-  if (province && game === 'dapur-rasa' && /^[a-z0-9-]+$/.test(province)) params.push(`provinsi=${province}`);
+  if (province && PROVINCE_GAMES.includes(game) && /^[a-z0-9-]+$/.test(province)) params.push(`provinsi=${province}`);
   if (from) params.push(`from=${encodeURIComponent(from)}`);
   return params.length ? `${GAME_PATHS[game]}?${params.join('&')}` : GAME_PATHS[game];
 }

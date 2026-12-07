@@ -7,6 +7,7 @@ import { gateFootprint, isRumahAdat, rumahAdatFootprint } from '@/lib/jelajah/ru
 import type { HouseDef, PavilionDef, RectBounds, SceneDefinition, StructureDef, Vec2 } from '@/lib/jelajah/scenes/types';
 import { gameSoonCollider } from './game-soon';
 import { WARUNG_STALL } from './warung';
+import { courtArea, courtSignCollider } from './court';
 
 export interface CircleCollider {
   kind: 'circle';
@@ -68,6 +69,10 @@ export function pavilionCollider(c: PavilionDef): BoxCollider {
       halfD: c.size / 2 + 0.2 + ARENA_SHELTER_DEPTH / 2,
       rotation: c.rotation,
     };
+  }
+  if (c.style === 'lapangan') {
+    // Phase 40: the court's area: the interaction target, NOT a collider (see gameSpotColliders).
+    return courtArea(c);
   }
   if (c.style === 'warung') {
     // Phase 39: the stall (posts, counter and back wall) plus a small margin; the awning is above the chest.
@@ -254,9 +259,15 @@ export function sceneColliders(scene: SceneDefinition, includeDetail = true): Co
   if (scene.gamePavilion) out.push(pavilionCollider(scene.gamePavilion));
   // Phase 35 (appended last): the gate's two pillars (outside the walkable area; for completeness).
   if (scene.gate) out.push(...gateFootprint(scene.gate));
-  // Phase 39 (appended last, so the other colliders keep their order): the further game spots (warungs).
-  for (const g of scene.gameSpots ?? []) out.push(pavilionCollider(g));
+  // Phase 39 (appended last, so the other colliders keep their order): the further game spots (warungs; Phase 40 the
+  // court's sign post).
+  for (const g of scene.gameSpots ?? []) out.push(...gameSpotColliders(g));
   return out;
+}
+
+/** Phase 40: what blocks the player at a further game spot: the warung's stall; for a court only its sign's post. */
+export function gameSpotColliders(g: PavilionDef): Collider[] {
+  return g.style === 'lapangan' ? [courtSignCollider(g)] : [pavilionCollider(g)];
 }
 
 /** Phase 22: the footprint colliders of a procedural landmark (none for landmarks outside the walkable area). */

@@ -100,7 +100,8 @@ describe.each(SCENES.map((s) => [s.slug, s] as const))('scene %s', (_slug, scene
 
   it('Phase 39: a Warung Dapur Rasa inside the walkable area, clear of every other collider, off the paths', () => {
     const spots = scene.gameSpots ?? [];
-    expect(spots).toHaveLength(1);
+    // Phase 40: the Lapangan Galasin follows the warung (tests/jelajah/court-spots.test.ts)
+    expect(spots).toHaveLength(2);
     const w = spots[0];
     expect(w).toMatchObject({ style: 'warung', game: 'dapur-rasa' });
     const box = pavilionCollider(w);

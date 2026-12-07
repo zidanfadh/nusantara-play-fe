@@ -9,6 +9,7 @@
 import Link from 'next/link';
 import { AnimatePresence, motion } from 'framer-motion';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type PointerEvent } from 'react';
+import type { CharacterChoice } from '@/lib/character/types';
 import { predictLanding, throwOrigin, STEP_HZ } from '@/lib/games/gasing/physics';
 import {
   createMatch,
@@ -62,15 +63,14 @@ import {
   drawAim,
   drawArena,
   drawEffects,
-  drawTag,
   drawTop,
   dustPuff,
   shakeOffset,
   sparks,
-  toScreen,
   updateEffects,
   type View,
 } from './render';
+import { THROW_SECONDS, clearPlayerCaches, createPlayers, drawPlayer, drawTagImage, playerSpots, stepPlayers, tagRect, type PlayerAction } from './players';
 import { Tutorial } from './Tutorial';
 
 const STEP_MS = 1000 / STEP_HZ;
@@ -135,6 +135,8 @@ function heldPosition(side: Side, pull: number, angle: number): { x: number; y: 
 interface Props {
   settings: GasingSettings;
   seed: number;
+  /** Phase 40: the player's character (gender, skin tone). */
+  character: CharacterChoice;
   reducedMotion: boolean;
   debug: boolean;
   dialogOpen: boolean;
@@ -143,7 +145,7 @@ interface Props {
   onSettings: () => void;
 }
 
-export function GasingArena({ settings, seed, reducedMotion, debug, dialogOpen, backLink, onRestart, onSettings }: Props) {
+export function GasingArena({ settings, seed, character, reducedMotion, debug, dialogOpen, backLink, onRestart, onSettings }: Props) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   /** The static arena (drawn on resize only) and the layer both canvases sit in (shaken with CSS). */
@@ -172,6 +174,11 @@ export function GasingArena({ settings, seed, reducedMotion, debug, dialogOpen, 
   const compact = useSyncExternalStore(subscribeCompact, isCompact, () => false);
 
   const reducedRef = useRef(reducedMotion);
+  // Phase 40: read inside the frame loop; a choice that arrives late rebuilds the characters, never the match
+  const characterRef = useRef(character);
+  useEffect(() => {
+    characterRef.current = character;
+  }, [character]);
   useEffect(() => {
     pausedRef.current = tutorialOpen || dialogOpen;
     reducedRef.current = reducedMotion;
@@ -220,6 +227,15 @@ export function GasingArena({ settings, seed, reducedMotion, debug, dialogOpen, 
     if (!arena || !layer) return;
     let shaking = false;
     const fx = createEffects(reducedRef.current);
+    // Phase 40: the two players as flat 2D characters (players.ts); their actions follow the match.
+    let playersFor = characterRef.current;
+    let players = createPlayers(playersFor, seed);
+    const throwAt: [number, number] = [-1e9, -1e9];
+    let endAt = -1;
+    let reactAt = -1;
+    let avoid: { x: number; y: number; w: number; h: number }[] = [];
+    let avoidFrame = 0;
+    let lastFrameAt = performance.now();
     let dpr = 1;
     let view: View = computeView(1, 1);
     const resize = () => {
@@ -230,6 +246,7 @@ export function GasingArena({ settings, seed, reducedMotion, debug, dialogOpen, 
       canvas.width = Math.round(view.w * dpr);
       canvas.height = Math.round(view.h * dpr);
       drawArena(arena, view, dpr);
+      clearPlayerCaches(players);
     };
     resize();
     const ro = new ResizeObserver(resize);
@@ -267,8 +284,9 @@ export function GasingArena({ settings, seed, reducedMotion, debug, dialogOpen, 
           if (e.type === 'stop') dustPuff(fx, view, e.x, e.y, 0.3);
           // After the decision the round result stays the message.
           if (m.stage !== 'round-over' && m.stage !== 'match-over') setMessage(endText(e.side, e.type === 'out' ? 'keluar' : 'jatuh'));
-        } else if (e.type === 'throw' && e.side === 1) {
-          setMessage(UI.computerThrows);
+        } else if (e.type === 'throw') {
+          throwAt[e.side] = performance.now();
+          if (e.side === 1) setMessage(UI.computerThrows);
         }
       }
     };
@@ -279,6 +297,9 @@ export function GasingArena({ settings, seed, reducedMotion, debug, dialogOpen, 
       lastStage = m.stage;
       lastRound = m.round;
       setUi(uiOf(m));
+      if (m.stage === 'match-over' && endAt < 0) endAt = performance.now();
+      if (m.stage === 'round-over') reactAt = performance.now();
+      if (m.stage !== 'match-over') endAt = -1;
       if (m.stage === 'aim') {
         setMessage(`${UI.yourTurn}. ${m.mode === 'uri' ? UI.roleUri : playerRole(m) === 'striker' ? UI.roleStriker : UI.roleTarget}`);
       } else if ((m.stage === 'round-over' || m.stage === 'match-over') && was !== m.stage) {
@@ -341,6 +362,25 @@ export function GasingArena({ settings, seed, reducedMotion, debug, dialogOpen, 
         heldMs = keyHeldMs(key, now);
       }
 
+      // Phase 40: the characters (the computer behind the tops, the player in front of them)
+      const pdt = Math.min(0.1, (now - lastFrameAt) / 1000);
+      lastFrameAt = now;
+      if (characterRef.current !== playersFor) {
+        playersFor = characterRef.current;
+        players = createPlayers(playersFor, seed);
+      }
+      stepPlayers(players, pdt);
+      const spots = playerSpots(view);
+      const lastRes = lastResult(m);
+      const actionOf = (side: Side): PlayerAction => {
+        if (endAt >= 0 && m.winner !== null && m.winner !== 'draw') return { kind: 'end', won: m.winner === side, t: (now - endAt) / 1000 };
+        if (now - throwAt[side] < THROW_SECONDS * 1000) return { kind: 'throw', t: (now - throwAt[side]) / 1000 };
+        if (side === 0 && aiming && (drag || key?.chargingSince != null)) return { kind: 'windup', wind: windState(heldMs).winding };
+        if (m.stage === 'round-over' && lastRes && lastRes.winner !== 'draw' && now - reactAt < 2500) return { kind: 'react', happy: lastRes.winner === side };
+        return { kind: 'idle' };
+      };
+      drawPlayer(ctx, players[1], 1, spots[1], actionOf(1), now / 1000, fx.reduced);
+
       const order = [0, 1].sort((a, b) => m.world.tops[a].y - m.world.tops[b].y) as Side[];
       for (const side of order) {
         const t = m.world.tops[side];
@@ -359,11 +399,24 @@ export function GasingArena({ settings, seed, reducedMotion, debug, dialogOpen, 
           const w = mine && (drag || key?.chargingSince != null) ? windState(heldMs) : null;
           const pos = heldPosition(side, mine ? aim!.power * 0.07 : 0, mine ? aim!.angle : side === 0 ? -Math.PI / 2 : Math.PI / 2);
           drawTop(ctx, view, shown, TOP_STYLES[side], 0, { ...pos, winding: w?.winding ?? 0, inWindow: w?.inWindow ?? false });
-          const [tx, ty] = toScreen(view, pos.x, pos.y);
-          drawTag(ctx, NAMES[side], tx + view.R * 0.32, ty - t.radius * view.R);
         } else {
           drawTop(ctx, view, shown, TOP_STYLES[side], t.spin * frameDt, null);
         }
+      }
+      drawPlayer(ctx, players[0], 0, spots[0], actionOf(0), now / 1000, fx.reduced);
+      // name tags above the heads, off the banner and the flash (Egrang's placeTag)
+      if (avoidFrame-- <= 0) {
+        avoidFrame = 15;
+        const wr = wrap.getBoundingClientRect();
+        avoid = [...wrap.parentElement!.querySelectorAll('[data-testid="gasing-banner"] span, [data-testid="gasing-flash"] span')].map((el) => {
+          const r = el.getBoundingClientRect();
+          return { x: r.left - wr.left - 2, y: r.top - wr.top - 2, w: r.width + 4, h: r.height + 4 };
+        });
+      }
+      ctx.font = '600 12px ui-sans-serif, system-ui, sans-serif';
+      for (const side of [0, 1] as const) {
+        const r = tagRect(spots[side], players[side], NAMES[side], (t) => ctx.measureText(t).width, avoid, view);
+        drawTagImage(ctx, NAMES[side], r, dpr);
       }
       if (aim && aiming) {
         const o = throwOrigin(0);
@@ -565,7 +618,7 @@ export function GasingArena({ settings, seed, reducedMotion, debug, dialogOpen, 
   );
 
   const dots = (
-    <div className="flex items-center justify-center gap-1.5" aria-label={ui ? `${UI.roundOf(ui.round)}. ${matchSummary(ui.wins)}` : undefined} data-testid="gasing-round-dots">
+    <div className="flex items-center justify-center gap-1.5" role="img" aria-label={ui ? `${UI.roundOf(ui.round)}. ${matchSummary(ui.wins)}` : undefined} data-testid="gasing-round-dots">
       {Array.from({ length: 3 }, (_, i) => {
         const r = ui?.results.filter((x) => x.winner !== 'draw')[i];
         const bg = r ? (r.winner === 0 ? SWATCH_CSS[0] : SWATCH_CSS[1]) : undefined;
@@ -617,7 +670,8 @@ export function GasingArena({ settings, seed, reducedMotion, debug, dialogOpen, 
           <div className="pointer-events-none absolute left-2 top-2" data-testid="gasing-banner">
             <span
               className="rounded-full px-3 py-1 text-sm font-bold text-white shadow"
-              style={{ background: bannerSide === 0 ? TOP_STYLES[0].band1 : bannerSide === 1 ? TOP_STYLES[1].band1 : 'rgba(30,20,10,0.7)' }}
+              // Phase 40 (axe, existing): the player's red darkened for white text (#A8321F, 6:1); the tops keep their colours
+              style={{ background: bannerSide === 0 ? '#A8321F' : bannerSide === 1 ? TOP_STYLES[1].band1 : 'rgba(30,20,10,0.7)' }}
             >
               {banner}
             </span>

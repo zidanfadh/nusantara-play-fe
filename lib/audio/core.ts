@@ -52,7 +52,11 @@ export type SoundId =
   | 'coin'
   | 'buzz'
   | 'puff'
-  | 'murmur';
+  | 'murmur'
+  // Phase 40 (galasin)
+  | 'step'
+  | 'whistle'
+  | 'cheer';
 
 /**
  * A sound and its parameters: `hz` pitch, `notes` chord or arpeggio (Hz), `len` length in seconds (beds,
@@ -817,6 +821,42 @@ export function soundCore() {
    * gong, wind, gust, swell, gasing; nothing above ~5 kHz) at half of it, which halves their cost. The
    * browser resamples every buffer to the output rate when it plays.
    */
+  /** Phase 40: a bare foot landing on hard earth (galasin hop): a soft low thump and a little grit. `v` = 0 / 1. */
+  function step(sr: number, v: number, rnd: () => number): Channels {
+    const len = 0.22;
+    const out = glide(sr, len, (t) => (v ? 120 : 105) + 60 * Math.exp(-t / 0.02), ad(0.002, 0.035));
+    mix(out, filter(burst(sr, rnd, 0.12, v ? 900 : 700, 0.8, 0.025), sr, 'lowpass', 2400), 0.55);
+    return finish([out], sr, 0.03);
+  }
+  /** Phase 40: a referee's pea whistle: a bright tone with a fast trill (the pea), a breathy edge. `len` seconds. */
+  function whistle(sr: number, len: number, rnd: () => number): Channels {
+    const out = glide(sr, len, (t) => 2650 * (1 + 0.035 * Math.sign(Math.sin(t * 2 * Math.PI * 38))), swell(len, 0.015, Math.min(0.08, len / 3)));
+    const air = filter(noise(out.length, rnd), sr, 'bandpass', 2700, 3);
+    shape(air, sr, swell(len, 0.01, Math.min(0.08, len / 3)));
+    mix(out, air, 0.35);
+    return finish([out], sr, 0.02);
+  }
+  /** Phase 40: a small group cheering ("yeay!"): voiced vowels rising, with clapping, in stereo. */
+  function cheer(sr: number, rnd: () => number): Channels {
+    const len = 1.3;
+    const chs: Channels = [samples(sr, len), samples(sr, len)];
+    for (let v = 0; v < 5; v += 1) {
+      const f0 = 220 + rnd() * 160;
+      const start = rnd() * 0.08;
+      const dur = 0.7 + rnd() * 0.4;
+      const voice = glide(sr, start + dur, (t) => f0 * (1 + 0.25 * Math.min(1, Math.max(0, t - start) / 0.25)), (t) => (t < start ? 0 : Math.min(1, (t - start) / 0.04) * Math.max(0, 1 - (t - start) / dur)));
+      const formant = filter(Float32Array.from(voice), sr, 'bandpass', 900 + rnd() * 500, 1.5);
+      mix(chs[v % 2], formant, 0.7);
+      mix(chs[(v + 1) % 2], formant, 0.3);
+    }
+    for (let k = 0; k < 9; k += 1) {
+      const at = 0.15 + k * 0.11 + rnd() * 0.03;
+      const clap = burst(sr, rnd, 0.06, 1500 + rnd() * 600, 1.2, 0.012);
+      mix(chs[k % 2], clap, 0.55, at, sr);
+      mix(chs[(k + 1) % 2], clap, 0.2, at, sr);
+    }
+    return finish(chs, sr, 0.15);
+  }
   function rateFor(id: SoundId, base: number): number {
     return id === 'pad' || id === 'drone' || id === 'gong' || id === 'wind' || id === 'gust' || id === 'swell' || id === 'gasing' || id === 'murmur' || id === 'bubble' ? base / 2 : base;
   }
@@ -896,6 +936,12 @@ export function soundCore() {
         return puff(sr, rnd);
       case 'murmur':
         return murmur(sr, len, rnd);
+      case 'step':
+        return step(sr, ref.v || 0, rnd);
+      case 'whistle':
+        return whistle(sr, ref.len || 0.35, rnd);
+      case 'cheer':
+        return cheer(sr, rnd);
       default:
         return tick(sr);
     }

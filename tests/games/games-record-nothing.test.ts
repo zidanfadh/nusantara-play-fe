@@ -54,7 +54,9 @@ describe('games record nothing (Phase 17)', () => {
     const gasing = ['physics', 'match', 'ai', 'outcome', 'throw', 'rules', 'random', 'texts', 'types'].map((n) => `lib/games/gasing/${n}.ts`);
     // Phase 39
     const dapur = ['engine', 'rules', 'texts', 'types', 'random', 'sim-player'].map((n) => `lib/games/dapur-rasa/${n}.ts`);
-    for (const f of [...congklak, ...gasing, ...dapur]) {
+    // Phase 40
+    const galasin = ['engine', 'guards', 'rules', 'texts', 'types', 'random', 'sim-player'].map((n) => `lib/games/galasin/${n}.ts`);
+    for (const f of [...congklak, ...gasing, ...dapur, ...galasin]) {
       const src = readFileSync(join(root, f), 'utf8');
       expect(src, f).not.toMatch(/from\s+['"]react['"]|localStorage|document\.|window\./);
     }

@@ -3,11 +3,12 @@
 /**
  * Start screen of Dapur Rasa (Phase 39): the warung (one card per province, with its four dishes), the difficulty,
  * "Mulai main", "Cara bermain" and "Tentang hidangan". Native radios (keyboard and screen readers), 44 px targets.
+ * Phase 40: the local best score of the selected warung and difficulty (this browser only).
  */
-import { BookOpen, Play, Soup } from 'lucide-react';
+import { BookOpen, Play, Soup, Trophy } from 'lucide-react';
 import type { ReactNode } from 'react';
 import type { DapurSettings } from '@/lib/games/dapur-rasa/settings';
-import { CURATOR_NOTE, DIFFICULTY_TEXTS, GAME_TAGLINE, GAME_TITLE, MENUS, NO_DATA_NOTE, PROVINCES, SETTINGS_NOTE, UI } from '@/lib/games/dapur-rasa/texts';
+import { CURATOR_NOTE, DIFFICULTY_TEXTS, END_TEXT, GAME_TAGLINE, GAME_TITLE, MENUS, NO_DATA_NOTE, PROVINCES, SETTINGS_NOTE, UI } from '@/lib/games/dapur-rasa/texts';
 
 interface Props {
   settings: DapurSettings;
@@ -17,6 +18,8 @@ interface Props {
   onMenu: () => void;
   backLink?: ReactNode;
   cook?: ReactNode;
+  /** Phase 40: the local best for the selected warung and difficulty, or null. */
+  best?: number | null;
 }
 
 const optionClass = (on: boolean) =>
@@ -24,7 +27,7 @@ const optionClass = (on: boolean) =>
     on ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-card text-card-foreground hover:bg-muted'
   }`;
 
-export function StartScreen({ settings, onSettings, onStart, onRules, onMenu, backLink, cook }: Props) {
+export function StartScreen({ settings, onSettings, onStart, onRules, onMenu, backLink, cook, best = null }: Props) {
   return (
     <div className="mx-auto w-full max-w-2xl px-4 py-3 sm:py-6" data-testid="dapur-start">
       {backLink}
@@ -67,6 +70,17 @@ export function StartScreen({ settings, onSettings, onStart, onRules, onMenu, ba
           </div>
           <p className="mt-1 text-xs text-muted-foreground">{DIFFICULTY_TEXTS.find((d) => d.value === settings.difficulty)?.explain}</p>
         </fieldset>
+
+        <p className="mt-3 flex items-center gap-1.5 text-sm" data-testid="dapur-start-best">
+          <Trophy className="h-4 w-4 shrink-0 text-primary-text" aria-hidden />
+          {best !== null ? (
+            <span>
+              {END_TEXT.best} ({MENUS[settings.province].warungName}, {DIFFICULTY_TEXTS.find((d) => d.value === settings.difficulty)?.label}): <strong>{best.toLocaleString('id-ID')}</strong>
+            </span>
+          ) : (
+            <span className="text-muted-foreground">{END_TEXT.bestNone}</span>
+          )}
+        </p>
 
         <div className="mt-4 grid gap-2 sm:grid-cols-2">
           <button
