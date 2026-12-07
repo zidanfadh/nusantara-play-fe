@@ -18,7 +18,7 @@ import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { ArrowLeft, Hand, RefreshCw } from 'lucide-react';
 import { toast } from 'sonner';
-import { GAME_SOON_TITLE, gameHref as linkToGame, gamePlayLabel } from '@/lib/games/links';
+import { GAME_SOON_TITLE, gameHref as linkToGame, gamePlayLabel, linkOnlyGames } from '@/lib/games/links';
 import { markBumperSeen } from '@/lib/jelajah/bumper/session';
 import { gameSpots } from '@/lib/jelajah/engine/pavilion';
 import { enterProvince, openProt } from '@/lib/jelajah/demo-rewards';
@@ -138,6 +138,14 @@ export function ProvinceExperience({ scene }: { scene: SceneDefinition }) {
         return { game, variant: def.variant, href: linkToGame(game, `jelajah-${scene.slug}`, def.variant, scene.slug), label: gamePlayLabel(game, def.variant) };
       }),
     [scene],
+  );
+  // Phase 42: games the village lists as a plain link (2d tier, screen-reader list), with no spot in the scene
+  const links = useMemo(
+    () => [
+      ...spots,
+      ...linkOnlyGames(scene.slug).map((game) => ({ game, variant: undefined, href: linkToGame(game, `jelajah-${scene.slug}`, undefined, scene.slug), label: gamePlayLabel(game) })),
+    ],
+    [spots, scene.slug],
   );
   const nearGame = nearSpot !== null ? (spots[nearSpot] ?? null) : null;
   const [panel, setPanel] = useState<PanelContent | null>(null);
@@ -301,9 +309,9 @@ export function ProvinceExperience({ scene }: { scene: SceneDefinition }) {
           scene={scene}
           character={character}
           extra={
-            spots.length ? (
+            links.length ? (
               <>
-                {spots.map((g) => (
+                {links.map((g) => (
                   <GameCard key={g.href} game={g.game} href={g.href} variant={g.variant} />
                 ))}
               </>
@@ -442,7 +450,7 @@ export function ProvinceExperience({ scene }: { scene: SceneDefinition }) {
               )}
             </li>
           ))}
-          {spots.map((g) => (
+          {links.map((g) => (
             <li key={g.href}>
               <Link href={g.href} prefetch={false}>
                 {gameSpotTitle(g.game)}: {g.label}

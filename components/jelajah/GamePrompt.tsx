@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { forwardRef } from 'react';
-import { ChefHat, Disc3, Footprints, Gamepad2, Grid2x2, Grid3x3, Hourglass, type LucideIcon } from 'lucide-react';
+import { ChefHat, Disc3, Footprints, Gamepad2, Grid2x2, Grid3x3, Hourglass, Music, type LucideIcon } from 'lucide-react';
 import {
   GAME_SOON_DESCRIPTION,
   GAME_SOON_TITLE,
@@ -38,6 +38,7 @@ export const GAME_ICONS: Readonly<Record<JelajahGame, LucideIcon>> = {
   'dapur-rasa': ChefHat,
   galasin: Grid3x3,
   engklek: Grid2x2,
+  'lagu-daerah': Music,
 };
 
 /**

@@ -72,9 +72,9 @@ export const UI = {
   /** The court is one labelled area while aiming (drag to throw; the keys are below). */
   aimArea: (box: number, sawah: boolean) =>
     sawah
-      ? 'Lapangan engklek. Lemparan sawah: tarik ke belakang lalu lepas untuk melempar gacuk membelakangi lapangan. Papan ketik: panah untuk membidik, tahan Spasi untuk tenaga, lepas untuk melempar.'
-      : `Lapangan engklek. Lempar gacuk ke kotak ${box}: tarik ke belakang dari gacuk, lalu lepas. Papan ketik: panah kiri dan kanan untuk membidik, tahan Spasi untuk tenaga, lepas untuk melempar.`,
-  keysHint: 'A atau 1: 1 KAKI. S atau 2: 2 KAKI. Spasi: Ambil (saat melompat) atau tahan untuk tenaga lemparan. Panah: bidik. P atau Esc: jeda.',
+      ? 'Lapangan engklek. Lemparan sawah: tarik ke belakang lalu lepas untuk melempar gacuk membelakangi lapangan. Papan ketik: panah kiri dan kanan untuk membidik, panah atas dan bawah untuk tenaga lalu Enter untuk melempar, atau tahan Spasi untuk tenaga dan lepas untuk melempar.'
+      : `Lapangan engklek. Lempar gacuk ke kotak ${box}: tarik ke belakang dari gacuk, lalu lepas. Papan ketik: panah kiri dan kanan untuk membidik, panah atas dan bawah untuk tenaga lalu Enter untuk melempar, atau tahan Spasi untuk tenaga dan lepas untuk melempar.`,
+  keysHint: 'A atau 1: 1 KAKI. S atau 2: 2 KAKI. Spasi: Ambil (saat melompat) atau tahan untuk tenaga lemparan. Panah kiri/kanan: bidik. Panah atas/bawah: tenaga selangkah demi selangkah, Enter: lempar. P atau Esc: jeda.',
   power: 'Tenaga',
   aim: 'Bidik',
 } as const;
@@ -146,7 +146,7 @@ export const TUTORIAL_UI = {
 export const TUTORIAL_STEPS: readonly { title: string; text: string }[] = [
   {
     title: 'Lempar gacuk',
-    text: 'Tarik ke belakang dari gacuk, bidik, lalu lepas. Gacuk harus berhenti di dalam kotak sasaran, tidak boleh kena garis. Papan ketik: panah untuk membidik, tahan lalu lepas Spasi.',
+    text: 'Tarik ke belakang dari gacuk, bidik, lalu lepas. Gacuk harus berhenti di dalam kotak sasaran, tidak boleh kena garis. Papan ketik: panah kiri dan kanan untuk membidik, lalu tahan dan lepas Spasi, atau atur tenaga dengan panah atas dan bawah lalu tekan Enter.',
   },
   {
     title: '1 KAKI / 2 KAKI',
