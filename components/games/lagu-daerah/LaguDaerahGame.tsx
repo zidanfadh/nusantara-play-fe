@@ -18,7 +18,7 @@ import { useCharacterChoice } from '@/lib/character/use-character-choice';
 import { backLinkFor } from '@/lib/games/lagu-daerah/from-link';
 import { DEFAULT_SONG, loadSettings, markTutorialSeen, parseProvinceParam, playModeOf, readBest, saveSettings, tutorialSeen, type LaguSettings } from '@/lib/games/lagu-daerah/settings';
 import { songBySlug, songsOf } from '@/lib/games/lagu-daerah/songs';
-import { GAME_TITLE, PROVINCE_NAMES, UI } from '@/lib/games/lagu-daerah/texts';
+import { PROVINCE_NAMES, UI } from '@/lib/games/lagu-daerah/texts';
 import { useReducedMotion } from '@/lib/jelajah/use-reduced-motion';
 import { CalibrationSheet } from './CalibrationSheet';
 import { AboutSongSheet, RulesSheet } from './InfoSheets';

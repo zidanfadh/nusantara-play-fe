@@ -155,6 +155,8 @@ export function LaguPlay({ settings, song, seed, character, reducedMotion, debug
     if (!ctx || !bctx || !sctx) return;
     /** The stage layer (the cast, the gong) is redrawn only when its picture changes (a few times per beat). */
     let stageSig = '';
+    // the sound API object lives for the page (use-lagu-sound.ts); keep the one this song started with
+    const soundApi = sound;
     const chart = buildChart(song, mode);
     const s = createGame(chart);
     const cast = createCast(song.source.province, character, 4);
@@ -474,7 +476,7 @@ export function LaguPlay({ settings, song, seed, character, reducedMotion, debug
       mo.disconnect();
       for (const t of timers) window.clearTimeout(t);
       document.removeEventListener('visibilitychange', onVisibility);
-      sound.current?.cancel();
+      soundApi.current?.cancel();
       if (hook) delete (window as unknown as { __nlLagu?: unknown }).__nlLagu;
       game.current = null;
     };
