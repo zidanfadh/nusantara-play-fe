@@ -42,7 +42,7 @@ const END_DELAY_MS = 900;
 const MAX_ANGLE = 1.1;
 /** Keyboard: one arrow press turns the aim by this (rad); holding Space runs the power up and down in this many s. */
 const KEY_TURN = 0.025;
-const POWER_PERIOD = 1.6;
+const POWER_PERIOD = 2.4;
 /** A drag shorter than this (px) is not a throw. */
 const MIN_PULL = 12;
 
@@ -422,6 +422,13 @@ export function EngklekPlay({ settings, seed, character, reducedMotion, debug, d
           /** Sets the target (tests: a trip to a given box) while aiming. */
           setTarget: (box: number) => {
             if (s.phase === 'aim') s.target = box;
+          },
+          /** Jumps to the bonus sawah throw (tests: as if all nine boxes were cleared). */
+          toSawah: () => {
+            if (s.phase !== 'aim') return;
+            s.cleared = 9;
+            s.target = 10;
+            s.phase = 'sawahAim';
           },
           fps: () => (fpsTimes.length > 1 ? ((fpsTimes.length - 1) * 1000) / (fpsTimes[fpsTimes.length - 1] - fpsTimes[0]) : 0),
           layout: () => L,

@@ -497,6 +497,8 @@ export function GasingArena({ settings, seed, character, costume = PLAYER_PROVIN
           world: () => JSON.parse(JSON.stringify(m.world)),
           throw: (t: Throw) => throwNow(t),
           fps: () => (fpsTimes.length > 1 ? ((fpsTimes.length - 1) * 1000) / (fpsTimes[fpsTimes.length - 1] - fpsTimes[0]) : 0),
+          /** Phase 41: the two characters' costumes (player first) and whether each still waits for its chunk. */
+          costumes: () => players.map((p) => ({ province: p.province, placeholder: p.ch.placeholder })),
         }
       : null;
     if (hook) (window as unknown as { __nlGasing?: unknown }).__nlGasing = hook;

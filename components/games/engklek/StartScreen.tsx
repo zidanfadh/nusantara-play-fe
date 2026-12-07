@@ -73,7 +73,7 @@ export function StartScreen({ settings, onSettings, onStart, onRules, onAbout, b
                   <input type="radio" name="engklek-province" value={p} checked={on} onChange={() => onSettings({ ...settings, province: p })} className="sr-only" />
                   <Swatch province={p} />
                   <span className="text-sm font-bold">{PROVINCE_NAMES[p]}</span>
-                  <span className="ml-auto text-xs font-semibold opacity-80">{SURFACE_NAMES[surfaceOf(p)]}</span>
+                  <span className="ml-auto text-xs font-semibold">{SURFACE_NAMES[surfaceOf(p)]}</span>
                 </label>
               );
             })}
