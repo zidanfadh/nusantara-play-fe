@@ -6,7 +6,7 @@
 import { skinHex } from '../types';
 import type { FaceFrame } from '../blink';
 import { footPart, hairParts, handPart, headParts, lowerSleeve, neckPart, part, shape, shinPart, thighPart, upperSleeve } from './body';
-import { flatCostume } from './costumes';
+import { costumeLoaded, flatCostume } from './costumes';
 import { faceShapes } from './face';
 import { unionBox } from './path';
 import type { Expression, FlatCharacter, FlatCharacterSpec, Part, Shape } from './types';
@@ -47,6 +47,7 @@ export function buildFlatCharacter(spec: FlatCharacterSpec): FlatCharacter {
   return {
     spec,
     provisional: !!costume.provisional,
+    placeholder: !costumeLoaded(spec.province),
     skin,
     parts,
     dynamic: c.dynamic ?? [],
@@ -62,4 +63,13 @@ export function buildFlatCharacter(spec: FlatCharacterSpec): FlatCharacter {
       return shapes;
     },
   };
+}
+
+/**
+ * Phase 41: a character built before its costume arrived (`placeholder`, in the plain outfit) is built again once the
+ * costume is there; otherwise the same object. Games call it per frame for their figures (a boolean check) and drop the
+ * figure's caches when a new object comes back.
+ */
+export function refreshFlatCharacter(ch: FlatCharacter): FlatCharacter {
+  return ch.placeholder && costumeLoaded(ch.spec.province) ? buildFlatCharacter(ch.spec) : ch;
 }

@@ -38,6 +38,10 @@ describe('games record nothing (Phase 17)', () => {
         'components/games/gasing/GasingGame.tsx',
         'components/games/gasing/GasingArena.tsx',
         'app/main/gasing/page.tsx',
+        // Phase 41
+        'lib/games/engklek/engine.ts',
+        'components/games/engklek/EngklekPlay.tsx',
+        'app/main/engklek/page.tsx',
       ]),
     );
   });
@@ -56,7 +60,9 @@ describe('games record nothing (Phase 17)', () => {
     const dapur = ['engine', 'rules', 'texts', 'types', 'random', 'sim-player'].map((n) => `lib/games/dapur-rasa/${n}.ts`);
     // Phase 40
     const galasin = ['engine', 'guards', 'rules', 'texts', 'types', 'random', 'sim-player'].map((n) => `lib/games/galasin/${n}.ts`);
-    for (const f of [...congklak, ...gasing, ...dapur, ...galasin]) {
+    // Phase 41
+    const engklek = ['engine', 'court', 'rules', 'texts', 'types', 'random', 'sim-player', 'layout', 'sound'].map((n) => `lib/games/engklek/${n}.ts`);
+    for (const f of [...congklak, ...gasing, ...dapur, ...galasin, ...engklek]) {
       const src = readFileSync(join(root, f), 'utf8');
       expect(src, f).not.toMatch(/from\s+['"]react['"]|localStorage|document\.|window\./);
     }

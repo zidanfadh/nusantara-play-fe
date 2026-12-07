@@ -9,6 +9,7 @@
 import { ZONE_DEPTH } from '@/lib/games/galasin/rules';
 import { lineScreenY, type CourtLayout } from '@/lib/games/galasin/layout';
 import type { LineState } from '@/lib/games/galasin/types';
+import { chalkLine } from '../shared/chalk';
 import { box, drawHouse, drawLandscape, dusk, ellipse, provinceLook, shadeOf, type Ctx } from '../shared/province-backdrop';
 
 export interface GroundLook {
@@ -32,39 +33,6 @@ export const FALLBACK_GROUND: GroundLook = { ground: '#8FAE70', earth: '#C4A070'
 
 export function groundLook(province: string | null | undefined): GroundLook {
   return (province && GROUND_LOOKS[province]) || FALLBACK_GROUND;
-}
-
-/** A deterministic wobble (the chalk line is drawn by hand). */
-function wobble(i: number): number {
-  return Math.sin(i * 12.9898) * 0.5 + Math.sin(i * 4.1414) * 0.5;
-}
-
-function chalkLine(ctx: Ctx, x0: number, y0: number, x1: number, y1: number, width: number, color: string, seed: number): void {
-  const n = Math.max(2, Math.round(Math.hypot(x1 - x0, y1 - y0) / 18));
-  const nx = -(y1 - y0);
-  const ny = x1 - x0;
-  const len = Math.hypot(nx, ny) || 1;
-  ctx.fillStyle = color;
-  ctx.beginPath();
-  const pts: [number, number][] = [];
-  for (let i = 0; i <= n; i += 1) {
-    const t = i / n;
-    const off = wobble(seed * 31 + i) * width * 0.35;
-    pts.push([x0 + (x1 - x0) * t + (nx / len) * off, y0 + (y1 - y0) * t + (ny / len) * off]);
-  }
-  for (let i = 0; i < pts.length; i += 1) {
-    const [x, y] = pts[i];
-    const w = (width / 2) * (0.85 + 0.15 * wobble(seed + i * 7));
-    if (i === 0) ctx.moveTo(x + (nx / len) * w, y + (ny / len) * w);
-    else ctx.lineTo(x + (nx / len) * w, y + (ny / len) * w);
-  }
-  for (let i = pts.length - 1; i >= 0; i -= 1) {
-    const [x, y] = pts[i];
-    const w = (width / 2) * (0.85 + 0.15 * wobble(seed + i * 5 + 3));
-    ctx.lineTo(x - (nx / len) * w, y - (ny / len) * w);
-  }
-  ctx.closePath();
-  ctx.fill();
 }
 
 function drawProps(ctx: Ctx, look: GroundLook, L: CourtLayout, dark: boolean): void {

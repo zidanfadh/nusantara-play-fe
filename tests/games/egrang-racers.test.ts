@@ -2,6 +2,8 @@
  * Phase 38: the Egrang racers as the flat 2D characters (components/games/egrang/racers.ts). Only the look changes:
  * the engine, the AI and the timing never read this module (their own tests are unchanged).
  */
+// Phase 41: the province costumes load on demand; register them all for the drawing checks.
+import '@/lib/character/flat/costumes/all';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {

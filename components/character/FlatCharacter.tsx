@@ -2,12 +2,16 @@
  * The flat 2D character as a static SVG (Phase 38): UI badges and still pictures (the villages' 2d tier, the
  * character page without 3D, the dev gallery). Built from the same data and draw list as the games' canvas
  * (lib/character/flat), so a badge always matches the racer. Decorative unless `label` is given.
+ *
+ * Phase 41: the province's costume loads on demand; until it has arrived (and on the server) the figure wears the plain
+ * outfit in the same box (no layout shift), then re-renders in costume.
  */
 'use client';
 
 import { useId, useMemo } from 'react';
 import { buildFlatCharacter, bustBox, figureBox, flatSvgModel, referencePose, standPose, type FlatPose } from '@/lib/character/flat';
 import type { Gender, SkinToneId } from '@/lib/character/types';
+import { useFlatCostumes } from './use-flat-costumes';
 
 export interface FlatCharacterProps {
   /** Province slug for the costume; 'plain' = the white T-shirt of the avatars. */
@@ -26,11 +30,13 @@ export interface FlatCharacterProps {
 
 export function FlatCharacter({ province, gender, skinTone, pose = 'stand', crop = 'figure', flip = false, headwearTint = 'default', className, label }: FlatCharacterProps) {
   const uid = `fc${useId().replace(/[^A-Za-z0-9]/g, '')}`;
+  const ready = useFlatCostumes([province]);
+  const shown = ready ? province : 'plain';
   const model = useMemo(() => {
-    const ch = buildFlatCharacter({ province, gender, skinTone, headwearTint });
+    const ch = buildFlatCharacter({ province: shown, gender, skinTone, headwearTint });
     const p = pose === 'stand' ? standPose() : pose === 'reference' ? referencePose() : pose;
     return flatSvgModel(ch, p, { uid, flip, viewBox: crop === 'bust' ? bustBox(ch) : figureBox(ch) });
-  }, [province, gender, skinTone, headwearTint, pose, flip, crop, uid]);
+  }, [shown, gender, skinTone, headwearTint, pose, flip, crop, uid]);
   return (
     <svg
       viewBox={model.viewBox}
@@ -40,6 +46,7 @@ export function FlatCharacter({ province, gender, skinTone, pose = 'stand', crop
       aria-hidden={label ? undefined : true}
       focusable="false"
       data-flat-character={`${province}:${gender}:${skinTone}`}
+      data-costume={ready ? 'ready' : 'loading'}
     >
       {model.patterns.length > 0 && (
         <defs>
