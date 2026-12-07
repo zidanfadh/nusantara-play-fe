@@ -28,7 +28,7 @@ import {
   type FlatCanvasCache,
   type FlatCharacter,
   type FlatPose,
-} from '@/lib/character/flat';
+} from '@/lib/character/flat/canvas';
 import { drawFlatCharacter } from '@/lib/character/flat/render-canvas';
 import type { CharacterChoice, Gender, SkinToneId } from '@/lib/character/types';
 import { heightAt, otherFoot } from '@/lib/games/egrang/engine';

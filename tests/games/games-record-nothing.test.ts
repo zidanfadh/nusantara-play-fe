@@ -69,7 +69,7 @@ describe('games record nothing (Phase 17)', () => {
   });
 
   it('Phase 38: games may read the player character (the Phase 37 choice), and nothing about a game is sent', () => {
-    const allowed = new Set(['@/lib/character/use-character-choice', '@/lib/character/types', '@/lib/character/blink', '@/lib/character/flat', '@/lib/character/flat/render-canvas']);
+    const allowed = new Set(['@/lib/character/use-character-choice', '@/lib/character/types', '@/lib/character/blink', '@/lib/character/flat', '@/lib/character/flat/render-canvas', '@/lib/character/flat/canvas', '@/lib/character/flat/svg', '@/lib/character/flat/hop-poses']);
     for (const f of GAME_FILES) {
       const src = readFileSync(join(root, f), 'utf8');
       for (const m of src.matchAll(/from\s+['"](@\/lib\/character[^'"]*)['"]/g)) expect(allowed.has(m[1]), `${f}: ${m[1]}`).toBe(true);

@@ -15,7 +15,7 @@
  *   flash or a result card.
  */
 import { createBlink, stepBlink, type BlinkState, type FaceFrame } from '@/lib/character/blink';
-import { buildFlatCharacter, loadFlatCostumes, refreshFlatCharacter, cheerPose, createFlatCanvasCache, disappointedPose, standPose, type Expression, type FlatCanvasCache, type FlatCharacter, type FlatPose } from '@/lib/character/flat';
+import { buildFlatCharacter, loadFlatCostumes, refreshFlatCharacter, cheerPose, createFlatCanvasCache, disappointedPose, standPose, type Expression, type FlatCanvasCache, type FlatCharacter, type FlatPose } from '@/lib/character/flat/canvas';
 import { drawFlatCharacter } from '@/lib/character/flat/render-canvas';
 import type { CharacterChoice, Gender, SkinToneId } from '@/lib/character/types';
 import { createRng } from '@/lib/games/gasing/random';

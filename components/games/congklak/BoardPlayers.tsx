@@ -16,7 +16,7 @@
  */
 import { memo, useMemo } from 'react';
 import { FlatCharacter } from '@/components/character/FlatCharacter';
-import { cheerPose, disappointedPose, standPose, type FlatPose } from '@/lib/character/flat';
+import { cheerPose, disappointedPose, standPose, type FlatPose } from '@/lib/character/flat/svg';
 import type { CharacterChoice, Gender, SkinToneId } from '@/lib/character/types';
 import { createRng } from '@/lib/games/gasing/random';
 

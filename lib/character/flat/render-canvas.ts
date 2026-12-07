@@ -11,7 +11,7 @@
  */
 import { BONES, mul, rotate, scale as scaleM, solvePose, translate, type BoneMats, type Mat } from './skeleton';
 import { drawList } from './scene';
-import { figureBox } from './render-svg';
+import { figureBox } from './boxes';
 import type { FlatCharacter, FlatPose, PatternDef, Shape } from './types';
 
 type Ctx = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;

@@ -6,7 +6,7 @@
  * embers, a pop when an item lands, coins flying to the score, floating points. Reduced motion: no shake, a third of the
  * particles, no flying coins (the score still counts). Flat fills only.
  */
-import { buildFlatCharacter, createFlatCanvasCache, drawFlatCharacter, loadFlatCostumes, refreshFlatCharacter, standPose, walkPose, type FlatCanvasCache, type FlatCharacter, type FlatPose } from '@/lib/character/flat';
+import { buildFlatCharacter, createFlatCanvasCache, drawFlatCharacter, loadFlatCostumes, refreshFlatCharacter, standPose, walkPose, type FlatCanvasCache, type FlatCharacter, type FlatPose } from '@/lib/character/flat/canvas';
 import { createBlink, stepBlink, type BlinkState } from '@/lib/character/blink';
 import { DIFFICULTY } from '@/lib/games/dapur-rasa/rules';
 import { moodOf } from '@/lib/games/dapur-rasa/engine';

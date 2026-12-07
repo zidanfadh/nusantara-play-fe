@@ -7,7 +7,7 @@
  * render matches the server's (the plain outfit while a costume is still loading) and the costume follows right after.
  */
 import { useEffect, useSyncExternalStore } from 'react';
-import { costumeLoaded, costumePreset, loadFlatCostumes, subscribeFlatCostumes } from '@/lib/character/flat';
+import { costumeLoaded, costumePreset, loadFlatCostumes, subscribeFlatCostumes } from '@/lib/character/flat/svg';
 
 export function useFlatCostumes(provinces: readonly string[]): boolean {
   const key = provinces.join('|');

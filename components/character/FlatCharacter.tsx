@@ -9,7 +9,7 @@
 'use client';
 
 import { useId, useMemo } from 'react';
-import { buildFlatCharacter, bustBox, figureBox, flatSvgModel, referencePose, standPose, type FlatPose } from '@/lib/character/flat';
+import { buildFlatCharacter, bustBox, figureBox, flatSvgModel, referencePose, standPose, type FlatPose } from '@/lib/character/flat/svg';
 import type { Gender, SkinToneId } from '@/lib/character/types';
 import { useFlatCostumes } from './use-flat-costumes';
 

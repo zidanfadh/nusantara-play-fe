@@ -16,23 +16,17 @@
  */
 import { createBlink, stepBlink, type BlinkState, type FaceFrame } from '@/lib/character/blink';
 import {
-  bendPose,
   buildFlatCharacter,
   cheerPose,
   createFlatCanvasCache,
   disappointedPose,
-  footDownPose,
-  gaspPose,
-  hopPose,
-  landPose,
-  oneFootPose,
   refreshFlatCharacter,
   standPose,
-  throwPose,
   type FlatCanvasCache,
   type FlatCharacter,
   type FlatPose,
-} from '@/lib/character/flat';
+} from '@/lib/character/flat/canvas';
+import { bendPose, footDownPose, gaspPose, hopPose, landPose, oneFootPose, throwPose } from '@/lib/character/flat/hop-poses';
 import { drawFlatCharacter } from '@/lib/character/flat/render-canvas';
 import type { CharacterChoice, Gender, SkinToneId } from '@/lib/character/types';
 

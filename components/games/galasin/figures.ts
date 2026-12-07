@@ -13,7 +13,7 @@
  * teammates' cheer are drawn from their bitmaps' runs.
  */
 import { createBlink, stepBlink, type BlinkState, type FaceFrame } from '@/lib/character/blink';
-import { buildFlatCharacter, cheerPose, createFlatCanvasCache, reachLeg, refreshFlatCharacter, standPose, type Expression, type FlatCanvasCache, type FlatCharacter, type FlatPose } from '@/lib/character/flat';
+import { buildFlatCharacter, cheerPose, createFlatCanvasCache, reachLeg, refreshFlatCharacter, standPose, type Expression, type FlatCanvasCache, type FlatCharacter, type FlatPose } from '@/lib/character/flat/canvas';
 import { drawFlatCharacter } from '@/lib/character/flat/render-canvas';
 import type { CharacterChoice, Gender, SkinToneId } from '@/lib/character/types';
 
