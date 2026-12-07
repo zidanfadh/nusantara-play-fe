@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import '@/lib/character/flat/costumes/all';
 import { createCast, audiencePose, playerPose } from '@/components/games/lagu-daerah/figures';
 import { AboutSongContent, RulesSheet } from '@/components/games/lagu-daerah/InfoSheets';
-import { LANE_KEYS, laneForKey } from '@/components/games/lagu-daerah/LaguPlay';
+import { LANE_KEYS, laneForKey, lyricBand } from '@/components/games/lagu-daerah/LaguPlay';
 import { castScales, createEffects, onJudge, stageFrame } from '@/components/games/lagu-daerah/render';
 import { SongSelect } from '@/components/games/lagu-daerah/SongSelect';
 import { pendopoFrame } from '@/components/games/lagu-daerah/stage-art';
@@ -155,6 +155,14 @@ describe('Lagu Daerah: settings, keys, layout (Phase 42)', () => {
         expect(p.roofY).toBeGreaterThanOrEqual(L.stage.y);
         expect(castScales(L).player * 100).toBeLessThanOrEqual((p.floorY - p.roofY) * 0.55);
       }
+    }
+    // the karaoke band is at least 360 px wide where the screen allows (narrow highways), inside the field
+    for (const [w, h] of [[374, 640], [812, 273], [1120, 731]]) for (const m of MODES_ALL) {
+      const L = computeLayout(w, h, MODES[m].lanes, m);
+      const b = lyricBand(L);
+      expect(b.width).toBeGreaterThanOrEqual(Math.min(358, L.highway.w));
+      expect(b.left).toBeGreaterThanOrEqual(8 - 1e-9);
+      expect(b.left + b.width).toBeLessThanOrEqual(w - 8 + 1e-9);
     }
     expect(computeLayout(374, 640, 3, 'sedang').orient).toBe('portrait');
     expect(computeLayout(812, 273, 3, 'sedang').orient).toBe('landscape');

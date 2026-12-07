@@ -54,6 +54,14 @@ export const LANE_KEYS: Readonly<Record<number, readonly (readonly string[])[]>>
   4: [['d', '1'], ['f', '2'], ['j', '3'], ['k', '4']],
 };
 
+/** The karaoke band: centred on the highway, at least 360 px wide when the screen allows (Mudah and Mode dengar have a
+ * narrow highway), never off the field. */
+export function lyricBand(L: StageLayout): { left: number; top: number; width: number; height: number } {
+  const width = Math.min(L.w - 16, Math.max(L.highway.w, 360));
+  const left = Math.max(8, Math.min(L.w - 8 - width, L.highway.x + L.highway.w / 2 - width / 2));
+  return { left, top: L.highway.y + 4, width, height: 36 };
+}
+
 export function laneForKey(key: string, lanes: number): number {
   const k = key.toLowerCase();
   return (LANE_KEYS[lanes] ?? []).findIndex((ks) => ks.includes(k));
@@ -612,8 +620,8 @@ export function LaguPlay({ settings, song, seed, character, reducedMotion, debug
         <canvas ref={liveRef} className="absolute" aria-hidden />
         {L && (
           <>
-            {/* the karaoke line and the section, at the top of the highway */}
-            <div className="pointer-events-none absolute flex items-center justify-center" style={{ left: L.highway.x, top: L.highway.y + 4, width: L.highway.w, height: 36 }}>
+            {/* the karaoke line and the countdown, at the top of the highway (wider than a narrow highway, so a line fits) */}
+            <div className="pointer-events-none absolute flex items-center justify-center" style={lyricBand(L)}>
               {hud.countdown > 0 ? (
                 <p className="rounded-xl bg-[#2A1A0E]/90 px-4 py-1 text-xl font-extrabold text-[#F7D36A]" data-testid="lagu-countdown" aria-hidden>
                   {hud.countdown}
