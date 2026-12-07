@@ -129,7 +129,8 @@ export interface LiveView {
 
 /** Draws the highway's live layer (the canvas is cleared first): every frame. */
 export function drawLive(ctx: CanvasRenderingContext2D, s: Readonly<GameState>, L: StageLayout, fx: Effects, v: LiveView): void {
-  ctx.clearRect(0, 0, L.w, L.h);
+  // the canvas covers the highway only (LaguPlay translates by its origin)
+  ctx.clearRect(L.highway.x, L.highway.y, L.highway.w, L.highway.h);
   drawHighwayLive(ctx, s, L, fx, v);
 }
 
@@ -202,7 +203,8 @@ export function stageFrame(s: Readonly<GameState>, L: StageLayout, cast: Cast, f
 
 /** Draws the stage layer (cleared first): only when its frame's `sig` changed. */
 export function drawStageLive(ctx: CanvasRenderingContext2D, L: StageLayout, f: StageFrame): void {
-  ctx.clearRect(0, 0, L.w, L.h);
+  // the canvas covers the stage only (LaguPlay translates by its origin)
+  ctx.clearRect(L.stage.x, L.stage.y, L.stage.w, L.stage.h);
   drawGong(ctx, L, f.gongSwing, f.gongGlow);
   for (const o of f.ops) drawFigure(ctx, o.fig, o.pose, o.key, o.x, o.y, o.scale, o.flip);
 }

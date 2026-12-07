@@ -193,9 +193,17 @@ export function LaguPlay({ settings, song, seed, character, reducedMotion, debug
       dpr = Math.min(DPR_CAP, window.devicePixelRatio || 1);
       L = computeLayout(Math.max(1, Math.round(r.width)), Math.max(1, Math.round(r.height)), lanes, mode);
       setLayout(L);
-      for (const c of [bg, stage, live]) {
-        c.width = Math.round(L.w * dpr);
-        c.height = Math.round(L.h * dpr);
+      bg.width = Math.round(L.w * dpr);
+      bg.height = Math.round(L.h * dpr);
+      // the moving layers cover only their own area: the stage, and the lane highway (smaller layers to raster and
+      // composite every frame)
+      for (const [c, rect] of [[stage, L.stage], [live, L.highway]] as const) {
+        c.width = Math.round(rect.w * dpr);
+        c.height = Math.round(rect.h * dpr);
+        c.style.left = `${rect.x}px`;
+        c.style.top = `${rect.y}px`;
+        c.style.width = `${rect.w}px`;
+        c.style.height = `${rect.h}px`;
       }
       clearBanks(cast);
       stageSig = '';
@@ -398,10 +406,10 @@ export function LaguPlay({ settings, song, seed, character, reducedMotion, debug
       const sf = stageFrame(s, L, cast, fx, view);
       if (sf.sig !== stageSig) {
         stageSig = sf.sig;
-        sctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        sctx.setTransform(dpr, 0, 0, dpr, -L.stage.x * dpr, -L.stage.y * dpr);
         drawStageLive(sctx, L, sf);
       }
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.setTransform(dpr, 0, 0, dpr, -L.highway.x * dpr, -L.highway.y * dpr);
       drawLive(ctx, s, L, fx, view);
       // HUD and karaoke (state only when something changed)
       let line = 0;
@@ -600,8 +608,8 @@ export function LaguPlay({ settings, song, seed, character, reducedMotion, debug
 
       <div ref={wrapRef} className="relative min-h-0 flex-1 touch-none select-none overflow-hidden rounded-xl" data-testid="lagu-field">
         <canvas ref={bgRef} className="absolute inset-0 h-full w-full" aria-hidden />
-        <canvas ref={stageRef} className="absolute inset-0 h-full w-full" aria-hidden />
-        <canvas ref={liveRef} className="absolute inset-0 h-full w-full" aria-hidden />
+        <canvas ref={stageRef} className="absolute" aria-hidden />
+        <canvas ref={liveRef} className="absolute" aria-hidden />
         {L && (
           <>
             {/* the karaoke line and the section, at the top of the highway */}
