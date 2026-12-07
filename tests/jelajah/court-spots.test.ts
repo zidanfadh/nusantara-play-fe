@@ -11,8 +11,12 @@ import type { SceneDefinition } from '@/lib/jelajah/scenes/types';
 import { buildVillageGeometry } from '@/lib/jelajah/three/village-geometry';
 
 /** Phase 40: the "Lapangan Galasin" in every village (validated like the Phase 39 warung). */
-describe.each(SCENES.map((s) => [s.slug, s] as const))('%s: Lapangan Galasin', (_slug, scene) => {
-  const spots = scene.gameSpots ?? [];
+describe.each(SCENES.map((s) => [s.slug, s] as const))('%s: Lapangan Galasin', (_slug, fullScene) => {
+  // Phase 41: the Lapangan Engklek comes after the court; these checks look at the spots up to the court
+  const all = fullScene.gameSpots ?? [];
+  const courtAt = all.findIndex((g) => g.style === 'lapangan');
+  const spots = all.slice(0, courtAt + 1);
+  const scene: SceneDefinition = { ...fullScene, gameSpots: spots };
   const court = spots[spots.length - 1];
   const withoutCourt: SceneDefinition = { ...scene, gameSpots: spots.slice(0, -1) };
   const area = courtArea(court);
@@ -35,7 +39,8 @@ describe.each(SCENES.map((s) => [s.slug, s] as const))('%s: Lapangan Galasin', (
       return Math.hypot(x - (ax + t * (bx - ax)), z - (az + t * (bz - az))) - p.width / 2 > margin;
     });
 
-  it('is the last game spot, a flat court for galasin; its only collider is its sign', () => {
+  it('comes right after the warung (Phase 41: before the engklek court), a flat court for galasin; its only collider is its sign', () => {
+    expect(courtAt).toBe(1);
     expect(court).toMatchObject({ style: 'lapangan', game: 'galasin' });
     expect(GAME_LINK_PROVINCES.galasin).toContain(scene.slug);
     expect(gameSpotColliders(court)).toEqual([sign]);

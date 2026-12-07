@@ -8,6 +8,7 @@ import type { HouseDef, PavilionDef, RectBounds, SceneDefinition, StructureDef, 
 import { gameSoonCollider } from './game-soon';
 import { WARUNG_STALL } from './warung';
 import { courtArea, courtSignCollider } from './court';
+import { engklekArea, engklekSignCollider } from './engklek-court';
 
 export interface CircleCollider {
   kind: 'circle';
@@ -73,6 +74,10 @@ export function pavilionCollider(c: PavilionDef): BoxCollider {
   if (c.style === 'lapangan') {
     // Phase 40: the court's area: the interaction target, NOT a collider (see gameSpotColliders).
     return courtArea(c);
+  }
+  if (c.style === 'engklek') {
+    // Phase 41: the engklek court's area, likewise.
+    return engklekArea(c);
   }
   if (c.style === 'warung') {
     // Phase 39: the stall (posts, counter and back wall) plus a small margin; the awning is above the chest.
@@ -265,9 +270,11 @@ export function sceneColliders(scene: SceneDefinition, includeDetail = true): Co
   return out;
 }
 
-/** Phase 40: what blocks the player at a further game spot: the warung's stall; for a court only its sign's post. */
+/** Phase 40: what blocks the player at a further game spot: the warung's stall; for a court only its sign's post (Phase 41: the engklek court too). */
 export function gameSpotColliders(g: PavilionDef): Collider[] {
-  return g.style === 'lapangan' ? [courtSignCollider(g)] : [pavilionCollider(g)];
+  if (g.style === 'lapangan') return [courtSignCollider(g)];
+  if (g.style === 'engklek') return [engklekSignCollider(g)];
+  return [pavilionCollider(g)];
 }
 
 /** Phase 22: the footprint colliders of a procedural landmark (none for landmarks outside the walkable area). */

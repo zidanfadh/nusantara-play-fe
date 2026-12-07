@@ -4,8 +4,11 @@
  * characters can share a page.
  */
 import { n, type Box } from './path';
+import { figureBox } from './boxes';
 import { drawList } from './scene';
 import type { FlatCharacter, FlatPose, Paint } from './types';
+
+export { figureBox, bustBox } from './boxes';
 
 export interface SvgOptions {
   /** Prefix for the pattern ids (unique per SVG on a page). */
@@ -19,19 +22,6 @@ export interface SvgOptions {
   className?: string;
   width?: number | string;
   height?: number | string;
-}
-
-/** The whole figure: feet to the headwear's top, with a little room for raised arms. */
-export function figureBox(ch: FlatCharacter): Box {
-  return { x0: -32, y0: -103 - ch.headwearTop, x1: 32, y1: 1.5 };
-}
-
-/** Head and shoulders (badges). */
-export function bustBox(ch: FlatCharacter): Box {
-  // At least 10 units above the skull for hair (spiky locks, a bun) when there is no headwear.
-  const top = -103 - Math.max(ch.headwearTop, 10);
-  const h = -48 - top;
-  return { x0: -h / 2, y0: top, x1: h / 2, y1: top + h };
 }
 
 function esc(s: string): string {

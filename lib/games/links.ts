@@ -9,12 +9,12 @@
  * Pure TypeScript, no React, no network (games record nothing).
  */
 
-export type JelajahGame = 'congklak' | 'gasing' | 'egrang' | 'dapur-rasa' | 'galasin';
+export type JelajahGame = 'congklak' | 'gasing' | 'egrang' | 'dapur-rasa' | 'galasin' | 'engklek';
 
 /** Phase 23: egrang has two variants; a pavilion names its variant and the link preselects it (`?varian=`). */
 export type GameVariant = 'bambu' | 'batok';
 
-export const JELAJAH_GAMES: readonly JelajahGame[] = ['congklak', 'gasing', 'egrang', 'dapur-rasa', 'galasin'];
+export const JELAJAH_GAMES: readonly JelajahGame[] = ['congklak', 'gasing', 'egrang', 'dapur-rasa', 'galasin', 'engklek'];
 
 export const GAME_PATHS: Readonly<Record<JelajahGame, string>> = {
   congklak: '/main/congklak',
@@ -22,6 +22,7 @@ export const GAME_PATHS: Readonly<Record<JelajahGame, string>> = {
   egrang: '/main/egrang',
   'dapur-rasa': '/main/dapur-rasa',
   galasin: '/main/galasin',
+  engklek: '/main/engklek',
 };
 
 /** Neutral texts of a game pavilion: no claim about where a game comes from. */
@@ -46,6 +47,10 @@ export const GAME_TEXTS: Readonly<Record<JelajahGame, { play: string; descriptio
     play: 'Main Galasin',
     description: 'Lewati para penjaga garis tanpa tersentuh, lalu pulang lagi. Permainan ketepatan waktu, langsung di browser.',
   },
+  engklek: {
+    play: 'Main Engklek',
+    description: 'Lempar gacuk ke kotak, lalu melompat dengan satu atau dua kaki sampai gunung dan kembali, langsung di browser.',
+  },
 };
 
 /**
@@ -64,11 +69,12 @@ export function gamePlayLabel(game: JelajahGame, variant?: GameVariant): string 
 
 /**
  * Phase 40: the names of the further game spots in the villages (the prompt, the 2d cards, the screen-reader list and
- * the canvas sign on the spot): the Phase 39 warung and the Phase 40 court.
+ * the canvas sign on the spot): the Phase 39 warung, the Phase 40 court and the Phase 41 engklek court.
  */
 export const GAME_SPOT_TITLES: Readonly<Partial<Record<JelajahGame, string>>> = {
   'dapur-rasa': 'Warung Dapur Rasa',
   galasin: 'Lapangan Galasin',
+  engklek: 'Lapangan Engklek',
 };
 
 /** Shown in provinces that have PROT but no playable game yet (a sign in the scene, a card on the 2d tier). */
@@ -84,23 +90,39 @@ export const GAME_LINK_PROVINCES: Readonly<Record<JelajahGame, readonly string[]
   'dapur-rasa': ['aceh', 'sumatera-selatan', 'kepulauan-riau', 'jawa-tengah', 'sulawesi-selatan'],
   // Phase 40: the villages with a validated area for a "Lapangan Galasin" (chalk court).
   galasin: ['aceh', 'sumatera-selatan', 'kepulauan-riau', 'jawa-tengah', 'sulawesi-selatan'],
+  // Phase 41: the villages with a validated area for a "Lapangan Engklek" (chalk court).
+  engklek: ['aceh', 'sumatera-selatan', 'kepulauan-riau', 'jawa-tengah', 'sulawesi-selatan'],
 };
 
 /** Phase 40: games whose link carries the village's province (`?provinsi=`): the game is set in that province. */
-export const PROVINCE_GAMES: readonly JelajahGame[] = ['dapur-rasa', 'galasin'];
+export const PROVINCE_GAMES: readonly JelajahGame[] = ['dapur-rasa', 'galasin', 'engklek'];
 
 export interface BackLink {
   href: string;
   label: string;
 }
 
-/** Phase 39: `province` = the village's slug; Dapur Rasa opens that province's warung, Galasin (Phase 40) its court (`?provinsi=`). */
+/** Phase 39: `province` = the village's slug; Dapur Rasa opens that province's warung, Galasin (Phase 40) and Engklek (Phase 41) their courts (`?provinsi=`). */
 export function gameHref(game: JelajahGame, from?: string, variant?: GameVariant, province?: string): string {
   const params: string[] = [];
   if (variant && game === 'egrang') params.push(`varian=${variant}`);
   if (province && PROVINCE_GAMES.includes(game) && /^[a-z0-9-]+$/.test(province)) params.push(`provinsi=${province}`);
   if (from) params.push(`from=${encodeURIComponent(from)}`);
   return params.length ? `${GAME_PATHS[game]}?${params.join('&')}` : GAME_PATHS[game];
+}
+
+/** Phase 41: every village with a game spot (the enterable provinces), from the allowlists above. */
+export const VILLAGE_PROVINCES: readonly string[] = [...new Set(Object.values(GAME_LINK_PROVINCES).flat())];
+
+/**
+ * Phase 41: the village a game page was opened from, for the player's costume: `provinsi=<slug>` or
+ * `from=jelajah-<slug>`, only for one of the VILLAGE_PROVINCES (anything else, and `/main` without them, gives null:
+ * the game keeps its default costume).
+ */
+export function villageProvince(provinsi: string | null | undefined, from: string | null | undefined): string | null {
+  if (provinsi && VILLAGE_PROVINCES.includes(provinsi)) return provinsi;
+  const m = from ? /^jelajah-([a-z0-9-]+)$/.exec(from) : null;
+  return m && VILLAGE_PROVINCES.includes(m[1]) ? m[1] : null;
 }
 
 /** The "back" link of a game page from its `from` query parameter (allowlisted, see above). */

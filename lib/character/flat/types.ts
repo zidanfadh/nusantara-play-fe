@@ -139,6 +139,11 @@ export interface FlatCharacter {
   spec: FlatCharacterSpec;
   /** True for a costume the design team has not delivered yet (Kepulauan Riau). */
   provisional: boolean;
+  /**
+   * Phase 41: built before the province's costume chunk arrived, so it wears the plain outfit for now (the neutral
+   * placeholder); `refreshFlatCharacter` builds it again once the costume is there.
+   */
+  placeholder: boolean;
   skin: string;
   parts: Part[];
   dynamic: DynamicPart[];

@@ -16,12 +16,13 @@
  */
 import { memo, useMemo } from 'react';
 import { FlatCharacter } from '@/components/character/FlatCharacter';
-import { cheerPose, disappointedPose, standPose, type FlatPose } from '@/lib/character/flat';
+import { cheerPose, disappointedPose, standPose, type FlatPose } from '@/lib/character/flat/svg';
 import type { CharacterChoice, Gender, SkinToneId } from '@/lib/character/types';
 import { createRng } from '@/lib/games/gasing/random';
 
+/** The player's default costume (the village whose pavilion opens congklak); Phase 41: the visited village's instead. */
 export const PLAYER_PROVINCE = 'sumatera-selatan';
-const OTHER_PROVINCES = ['aceh', 'kepulauan-riau', 'jawa-tengah', 'sulawesi-selatan'] as const;
+const COSTUME_PROVINCES = ['aceh', 'sumatera-selatan', 'kepulauan-riau', 'jawa-tengah', 'sulawesi-selatan'] as const;
 
 export interface PlayerLookSpec {
   province: string;
@@ -30,14 +31,18 @@ export interface PlayerLookSpec {
   tint: 'default' | 'alt';
 }
 
-/** The two looks of a game: [player 1, player 2]. Player 2 is seeded per game. */
-export function boardPlayerLooks(choice: CharacterChoice, seed: number): [PlayerLookSpec, PlayerLookSpec] {
+/**
+ * The two looks of a game: [player 1, player 2]. Player 2 is seeded per game, always from another province than
+ * player 1 (`playerProvince`, Phase 41: the visited village's).
+ */
+export function boardPlayerLooks(choice: CharacterChoice, seed: number, playerProvince: string = PLAYER_PROVINCE): [PlayerLookSpec, PlayerLookSpec] {
   const rng = createRng((seed ^ 0x2c0f) | 0);
-  const province = OTHER_PROVINCES[Math.floor(rng() * OTHER_PROVINCES.length) % OTHER_PROVINCES.length];
+  const others = COSTUME_PROVINCES.filter((p) => p !== playerProvince);
+  const province = others[Math.floor(rng() * others.length) % others.length];
   const gender: Gender = rng() < 0.5 ? 'laki-laki' : 'perempuan';
   const skinTone = (1 + (Math.floor(rng() * 5) % 5)) as SkinToneId;
   return [
-    { province: PLAYER_PROVINCE, gender: choice.gender, skinTone: choice.skinTone, tint: 'default' },
+    { province: playerProvince, gender: choice.gender, skinTone: choice.skinTone, tint: 'default' },
     { province, gender, skinTone, tint: 'alt' },
   ];
 }

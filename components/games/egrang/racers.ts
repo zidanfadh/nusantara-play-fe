@@ -19,6 +19,8 @@ import {
   buildFlatCharacter,
   cheerPose,
   createFlatCanvasCache,
+  loadFlatCostumes,
+  refreshFlatCharacter,
   disappointedPose,
   reachArm,
   reachLeg,
@@ -26,7 +28,7 @@ import {
   type FlatCanvasCache,
   type FlatCharacter,
   type FlatPose,
-} from '@/lib/character/flat';
+} from '@/lib/character/flat/canvas';
 import { drawFlatCharacter } from '@/lib/character/flat/render-canvas';
 import type { CharacterChoice, Gender, SkinToneId } from '@/lib/character/types';
 import { heightAt, otherFoot } from '@/lib/games/egrang/engine';
@@ -60,20 +62,36 @@ export interface RacerLook {
   frame: FaceFrame;
 }
 
-export function createRacerLooks(variant: Variant, choice: CharacterChoice): [RacerLook, RacerLook] {
-  const province = VARIANT_PROVINCE[variant];
-  const mk = (gender: Gender, skinTone: SkinToneId, tint: 'default' | 'alt', seed: number): RacerLook => ({
+/**
+ * The two racers: the player in the variant's costume (Phase 41: in the visited village's when the game was opened from
+ * one, `playerProvince`), the computer always in the variant's.
+ */
+export function createRacerLooks(variant: Variant, choice: CharacterChoice, playerProvince?: string | null): [RacerLook, RacerLook] {
+  const own = VARIANT_PROVINCE[variant];
+  const mine = playerProvince ?? own;
+  void loadFlatCostumes([mine, own]);
+  const mk = (province: string, gender: Gender, skinTone: SkinToneId, tint: 'default' | 'alt', seed: number): RacerLook => ({
     character: buildFlatCharacter({ province, gender, skinTone, headwearTint: tint }),
     cache: createFlatCanvasCache({ bitmap: true }),
     blink: createBlink(seed),
     frame: 0,
   });
-  return [mk(choice.gender, choice.skinTone, 'default', 11), mk(otherGender(choice.gender), otherTone(choice.skinTone), 'alt', 29)];
+  return [mk(mine, choice.gender, choice.skinTone, 'default', 11), mk(own, otherGender(choice.gender), otherTone(choice.skinTone), 'alt', 29)];
 }
 
-/** Advances both racers' blinking (real seconds; also while paused, like the 3D character). */
-export function stepLooks(looks: readonly RacerLook[], dt: number): void {
-  for (const l of looks) l.frame = stepBlink(l.blink, dt);
+/**
+ * Advances both racers' blinking (real seconds; also while paused, like the 3D character). Phase 41: a racer built
+ * before its costume arrived is rebuilt (with a fresh figure cache) once it is there.
+ */
+export function stepLooks(looks: RacerLook[], dt: number): void {
+  for (const l of looks) {
+    l.frame = stepBlink(l.blink, dt);
+    const ch = refreshFlatCharacter(l.character);
+    if (ch !== l.character) {
+      l.character = ch;
+      l.cache = createFlatCanvasCache({ bitmap: true });
+    }
+  }
 }
 
 // ---- visual animation (render side; the engine never reads it) -------------------------------------------------

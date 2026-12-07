@@ -47,7 +47,7 @@ Never chain navigation with git using `&&` — always run them as separate comma
 - `app/(protected)/` — authenticated pages with shared layout
 - `app/prot/` — public-facing PROT browsing pages
 - `app/jelajah/` — Jelajah Nusantara (login required since Phase 18): hub map `/jelajah`, province pages `/jelajah/[provinsi]` (Phase 10)
-- `app/main/` — hosted games (public, Phase 17): `/main` lists them, `/main/congklak`, `/main/gasing` (Phase 20), `/main/egrang` (Phase 23), `/main/dapur-rasa` (Phase 39), `/main/galasin` (Phase 40)
+- `app/main/` — hosted games (public, Phase 17): `/main` lists them, `/main/congklak`, `/main/gasing` (Phase 20), `/main/egrang` (Phase 23), `/main/dapur-rasa` (Phase 39), `/main/galasin` (Phase 40), `/main/engklek` (Phase 41)
 - `app/api/` — Next.js API routes
 - `app/page.tsx` — landing page; a **server component** that fetches stats and featured PROT on the server
 
@@ -105,8 +105,8 @@ it; see "Brand, navbar and the Jelajah login gate (Phase 18)".
 | Calendar | `types/calendar.ts` | `lib/api/calendar.ts` | `hooks/useCalendar.ts` | `components/calendar/` | `app/(protected)/calendar/` |
 | Marketplace | `types/marketplace.ts` | `lib/api/marketplace.ts` | `hooks/useMarketplace.ts` | `components/marketplace/` | `app/(protected)/marketplace/` |
 | Jelajah | `lib/jelajah/data.ts` | `lib/jelajah/data.ts` (via `apiClient`) | `lib/jelajah/use-*.ts` | `components/jelajah/` | `app/jelajah/` |
-| Games | `lib/games/congklak/*.ts`, `lib/games/gasing/*.ts`, `lib/games/egrang/*.ts`, `lib/games/dapur-rasa/*.ts`, `lib/games/galasin/*.ts` | none (games record nothing) | none | `components/games/` (shared province backdrops: `components/games/shared/`) | `app/main/` |
-| Characters | `lib/character/types.ts`, `lib/character/flat/` (2D, Phase 38) | `lib/api/character.ts` | `lib/character/use-character-choice.ts` | `components/character/`, `components/jelajah/three/CharacterPreview3D.tsx` | `app/(protected)/profile/karakter/`, `app/dev/karakter-2d/` (dev gallery) |
+| Games | `lib/games/congklak/*.ts`, `lib/games/gasing/*.ts`, `lib/games/egrang/*.ts`, `lib/games/dapur-rasa/*.ts`, `lib/games/galasin/*.ts`, `lib/games/engklek/*.ts` | none (games record nothing) | none | `components/games/` (shared province backdrops: `components/games/shared/`) | `app/main/` |
+| Characters | `lib/character/types.ts`, `lib/character/flat/` (2D, Phase 38; light entries `flat/canvas`, `flat/svg`, Phase 41) | `lib/api/character.ts` | `lib/character/use-character-choice.ts` | `components/character/`, `components/jelajah/three/CharacterPreview3D.tsx` | `app/(protected)/profile/karakter/`, `app/dev/karakter-2d/` (dev gallery) |
 
 ## Jelajah Nusantara (Phases 10 to 13)
 
@@ -811,7 +811,9 @@ React, no three.js, no API), so any game can use it.
   SPRITE BANK, one bitmap cache per quantised pose (`components/games/galasin/figures.ts`), so every frame is one cached
   image; move figures in whole pixels, not by rotating the cached image (cheaper where the canvas is rasterised in
   software). Static UI uses `FlatCharacter` with a fixed pose object per state (Congklak). Games may import only `use-character-choice`, `types`, `blink` and `flat`
-  from `lib/character` (`tests/games/games-record-nothing.test.ts`).
+  (Phase 41: the light entries `flat/canvas`, `flat/svg` and `flat/hop-poses`) from `lib/character`
+  (`tests/games/games-record-nothing.test.ts`). Phase 41: the province costumes load on demand; see "Costume loading and
+  the visited village (Phase 41)".
 - **Gallery** `/dev/karakter-2d` (development, or `?debug=1` in production; a login page like the other non-public
   routes): every character next to its reference, two skin tones (selectable), the expressions, walk, cheer and the alt
   headwear. The references come from `app/dev/karakter-2d/referensi/[slug]/[file]/route.ts`, which answers only in
@@ -876,7 +878,7 @@ province per game (seeded), the "alt" headwear. Reactions: sowing (two arm frame
 capture (the other surprised) and "Main lagi!" on an extra turn (bubbles, 1.4 s), win (cheer, "Menang!"), lose
 (disappointed), draw ("Seri!"); the turn = a raised hand AND a "Giliran" badge. Bubbles and badge are `aria-hidden`
 (the live message says it). The result card covers the board only, so the reactions stay in view. Everything still fits
-360x740 without scrolling. Measured: (Phase 40, A/B, CPU 4×, 2 rounds) frame rate while sowing +2.3 % frame time portrait, +5.5 % landscape, −6.9 % desktop; idle unchanged (60 fps). JS +17.8 KB gzip (the flat-character library 14.1 KB; budget +15 KB, see the report).
+360x740 without scrolling. Phase 41: opened from a village, player 1 wears that village's costume (player 2 another province's). Measured: (Phase 40, A/B, CPU 4×, 2 rounds) frame rate while sowing +2.3 % frame time portrait, +5.5 % landscape, −6.9 % desktop; idle unchanged (60 fps). JS +17.8 KB gzip (the flat-character library 14.1 KB; budget +15 KB, see the report).
 
 ## Gasing (Phase 20)
 
@@ -952,7 +954,7 @@ inside the canvas). Poses: idle with a side shift in whole pixels (a rotated `dr
 by the winding while aiming or charging, the throw in 6 frames started by the engine's `throw` event (synced to the
 launch), a short happy / tired reaction after a round, a cheer or disappointment at the end. The tops' "Kamu" /
 "Komputer" tags moved above the heads, placed with Egrang's `placeTag` off the banner and the flash, drawn from cached
-bitmaps. Tests `tests/games/phase40-characters.test.tsx`. Measured: (Phase 40, A/B against `main`, CPU 4×, 3 rounds) frame time while the tops spin +3.2 % portrait, +3.9 % landscape, +3.1 % desktop; while aiming −2.5 / +2.0 / +6.4 % (the first version with a rotated sway and live-text tags was up to +10 %). JS +17.6 KB gzip (the shared flat-character library is 14.1 KB of it; budget was +15 KB, see the Phase 40 report). Also fixed (axe, existing on `main`): the round dots are `role="img"`, the player's turn banner is #A8321F (white text 6:1).
+bitmaps. Tests `tests/games/phase40-characters.test.tsx`. Phase 41: opened from a village (`provinsi=` / `from=jelajah-<slug>`) the player wears that village's costume, the computer another province's ("Costume loading and the visited village (Phase 41)"). Measured: (Phase 40, A/B against `main`, CPU 4×, 3 rounds) frame time while the tops spin +3.2 % portrait, +3.9 % landscape, +3.1 % desktop; while aiming −2.5 / +2.0 / +6.4 % (the first version with a rotated sway and live-text tags was up to +10 %). JS +17.6 KB gzip (the shared flat-character library is 14.1 KB of it; budget was +15 KB, see the Phase 40 report). Also fixed (axe, existing on `main`): the round dots are `role="img"`, the player's turn banner is #A8321F (white text 6:1).
 
 ## Egrang (Phase 23)
 
@@ -1351,6 +1353,135 @@ or audio files, no new dependency). ALL rules and texts are "Aturan dasar, menun
 - **Debug**: `?debug=1` shows fps and exposes `window.__nlGalasin` (`state()`, `autoplay(on)` = the typical player,
   `hop()`, `freeze()`, `placeGuard(id, x)`, `fps()`, `layout()`, `renderWav()`).
 - **Measured** (Phase 40, production builds, headless Chrome + SwiftShader, CPU 4×, overlays hidden): mid-run with the typical player on Sedang, 24.8 fps portrait 390x844 dpr 2, 24.0 landscape 844x390, 12.9 desktop 1440x900 (Dapur Rasa in the same session 13.2 desktop; Egrang 9.6 to 17.6). JS: `/main/galasin` 307.4 KB gzip, 61.4 KB beyond `/main` (+ the shared audio runtime while sound is on). Offline run WAV (Sedang, 120.5 s, 286 cues): peak −4.9 dBFS, no clipping, ≤ 5 voices. Villages with the court (A/B against `main`, CPU 4×, 2 rounds): first views −2.3 % to +7.0 % frame time, looking at the court −3.7 % to +15.6 % (`main` sees empty ground there), +2 draw calls (the two signs), triangles unchanged within 0.2k; `/jelajah/<slug>` JS +6.6 to +7.9 KB. Real phones not measured yet: use `?debug=1`.
+
+## Engklek (Phase 41)
+
+The sixth hosted game (boss's rules, Canva: a 9-box engklek layout; the stone (gacuk) thrown by drag, aim and release;
+the two buttons "1 KAKI" and "2 KAKI"; the HUD words "Skor" and "Meleset"; the rest is the owner's design). Public, no
+login, records nothing (shared section item 11), 2D canvas drawn in code (no image or audio files, no new dependency).
+ALL rules and texts are "Aturan dasar, menunggu tinjauan kurator".
+
+- **Archive basis: none.** The Phase 41 search (local dev database read-only, `lib/prot`, the docs) found no PROT record
+  of engklek / sondah / dengklek or another hopscotch game. "Tentang permainan" states only the general shape of the game;
+  the other names ("sondah", "dengklek", "sunda manda", "ingkling") are listed as NOT verified, with no region. Change
+  texts only in `lib/games/engklek/texts.ts`.
+- **Files**: `lib/games/engklek/` (pure, no React/DOM): `types.ts`; `court.ts` (the rows and boxes, where a point lies
+  and how far from a line, the trip's path: `rowNeed`, `nextRow`, `topRow`, `pickupRow`, `standPoint`); `rules.ts`
+  (EVERY number: 120 Hz step, hop 0.26 s / 0.34 s over the gacuk, turn 0.4 s, bend 0.45 s, the gacuk's radius 0.09 and
+  the line's half width 0.035, the throw's flight 0.3 to 6.6 court units and the slide per surface (tanah 15 % ± 25 %,
+  pasir 7 % ± 20 %), the provinces' surfaces, BALANCE (early press +0.3, Ambil on one foot +0.3, clean below 0.55,
+  rest limit 1.2 s), per difficulty the hold window, its tightening up to box 9, the settle, the aim guide's share, the
+  scatter and the stars; "Bantuan waktu" ×1.6 hold, ×0.6 settle, guide ≥ 0.45; sawah 100 + 25 × box; scoring);
+  `engine.ts`; `sim-player.ts` (the documented `TYPICAL_PLAYER`); `layout.ts`; `texts.ts`; `settings.ts`; `sound.ts`;
+  `from-link.ts`; `random.ts`. `components/games/engklek/`: `EngklekGame.tsx` (page: start / game, `?provinsi=`,
+  `?from=`, `?debug=1`), `EngklekPlay.tsx` (loop, canvases, the throw by drag and keys, the two big buttons and
+  "Ambil", HUD, pause, end screen), `court-art.ts` (static layer), `render.ts` (live layer), `figures.ts` (the
+  characters), `StartScreen.tsx`, `InfoSheets.tsx`, `Tutorial.tsx`, `use-engklek-sound.ts`. `app/main/engklek/page.tsx`.
+  The chalk line (`components/games/shared/chalk.ts`, moved from Galasin's court-art, unchanged) and the province
+  backdrops are shared.
+- **Court** (court units, a box is 1 × 1): rows 1, 2, 3 single (boxes 1, 2, 3), row 4 double (4 left, 5 right), row 5
+  single (6), row 6 double (7, 8), row 7 the head ("gunung", box 9, a half disc of radius 1). Home is behind the base line.
+- **Engine** (tests `tests/games/engklek-engine.test.ts`): fixed step 1/120 s, mulberry32 STATE in the game state
+  (cloneable, replayable), no Date / Math.random / DOM. A turn: the `throw` input (angle from straight up, power 0 … 1)
+  flies 0.55 s, lands, slides 0.35 s (seeded slide and scatter); the gacuk must REST fully inside the target box (its
+  radius plus the line's half width from every line), else Meleset (`line`, `box`, `out`). Then the trip: each "1
+  KAKI" / "2 KAKI" hops one row; a single box needs 1 KAKI, a double row and the head 2 KAKI, home 2 KAKI; the gacuk's
+  single box or the head is jumped over (a longer hop); a double row holding the gacuk takes ONE foot in the free box
+  (2 KAKI there = stepping on the gacuk). The player turns at the top (the head; row 7-8 when the gacuk lies in the
+  head), and on the way back "Ambil" at the row before the gacuk (above it; below it for the head) picks it up; a hop
+  instead steps on it (`gacuk`) or leaves it behind (`wrong`). Home with the gacuk = the box is cleared, the target moves
+  up. Balance on one foot: wobble = penalty + (stance / (settle + hold))², a press inside the settle is too early (not
+  executed, +0.3), 1 = the foot goes down (`balance`); on two feet the penalty drains and the player may rest (longer
+  than 1.2 s loses the no-rest bonus). A Meleset ends the turn (the target stays); 3 end the game. After box 9 the bonus
+  "Sawah": one throw (no guide, scatter 0.3); the box it rests in fully becomes the player's sawah (a flag). Events
+  `throw`, `gacukLand`, `gacukRest`, `hop`, `land`, `early`, `turn`, `ready`, `ambil`, `picked`, `meleset`, `clear`,
+  `target`, `sawahStart`, `sawah`, `over`.
+- **Tuning** (`sim-player.ts`; the test keeps Sedang's median at 2.4 to 4 min and 5 to 7 boxes, Mudah's "all 9" at 30
+  to 70 %, Sulit's under 10 %): the typical player aims 3 to 7 s at the box's centre with an angle error of 0.045 rad and
+  a distance error of 6 % (a full guide makes them 80 % / 40 % smaller), does not know the slide at first and learns 60 %
+  of it per throw; presses 0.32 ± 0.13 s after the settle, 2 % too early, 1.2 % lapses (0.4 to 1.4 s), rests on two feet
+  30 % of the time (0.6 to 2.2 s), 0.6 % wrong buttons (3 % on the tricky hops: one foot next to the gacuk, after a jump
+  over it), forgets Ambil 2 %. Measured (300 games per difficulty and province): Mudah median 2.9 to 3.0 min and 8 to 9 boxes, all 9 in 47 to 56 % of games; Sedang 2.6 to 2.7 min and 6 to 7 boxes (p10 to p90: 3 to 9), all 9 in 19 to 31 %; Sulit 2.1 to 2.2 min and 4 to 5 boxes, all 9 in 2 to 5 %. Stars Mudah 900 / 2,100 /
+  2,600, Sedang 700 / 1,550 / 2,300, Sulit 550 / 1,150 / 1,650 points.
+- **Look**: the court drawn by hand in chalk ("kapur") on the packed earth of the province (Aceh, Sumatera Selatan,
+  Jawa Tengah) or in charcoal ("arang") on the light sand (Kepulauan Riau, Sulawesi Selatan), the box numbers in the
+  same chalk, the province's backdrop band and rumah adat, props; light = day, dark = dusk. Portrait phones, tablets
+  and desktop: the court upright (`up`); landscape phones: the court lies sideways (`right`, base line on the left), so a
+  box stays ≥ 44 px. The gacuk is a terracotta tile shard (shadow while flying). The target box glows softly while
+  aiming. Characters (the Phase 38 flat characters, no textures): the player = the user's choice in the province's
+  costume with the red dotted ring; three friends of the same province watch at the side, cheer on a cleared box and
+  gasp (hands to the cheeks) at a Meleset. New poses in `lib/character/flat/poses.ts` on the existing IK: `oneFootPose`
+  (the lifted foot out to the side so it shows beside a sarong; the wobble tips the figure and sways the arms),
+  `landPose`, `hopPose`, `bendPose`, `throwPose`, `footDownPose`, `gaspPose`; the turn mirrors the figure. Sprite banks
+  as in Galasin (one cached bitmap per quantised pose; the one-foot sway has 10 frames a cycle). The wobble meter over the
+  player on one foot: green, amber, red AND its length with a cream tick at the clean limit (not colour alone). Juice:
+  the landing squash, chalk (or sand) dust, "+points", banners, a shake on Meleset; reduced motion: no shake, no squash,
+  a third of the particles.
+- **Controls and accessibility**: while aiming, the whole court is a focusable `role="application"` area: drag back
+  anywhere (slingshot: the pull's direction and length) and release; keys: arrows aim (± 0.025 rad), hold Space (the
+  power runs up and down over 2.4 s), release throws. The two big buttons "1 KAKI" / "2 KAKI" are always at the bottom
+  (disabled outside the trip); "Ambil" appears between them when needed. Keys A / 1 = 1 KAKI, S / 2 = 2 KAKI, Space =
+  Ambil; P / Esc pause; a hidden tab, the tutorial and the sheets pause. The polite live region announces the target,
+  the throw's result, every row with what the next row needs ("Di kotak 2. Berikutnya: 1 KAKI."), the turn, Ambil, each
+  Meleset with its cause and count, the cleared boxes and the sawah. **"Bantuan waktu"**: a wider balance window and the
+  aim guide on every difficulty; never stored as a best, the end screen says so.
+- **Screens**: start (five provinces with a court swatch and the surface, Jawa Tengah first, difficulty, Bantuan waktu,
+  the local best, "Mulai main", "Cara bermain", "Tentang permainan"); tutorial (Lempar gacuk, 1 KAKI / 2 KAKI, Ambil
+  gacuk; `localStorage['games.engklek.tutorialSeen.v1']`); HUD (bust, "Skor", "Meleset n/3" with three marks, the
+  target box, pause); pause; end (title by reason, stars, Skor, boxes cleared, sawah, best streak, time, the local best
+  `localStorage['games.engklek.best.v1']`, "Main lagi", "Ganti provinsi", the "Tentang permainan" card). Settings
+  `localStorage['games.engklek.settings.v1']` (province, difficulty, assist). Every storage access in try/catch.
+- **Sound** (`lib/games/engklek/sound.ts`, `use-engklek-sound.ts`): the Phase 21 engine through
+  `import('@/lib/audio/runtime')`, the shared mute key, autoplay rule and `SoundControls`. New sounds in
+  `lib/audio/core.ts`: `gacuk` (the stone's click; `v` 1 picked up), `slide` (a scrape, shorter on sand), `plok` (a soft
+  landing; `v` 1 two feet), `aduh` (two gentle falling notes, no voice). A throw = a whoosh, the landing click and slide,
+  a hop = a tiny whoosh, the landing = plok, too early = a soft tak, the turn = a bonang note, a clear = the friends'
+  cheer and a chime, Meleset = aduh (and a thud when the foot goes down), the sawah = a sparkle and a cheer, the end =
+  the gong and a phrase. Music: a light gamelan loop (saron in pelog bem over kendang dang / tak, 100 bpm) on the game
+  clock. `?debug=1` `renderWav()`.
+- **Links**: `/main` card after Galasin; `GAME_LINK_PROVINCES.engklek` = all five villages; `gameHref` adds `provinsi=`
+  (`PROVINCE_GAMES`); `?provinsi=` preselects; `?from=` gives "Kembali ke desa" / "Kembali ke peta". The intro bumper has
+  six game buttons (one row at 1440x900, three tidy rows of two on phones).
+- **Villages: "Lapangan Engklek"** (`style: 'engklek'`, `lib/jelajah/engine/engklek-court.ts`, `addEngklekCourt` in
+  `village-geometry.ts`): the court in chalk (boxes 0.55 m: 1.1 × 3.85 m) on an earth patch, flat (y 0.02 / 0.03), and the
+  Galasin court's sign 0.45 m in front of the base line ("Lapangan Engklek", `spotSignFrame`). No collider except the
+  sign (also its camera solid); the area is the interaction target and the "no decor" area. Appended LAST (after the
+  Galasin court) to the mesh, colliders and camera solids: everything else keeps its fingerprints. Spots (searched by
+  script, validated in `tests/jelajah/engklek-spots.test.ts` like the Galasin court, plus ≥ 0.7 m from every other game
+  spot's area): Aceh (2.6, 13.1), Sumatera Selatan (−2.8, 13.7), Kepulauan Riau (2.6, 13.1), Jawa Tengah (−9.8, 9.3),
+  Sulawesi Selatan (−8, 13.1, rotated −90°).
+- **Debug**: `?debug=1` shows fps and exposes `window.__nlEngklek` (`state()`, `autoplay(on)` = the typical player,
+  `input(i)`, `throwAt(box, offset)`, `setTarget(box)`, `toSawah()`, `fps()`, `layout()`, `renderWav()`).
+- **Measured** (Phase 41, production builds, headless Chrome + SwiftShader, CPU 4×, overlays hidden): a trip by the typical player on Sedang, 29.0 fps portrait 390x844 dpr 2, 24.9 landscape 844x390, 13.7 desktop 1440x900 (Galasin in the same session 24.6 / 24.4 / 12.9). JS: `/main/engklek` 313.6 KB gzip, 67.6 KB beyond `/main` (+ the shared audio runtime while sound is on). Offline game WAV (Sedang, 198.4 s, 656 cues): peak −5.2 dBFS, no clipping, ≤ 8 voices. Villages with the court (A/B against `main`, CPU 4×, 2 rounds): first views −3.4 % to +3.3 % frame time, looking at the court −5.1 % to +11.2 % (`main` sees empty ground there), +1 draw call (the sign), triangles within ± 0.3k; `/jelajah/<slug>` JS −1.0 to −3.0 KB (the light character entries). Real phones not measured yet: use `?debug=1`.
+
+### Costume loading and the visited village (Phase 41)
+
+- **Per-province costumes** (`lib/character/flat/costumes/index.ts`): only `plain` is in the core (the avatars' outfit,
+  the fallback and the neutral placeholder); each province's costume is its own chunk (`FLAT_COSTUME_LOADERS`,
+  `loadFlatCostume(s)`). A character built before its costume arrived wears the plain outfit and is marked `placeholder`
+  (same parts box, no layout shift); `refreshFlatCharacter` builds it again once the costume is there. The canvas games
+  call it per frame in their blink step (Engklek, Galasin, Gasing, Egrang, Dapur Rasa; the figure caches are emptied);
+  `FlatCharacter` (SVG) uses `useFlatCostumes()` (`components/character/use-flat-costumes.ts`, `useSyncExternalStore`):
+  the server and the hydrating render show plain unless the costume was registered at import time
+  (`costumes/all.ts`: ONLY tests and the dev gallery; a test forbids it anywhere else and forbids static imports of a
+  province's costume module). Games preload what they need (the start screen's bust loads the province; Gasing and
+  Egrang load both players' costumes when they build them; Dapur Rasa a guest's on arrival).
+- **The costume follows the village**: `villageProvince(provinsi, from)` (`lib/games/links.ts`): `provinsi=<slug>` or
+  `from=jelajah-<slug>` of one of the five villages, else null. Gasing (player; default Kepulauan Riau), Congklak (player
+  1; default Sumatera Selatan) and Egrang (the player's racer; default the variant's province) wear that village's
+  costume; from `/main` the defaults stay. Opponents: Gasing's and Congklak's are seeded from the OTHER provinces;
+  Egrang's computer keeps the variant's costume. Engklek, Galasin and Dapur Rasa are set in the chosen province anyway.
+  Tests `tests/character/flat-costume-loading.test.ts`.
+- **Light entries** (Phase 41): games and pages import `@/lib/character/flat/canvas` (canvas games: building, IK, the
+  ready poses, the canvas renderer, the costume store) or `@/lib/character/flat/svg` (`FlatCharacter`: building, the SVG
+  model, the boxes, the poses, the store); the Engklek poses are `@/lib/character/flat/hop-poses`; the full
+  `@/lib/character/flat` index is for tests and the dev gallery. Importing the full index pulled every renderer into
+  every game's shared chunk.
+- **JS** (Phase 41, gzip transfer with the game started, `main` → branch): Gasing 292.7 → 293.7 KB, Congklak 285.5 →
+  285.1, Galasin 307.4 → 307.8, Dapur Rasa 317.4 → 317.6, Egrang 316.5 → 316.3. The flat library chunk went from 14.1 KB
+  (all costumes) to 7.9 KB (canvas) / 8.4 KB (svg), but a game that shows two provinces loads two costume chunks (about
+  4 to 5 KB) that compressed better together, so Gasing and Congklak stay +18.6 / +17.4 KB over their pre-Phase-40 size
+  (target +15 KB: Phase 41 report, deviations).
 
 ## Brand, navbar and the Jelajah login gate (Phase 18)
 
@@ -2053,6 +2184,21 @@ NP_PROXY_SECRET                # Phase 31, SERVER-ONLY (never NEXT_PUBLIC), read
      Dapur Rasa"; the intro bumper shows five game buttons. Gasing and Congklak show their players as flat 2D characters
      too (reactions, the turn by pose and text), and Dapur Rasa's start screen shows the local best. Records nothing
      (item 11). Details in the frontend CLAUDE.md "Galasin (Phase 40)".
+   - Engklek (Phase 41, the boss's rules with the owner's design): the sixth self-hosted game, `/main/engklek` (public,
+     listed on `/main`), on a 9-box engklek court drawn in chalk (single boxes 1, 2, 3, 6; side by side 4-5 and 7-8; the
+     head 9). Each turn the player throws the gacuk (a tile shard) into the target box by dragging back and releasing (or
+     arrows + holding Space); it must stop fully inside the box, off the lines. Then the player hops with the two big
+     buttons "1 KAKI" (single boxes) and "2 KAKI" (double rows, the head, home), jumps over the gacuk's box, turns at the
+     top, picks the gacuk up with "Ambil" on the way back and hops home: the box is cleared. A wrong button, stepping on
+     the gacuk's box, losing balance on one foot (a wobble meter) or a throw onto a line is a "Meleset"; three end the
+     game; after all nine a bonus "Sawah" throw. HUD "Skor" and "Meleset n/3" (the boss's words). Mudah / Sedang / Sulit
+     tuned with a documented simulated player; "Bantuan waktu" (wider balance window, the aim guide everywhere, no best
+     score). No archive record of engklek exists: "Tentang permainan" and every rule await curator review
+     (`nusantara-play-fe/lib/games/engklek/texts.ts`, `rules.ts`). Every village has a "Lapangan Engklek" (a flat chalk
+     court with a sign) that opens it in that province; the intro bumper shows six game buttons. The flat character
+     costumes now load per province (each game downloads only the costumes it shows), and in Gasing, Congklak and Egrang
+     the player wears the costume of the village the game was opened from. Records nothing (item 11). Details in the
+     frontend CLAUDE.md "Engklek (Phase 41)".
 10. Real rewards, part 1 (Phase 15, backend only): `nusantara-play-be/src/modules/rewards/`. `RewardsService` is the
     ONLY code that changes XP and Points. Every change is one transaction: `pg_advisory_xact_lock` per user, server-built
     idempotency keys (`PROVINCE_ENTER:{userId}:{provinsiKode}`, `PROT_VIEW:{userId}:{protId}`,
@@ -2090,6 +2236,9 @@ NP_PROXY_SECRET                # Phase 31, SERVER-ONLY (never NEXT_PUBLIC), read
     `localStorage['games.galasin.settings.v1']` (province, difficulty, the "Bantuan waktu" assist),
     `['games.galasin.tutorialSeen.v1']` and `['games.galasin.best.v1']` (best per province and difficulty, never for a
     run with the assist; start and end screens). Dapur Rasa's best also shows on its start screen since Phase 40.
+    Engklek (Phase 41): `localStorage['games.engklek.settings.v1']` (province, difficulty, the "Bantuan waktu" assist),
+    `['games.engklek.tutorialSeen.v1']` and `['games.engklek.best.v1']` (best per province and difficulty, never for a
+    game with the assist).
     A later phase may add rewards for games, but only through server-verified results
     (item 10: browser-reported results never give Points, and a game result reported by the browser is not proof).
 
@@ -2479,6 +2628,9 @@ Phases must not add lint errors in the files they touch. Counts below are the wh
 - Frontend after Phase 40: unchanged, 32 errors, 61 warnings (all 65 new and touched source and test files, all with 0
   problems; the same 50 files as on `main` have problems).
 - Backend after Phase 40: unchanged (only CLAUDE.md and the phase report changed).
+- Frontend after Phase 41: unchanged, 32 errors, 61 warnings (none of the 73 new and touched source and test files has a
+  problem; the same 50 files as on `main` have problems).
+- Backend after Phase 41: unchanged (only CLAUDE.md and the phase report changed).
 - Frontend `pnpm lint`: 44 errors, 87 warnings. Per rule: @typescript-eslint/no-unused-vars 47 (warn), @typescript-eslint/no-explicit-any 39, @next/next/no-img-element 26 (warn), react-hooks/exhaustive-deps 14 (warn), @typescript-eslint/no-empty-object-type 4, react-hooks/set-state-in-effect 1.
 
 ## Decisions log
@@ -3050,6 +3202,19 @@ Phases must not add lint errors in the files they touch. Counts below are the wh
   Kepulauan Riau's costume, the record's province; Congklak: Sumatera Selatan's, the village with its pavilion; the
   opponent another province per match). The warung's sign carries its name; Dapur Rasa's start screen shows the local
   best; its live canvas is capped at 1.6 MP.
+- 2026-12-07: Engklek (Phase 41, the boss's fixed rules + the owner's design): a 9-box court (1, 2, 3 single, 4-5
+  double, 6 single, 7-8 double, 9 the head); the throw is a slingshot drag (the pull's direction and length) and must
+  REST fully inside the target box (a seeded slide, longer on packed earth than on sand, and a small scatter); one press
+  = one row: 1 KAKI on single boxes, 2 KAKI on double rows, the head and home; the gacuk's single box or the head is
+  jumped over, a double row with the gacuk takes one foot in the free box; "Ambil" at the row before the gacuk on the way
+  back; balance on one foot is a wobble that grows from the landing (a press inside the short settle is "too early" and
+  adds wobble, the bend adds wobble); on two feet the player may rest (a short rest keeps a bonus). A Meleset ends the
+  turn (the target stays), three end the game, all nine give one bonus "Sawah" throw. "Bantuan waktu" = wider balance
+  window + the aim guide everywhere, no best score. No archive record: the regional names are listed as unverified,
+  without regions. Villages get a flat "Lapangan Engklek" (no collider except its sign), appended last. The flat
+  costumes load per province (plain stays in the core as the placeholder); in Gasing, Congklak and Egrang the player's
+  costume follows the village a game was opened from (`provinsi=` or `from=jelajah-<slug>`), from `/main` the defaults
+  stay; opponents stay from another province.
 
 ## Phase workflow
 

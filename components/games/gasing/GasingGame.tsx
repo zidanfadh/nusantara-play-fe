@@ -7,6 +7,8 @@
  * screen. `?from=jelajah` adds the allowlisted back link; `?debug=1` adds the fps overlay and the test hook.
  */
 import Link from 'next/link';
+import { villageProvince } from '@/lib/games/links';
+import { PLAYER_PROVINCE } from './players';
 import { useSearchParams } from 'next/navigation';
 import { useState, useSyncExternalStore } from 'react';
 import { ArrowLeft, BookOpen, Info, RotateCcw, Settings2 } from 'lucide-react';
@@ -31,6 +33,8 @@ const iconButton =
 export function GasingGame() {
   const params = useSearchParams();
   const back = backLinkFor(params.get('from'));
+  // Phase 41: opened from a village, the player wears its costume (from /main: Kepulauan Riau, as before)
+  const costume = villageProvince(params.get('provinsi'), params.get('from')) ?? PLAYER_PROVINCE;
   const debug = params.get('debug') === '1';
   const reducedMotion = useReducedMotion();
   // Phase 40: the player's flat 2D character beside the arena (the default one when nothing is saved)
@@ -126,6 +130,7 @@ export function GasingGame() {
         settings={running}
         seed={seed}
         character={character}
+        costume={costume}
         reducedMotion={reducedMotion}
         debug={debug}
         dialogOpen={rulesOpen || aboutOpen}

@@ -38,6 +38,10 @@ describe('games record nothing (Phase 17)', () => {
         'components/games/gasing/GasingGame.tsx',
         'components/games/gasing/GasingArena.tsx',
         'app/main/gasing/page.tsx',
+        // Phase 41
+        'lib/games/engklek/engine.ts',
+        'components/games/engklek/EngklekPlay.tsx',
+        'app/main/engklek/page.tsx',
       ]),
     );
   });
@@ -56,14 +60,16 @@ describe('games record nothing (Phase 17)', () => {
     const dapur = ['engine', 'rules', 'texts', 'types', 'random', 'sim-player'].map((n) => `lib/games/dapur-rasa/${n}.ts`);
     // Phase 40
     const galasin = ['engine', 'guards', 'rules', 'texts', 'types', 'random', 'sim-player'].map((n) => `lib/games/galasin/${n}.ts`);
-    for (const f of [...congklak, ...gasing, ...dapur, ...galasin]) {
+    // Phase 41
+    const engklek = ['engine', 'court', 'rules', 'texts', 'types', 'random', 'sim-player', 'layout', 'sound'].map((n) => `lib/games/engklek/${n}.ts`);
+    for (const f of [...congklak, ...gasing, ...dapur, ...galasin, ...engklek]) {
       const src = readFileSync(join(root, f), 'utf8');
       expect(src, f).not.toMatch(/from\s+['"]react['"]|localStorage|document\.|window\./);
     }
   });
 
   it('Phase 38: games may read the player character (the Phase 37 choice), and nothing about a game is sent', () => {
-    const allowed = new Set(['@/lib/character/use-character-choice', '@/lib/character/types', '@/lib/character/blink', '@/lib/character/flat', '@/lib/character/flat/render-canvas']);
+    const allowed = new Set(['@/lib/character/use-character-choice', '@/lib/character/types', '@/lib/character/blink', '@/lib/character/flat', '@/lib/character/flat/render-canvas', '@/lib/character/flat/canvas', '@/lib/character/flat/svg', '@/lib/character/flat/hop-poses']);
     for (const f of GAME_FILES) {
       const src = readFileSync(join(root, f), 'utf8');
       for (const m of src.matchAll(/from\s+['"](@\/lib\/character[^'"]*)['"]/g)) expect(allowed.has(m[1]), `${f}: ${m[1]}`).toBe(true);

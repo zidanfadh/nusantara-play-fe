@@ -13,7 +13,7 @@
  * teammates' cheer are drawn from their bitmaps' runs.
  */
 import { createBlink, stepBlink, type BlinkState, type FaceFrame } from '@/lib/character/blink';
-import { buildFlatCharacter, cheerPose, createFlatCanvasCache, reachLeg, standPose, type Expression, type FlatCanvasCache, type FlatCharacter, type FlatPose } from '@/lib/character/flat';
+import { buildFlatCharacter, cheerPose, createFlatCanvasCache, reachLeg, refreshFlatCharacter, standPose, type Expression, type FlatCanvasCache, type FlatCharacter, type FlatPose } from '@/lib/character/flat/canvas';
 import { drawFlatCharacter } from '@/lib/character/flat/render-canvas';
 import type { CharacterChoice, Gender, SkinToneId } from '@/lib/character/types';
 
@@ -65,9 +65,19 @@ export function createCast(province: string, choice: CharacterChoice, guardCount
   };
 }
 
-/** Blinking for everyone (real seconds, also while paused). */
+/**
+ * Blinking for everyone (real seconds, also while paused). Phase 41: a figure built before the province's costume
+ * arrived is rebuilt once it is there (its sprite bank emptied).
+ */
 export function stepCast(cast: Cast, dt: number): void {
-  for (const f of [cast.player, ...cast.guards, ...cast.team]) f.frame = stepBlink(f.blink, dt);
+  for (const f of [cast.player, ...cast.guards, ...cast.team]) {
+    f.frame = stepBlink(f.blink, dt);
+    const ch = refreshFlatCharacter(f.ch);
+    if (ch !== f.ch) {
+      f.ch = ch;
+      f.bank.clear();
+    }
+  }
 }
 
 // ---- poses -----------------------------------------------------------------------------------------------------------

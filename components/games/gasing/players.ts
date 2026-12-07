@@ -15,7 +15,7 @@
  *   flash or a result card.
  */
 import { createBlink, stepBlink, type BlinkState, type FaceFrame } from '@/lib/character/blink';
-import { buildFlatCharacter, cheerPose, createFlatCanvasCache, disappointedPose, standPose, type Expression, type FlatCanvasCache, type FlatCharacter, type FlatPose } from '@/lib/character/flat';
+import { buildFlatCharacter, loadFlatCostumes, refreshFlatCharacter, cheerPose, createFlatCanvasCache, disappointedPose, standPose, type Expression, type FlatCanvasCache, type FlatCharacter, type FlatPose } from '@/lib/character/flat/canvas';
 import { drawFlatCharacter } from '@/lib/character/flat/render-canvas';
 import type { CharacterChoice, Gender, SkinToneId } from '@/lib/character/types';
 import { createRng } from '@/lib/games/gasing/random';
@@ -23,7 +23,10 @@ import type { Side } from '@/lib/games/gasing/types';
 import { placeTag, type TagRect } from '../egrang/tag-place';
 import { HELD_DISTANCE, SQUASH, type View } from './render';
 
-/** The player's costume: the province of the archive record "Gasing" (Kepulauan Riau). */
+/**
+ * The player's default costume: the province of the archive record "Gasing" (Kepulauan Riau). Phase 41: opened from a
+ * village (`provinsi=` / `from=jelajah-<slug>`), the player wears that village's costume instead.
+ */
 export const PLAYER_PROVINCE = 'kepulauan-riau';
 
 /** The provinces with a flat costume (the enterable villages; games may not import lib/character/provinces). */
@@ -42,18 +45,30 @@ function look(province: string, gender: Gender, skinTone: SkinToneId, tint: 'def
 }
 
 /** The computer's province, gender and tone for a match seed: never the player's province. */
-export function opponentFor(seed: number): { province: string; gender: Gender; skinTone: SkinToneId } {
+export function opponentFor(seed: number, playerProvince: string = PLAYER_PROVINCE): { province: string; gender: Gender; skinTone: SkinToneId } {
   const rng = createRng((seed ^ 0x5a17) | 0);
-  const others = COSTUME_PROVINCES.filter((p) => p !== PLAYER_PROVINCE);
+  const others = COSTUME_PROVINCES.filter((p) => p !== playerProvince);
   const province = others[Math.floor(rng() * others.length) % others.length];
   const gender: Gender = rng() < 0.5 ? 'laki-laki' : 'perempuan';
   const skinTone = (1 + (Math.floor(rng() * 5) % 5)) as SkinToneId;
   return { province, gender, skinTone };
 }
 
-export function createPlayers(choice: CharacterChoice, seed: number): [PlayerLook, PlayerLook] {
-  const o = opponentFor(seed);
-  return [look(PLAYER_PROVINCE, choice.gender, choice.skinTone, 'default', 13), look(o.province, o.gender, o.skinTone, 'alt', 31)];
+export function createPlayers(choice: CharacterChoice, seed: number, playerProvince: string = PLAYER_PROVINCE): [PlayerLook, PlayerLook] {
+  const o = opponentFor(seed, playerProvince);
+  void loadFlatCostumes([playerProvince, o.province]);
+  return [look(playerProvince, choice.gender, choice.skinTone, 'default', 13), look(o.province, o.gender, o.skinTone, 'alt', 31)];
+}
+
+/** Phase 41: rebuilds a player whose costume arrived after it was built (per frame; a boolean check). */
+export function refreshPlayers(p: readonly PlayerLook[]): void {
+  for (const l of p) {
+    const ch = refreshFlatCharacter(l.ch);
+    if (ch !== l.ch) {
+      l.ch = ch;
+      l.bank.clear();
+    }
+  }
 }
 
 export function stepPlayers(p: readonly PlayerLook[], dt: number): void {

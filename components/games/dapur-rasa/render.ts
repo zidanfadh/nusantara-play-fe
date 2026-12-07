@@ -6,7 +6,7 @@
  * embers, a pop when an item lands, coins flying to the score, floating points. Reduced motion: no shake, a third of the
  * particles, no flying coins (the score still counts). Flat fills only.
  */
-import { buildFlatCharacter, createFlatCanvasCache, drawFlatCharacter, standPose, walkPose, type FlatCanvasCache, type FlatCharacter, type FlatPose } from '@/lib/character/flat';
+import { buildFlatCharacter, createFlatCanvasCache, drawFlatCharacter, loadFlatCostumes, refreshFlatCharacter, standPose, walkPose, type FlatCanvasCache, type FlatCharacter, type FlatPose } from '@/lib/character/flat/canvas';
 import { createBlink, stepBlink, type BlinkState } from '@/lib/character/blink';
 import { DIFFICULTY } from '@/lib/games/dapur-rasa/rules';
 import { moodOf } from '@/lib/games/dapur-rasa/engine';
@@ -43,6 +43,8 @@ export function createLiveArt(): LiveArt {
 function lookOf(art: LiveArt, c: Customer): Look {
   let l = art.looks.get(c.id);
   if (!l) {
+    // Phase 41: a guest from another province may need its costume chunk first (the plain outfit meanwhile)
+    void loadFlatCostumes([c.costume]);
     l = {
       ch: buildFlatCharacter({ province: c.costume, gender: c.gender, skinTone: c.skinTone }),
       cache: createFlatCanvasCache({ bitmap: true }),
@@ -61,7 +63,14 @@ export function stepLooks(art: LiveArt, s: GameState, dt: number): void {
   for (const c of s.seats) if (c) present.add(c.id);
   for (const [id, l] of art.looks) {
     if (!present.has(id)) art.looks.delete(id);
-    else l.frame = stepBlink(l.blink, dt);
+    else {
+      l.frame = stepBlink(l.blink, dt);
+      const ch = refreshFlatCharacter(l.ch);
+      if (ch !== l.ch) {
+        l.ch = ch;
+        l.cache = createFlatCanvasCache({ bitmap: true });
+      }
+    }
   }
 }
 

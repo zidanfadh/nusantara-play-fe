@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { forwardRef } from 'react';
-import { ChefHat, Disc3, Footprints, Gamepad2, Grid3x3, Hourglass, type LucideIcon } from 'lucide-react';
+import { ChefHat, Disc3, Footprints, Gamepad2, Grid2x2, Grid3x3, Hourglass, type LucideIcon } from 'lucide-react';
 import {
   GAME_SOON_DESCRIPTION,
   GAME_SOON_TITLE,
@@ -22,6 +22,8 @@ export const PLAY_CONGKLAK = GAME_TEXTS.congklak.play;
 export const WARUNG_TITLE = GAME_SPOT_TITLES['dapur-rasa']!;
 /** Phase 40: the Galasin spot is a chalk court. */
 export const COURT_TITLE = GAME_SPOT_TITLES.galasin!;
+/** Phase 41: the Engklek spot is a chalk hopscotch court. */
+export const ENGKLEK_TITLE = GAME_SPOT_TITLES.engklek!;
 
 /** The title of a game spot in the village (prompt, 2d card, screen-reader list). */
 export function gameSpotTitle(game: JelajahGame): string {
@@ -35,6 +37,7 @@ export const GAME_ICONS: Readonly<Record<JelajahGame, LucideIcon>> = {
   egrang: Footprints,
   'dapur-rasa': ChefHat,
   galasin: Grid3x3,
+  engklek: Grid2x2,
 };
 
 /**

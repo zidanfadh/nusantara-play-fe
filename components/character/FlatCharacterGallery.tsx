@@ -6,6 +6,8 @@
  * and the "alt" headwear the games give the computer. Reference images are served only in development.
  */
 import { useState } from 'react';
+// Phase 41: the gallery compares every province side by side, so it registers all costumes at once (dev only).
+import '@/lib/character/flat/costumes/all';
 import { FlatCharacter } from '@/components/character/FlatCharacter';
 import { cheerPose, EXPRESSIONS, standPose, walkPose } from '@/lib/character/flat';
 import { CHARACTER_PROVINCES } from '@/lib/character/provinces';

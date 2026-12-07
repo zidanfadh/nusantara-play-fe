@@ -56,7 +56,12 @@ export type SoundId =
   // Phase 40 (galasin)
   | 'step'
   | 'whistle'
-  | 'cheer';
+  | 'cheer'
+  // Phase 41 (engklek)
+  | 'gacuk'
+  | 'slide'
+  | 'plok'
+  | 'aduh';
 
 /**
  * A sound and its parameters: `hz` pitch, `notes` chord or arpeggio (Hz), `len` length in seconds (beds,
@@ -857,6 +862,61 @@ export function soundCore() {
     }
     return finish(chs, sr, 0.15);
   }
+  /**
+   * Phase 41: the gacuk (a flat stone or a tile shard) clicking down on hard ground: a short bright knock with two
+   * stony modes and a gritty edge. `v` 1 = picked up (softer, a little lower).
+   */
+  function gacuk(sr: number, v: number, rnd: () => number): Channels {
+    const soft = v === 1;
+    const out = samples(sr, 0.18);
+    const f = (soft ? 1900 : 2450) + rnd() * 120;
+    addMode(out, sr, f, 1, soft ? 0.012 : 0.018, 0, 0.0004);
+    addMode(out, sr, f * 1.62, 0.55, 0.01, 0, 0.0004);
+    addMode(out, sr, 820 + rnd() * 60, soft ? 0.25 : 0.45, 0.02, 0, 0.0008);
+    mix(out, burst(sr, rnd, 0.05, soft ? 2400 : 3600, 1.6, 0.006), soft ? 0.35 : 0.6);
+    return finish([out], sr, 0.02);
+  }
+  /** Phase 41: the gacuk sliding over earth or sand: a short gritty scrape that slows down (`len` seconds). */
+  function slide(sr: number, len: number, rnd: () => number): Channels {
+    const out = noise(Math.ceil(len * sr), rnd);
+    filter(out, sr, 'bandpass', (t) => 2200 - 1000 * Math.min(1, t / len), 1.1);
+    const ph = rnd() * 6;
+    shape(out, sr, (t) => Math.min(1, t / 0.01) * Math.max(0, 1 - t / len) * (0.7 + 0.3 * Math.sin(t * 90 + ph)));
+    return finish([out], sr, 0.03);
+  }
+  /**
+   * Phase 41: a soft "plok": a bare foot landing on packed earth, rounder and softer than the galasin step. `v` 1 =
+   * both feet (two thumps 22 ms apart).
+   */
+  function plok(sr: number, v: number, rnd: () => number): Channels {
+    const out = samples(sr, 0.3);
+    const thump = () => {
+      const t = glide(sr, 0.22, (x) => 95 + 85 * Math.exp(-x / 0.018), ad(0.003, 0.04));
+      mix(t, filter(burst(sr, rnd, 0.08, 600, 0.9, 0.018), sr, 'lowpass', 1600), 0.4);
+      return t;
+    };
+    mix(out, thump(), 1);
+    if (v === 1) mix(out, thump(), 0.8, 0.022, sr);
+    return finish([out], sr, 0.03);
+  }
+  /**
+   * Phase 41: a gentle "aduh" (a miss): two soft falling notes, a hummed sine with a little second harmonic, never
+   * harsh. No voice, no words.
+   */
+  function aduh(sr: number): Channels {
+    const len = 0.75;
+    const out = samples(sr, len);
+    const note = (f0: number, f1: number, at: number, dur: number, gain: number) => {
+      const n = glide(sr, dur, (t) => f0 + (f1 - f0) * Math.min(1, t / dur), swell(dur, 0.03, dur * 0.6));
+      const h = glide(sr, dur, (t) => 2 * (f0 + (f1 - f0) * Math.min(1, t / dur)), swell(dur, 0.03, dur * 0.6));
+      mix(n, h, 0.18);
+      mix(out, n, gain, at, sr);
+    };
+    note(523, 470, 0, 0.3, 0.8);
+    note(440, 349, 0.26, 0.45, 0.9);
+    filter(out, sr, 'lowpass', 2200, 0.7);
+    return finish([out], sr, 0.05);
+  }
   function rateFor(id: SoundId, base: number): number {
     return id === 'pad' || id === 'drone' || id === 'gong' || id === 'wind' || id === 'gust' || id === 'swell' || id === 'gasing' || id === 'murmur' || id === 'bubble' ? base / 2 : base;
   }
@@ -942,6 +1002,14 @@ export function soundCore() {
         return whistle(sr, ref.len || 0.35, rnd);
       case 'cheer':
         return cheer(sr, rnd);
+      case 'gacuk':
+        return gacuk(sr, ref.v || 0, rnd);
+      case 'slide':
+        return slide(sr, ref.len || 0.35, rnd);
+      case 'plok':
+        return plok(sr, ref.v || 0, rnd);
+      case 'aduh':
+        return aduh(sr);
       default:
         return tick(sr);
     }

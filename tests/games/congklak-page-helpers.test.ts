@@ -162,7 +162,7 @@ describe('congklak animation timing', () => {
 
 describe('games list', () => {
   it('lists congklak, gasing (Phase 20), egrang (Phase 23), Dapur Rasa (Phase 39) and Galasin (Phase 40), under /main', () => {
-    expect(GAMES.map((g) => g.href)).toEqual(['/main/congklak', '/main/gasing', '/main/egrang', '/main/dapur-rasa', '/main/galasin']);
+    expect(GAMES.map((g) => g.href)).toEqual(['/main/congklak', '/main/gasing', '/main/egrang', '/main/dapur-rasa', '/main/galasin', '/main/engklek']);
     expect(new Set(GAMES.map((g) => g.slug)).size).toBe(GAMES.length);
   });
 });

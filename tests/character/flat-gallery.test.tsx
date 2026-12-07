@@ -1,6 +1,8 @@
 /**
  * Phase 38: the dev gallery of the flat 2D characters (/dev/karakter-2d) and its development-only reference route.
  */
+// Phase 41: the province costumes load on demand; register them all for the drawing checks.
+import '@/lib/character/flat/costumes/all';
 import { readFileSync } from 'node:fs';
 import { renderToString } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';

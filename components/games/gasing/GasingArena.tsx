@@ -70,7 +70,7 @@ import {
   updateEffects,
   type View,
 } from './render';
-import { THROW_SECONDS, clearPlayerCaches, createPlayers, drawPlayer, drawTagImage, playerSpots, stepPlayers, tagRect, type PlayerAction } from './players';
+import { PLAYER_PROVINCE, THROW_SECONDS, clearPlayerCaches, createPlayers, drawPlayer, drawTagImage, playerSpots, refreshPlayers, stepPlayers, tagRect, type PlayerAction } from './players';
 import { Tutorial } from './Tutorial';
 
 const STEP_MS = 1000 / STEP_HZ;
@@ -137,6 +137,8 @@ interface Props {
   seed: number;
   /** Phase 40: the player's character (gender, skin tone). */
   character: CharacterChoice;
+  /** Phase 41: the player's costume (the village it was opened from; default Kepulauan Riau). */
+  costume?: string;
   reducedMotion: boolean;
   debug: boolean;
   dialogOpen: boolean;
@@ -145,7 +147,7 @@ interface Props {
   onSettings: () => void;
 }
 
-export function GasingArena({ settings, seed, character, reducedMotion, debug, dialogOpen, backLink, onRestart, onSettings }: Props) {
+export function GasingArena({ settings, seed, character, costume = PLAYER_PROVINCE, reducedMotion, debug, dialogOpen, backLink, onRestart, onSettings }: Props) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   /** The static arena (drawn on resize only) and the layer both canvases sit in (shaken with CSS). */
@@ -229,7 +231,7 @@ export function GasingArena({ settings, seed, character, reducedMotion, debug, d
     const fx = createEffects(reducedRef.current);
     // Phase 40: the two players as flat 2D characters (players.ts); their actions follow the match.
     let playersFor = characterRef.current;
-    let players = createPlayers(playersFor, seed);
+    let players = createPlayers(playersFor, seed, costume);
     const throwAt: [number, number] = [-1e9, -1e9];
     let endAt = -1;
     let reactAt = -1;
@@ -367,8 +369,9 @@ export function GasingArena({ settings, seed, character, reducedMotion, debug, d
       lastFrameAt = now;
       if (characterRef.current !== playersFor) {
         playersFor = characterRef.current;
-        players = createPlayers(playersFor, seed);
+        players = createPlayers(playersFor, seed, costume);
       }
+      refreshPlayers(players);
       stepPlayers(players, pdt);
       const spots = playerSpots(view);
       const lastRes = lastResult(m);
@@ -494,6 +497,8 @@ export function GasingArena({ settings, seed, character, reducedMotion, debug, d
           world: () => JSON.parse(JSON.stringify(m.world)),
           throw: (t: Throw) => throwNow(t),
           fps: () => (fpsTimes.length > 1 ? ((fpsTimes.length - 1) * 1000) / (fpsTimes[fpsTimes.length - 1] - fpsTimes[0]) : 0),
+          /** Phase 41: the two characters' costumes (player first) and whether each still waits for its chunk. */
+          costumes: () => players.map((p) => ({ province: p.province, placeholder: p.ch.placeholder })),
         }
       : null;
     if (hook) (window as unknown as { __nlGasing?: unknown }).__nlGasing = hook;

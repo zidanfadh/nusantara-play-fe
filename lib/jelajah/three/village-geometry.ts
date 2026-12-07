@@ -24,6 +24,7 @@ import { addRumahAdat } from './rumah-adat';
 import { addGate } from './rumah-adat/gate';
 import { WARUNG_AWNINGS, WARUNG_FALLBACK_AWNING, WARUNG_STALL } from '@/lib/jelajah/engine/warung';
 import { COURT_EARTH, COURT_FALLBACK_EARTH, VILLAGE_COURT, courtPoint } from '@/lib/jelajah/engine/court';
+import { ENGKLEK_LENGTH, ENGKLEK_SIGN_AT, ENGKLEK_WIDTH, VILLAGE_ENGKLEK, engklekRowZ } from '@/lib/jelajah/engine/engklek-court';
 
 /** Water surface height (ground = 0). */
 export { WATER_Y };
@@ -261,6 +262,9 @@ function addPavilion(b: Builder, p: PavilionDef, scene: SceneDefinition) {
     case 'lapangan':
       addCourt(b, p, scene);
       break;
+    case 'engklek':
+      addEngklekCourt(b, p, scene);
+      break;
   }
 }
 
@@ -296,6 +300,73 @@ function addCourt(b: Builder, p: PavilionDef, scene: SceneDefinition) {
   const c = scene.colors;
   const m = placement(p.x, p.z, p.rotation);
   const post = m.clone().multiply(new Matrix4().makeTranslation(K.signAt.x, 0, K.signAt.z));
+  b.box(post, 0.1, K.sign.centerY, 0.1, 0, K.sign.centerY / 2, -0.06, new Color(c.standPost));
+  const board = post.clone().multiply(new Matrix4().makeTranslation(0, K.sign.centerY, 0)).multiply(new Matrix4().makeRotationX(K.sign.tilt));
+  b.box(board, K.sign.width + 0.08, K.sign.height + 0.08, 0.06, 0, 0, -0.03, new Color(c.standPost).multiplyScalar(0.8));
+}
+
+/**
+ * Phase 41, "Lapangan Engklek": a patch of packed earth (a rectangle and a half disc under the head) with the engklek
+ * court in chalk: rows 1 to 6 (single, single, single, double, single, double) and the head's half circle (segments),
+ * flat on the ground, and the same sign on a post as the Galasin court, in front of the base line. The earth is the
+ * village's court earth (COURT_EARTH, the game's 2D ground). Everything is flat except the sign.
+ */
+function addEngklekCourt(b: Builder, p: PavilionDef, scene: SceneDefinition) {
+  const K = VILLAGE_ENGKLEK;
+  const B = K.box;
+  const earth = new Color(COURT_EARTH[scene.slug] ?? COURT_FALLBACK_EARTH);
+  const chalk = new Color('#F4F1E6');
+  const at = (lx: number, lz: number) => courtPoint(p, lx, lz);
+  // the earth under the rows, and an 8-sided half disc under the head
+  const bodyLen = K.rows * B;
+  const [ex, ez] = at(0, ENGKLEK_LENGTH / 2 - bodyLen / 2);
+  flat(b, ex, K.earthY, ez, ENGKLEK_WIDTH + K.margin * 2, bodyLen + K.margin * 2, p.rotation, earth);
+  const headZ = engklekRowZ(K.rows);
+  const r = B + K.margin;
+  for (let i = 0; i < 4; i += 1) {
+    // four quads fanning out from the head's centre (a coarse half disc)
+    const a0 = (i / 4) * Math.PI;
+    const a1 = ((i + 1) / 4) * Math.PI;
+    const mid = (a0 + a1) / 2;
+    const w = 2 * r * Math.sin((a1 - a0) / 2);
+    const d = r * Math.cos((a1 - a0) / 2);
+    const [cx, cz] = at(Math.cos(mid) * d * 0.5, headZ - Math.sin(mid) * d * 0.5);
+    // the quad's width runs tangentially (local direction (sin mid, cos mid)), its depth along the radius
+    flat(b, cx, K.earthY, cz, w, d, p.rotation + mid - Math.PI / 2, earth);
+  }
+  const across = (lz: number, half: number) => {
+    const [x, z] = at(0, lz);
+    flat(b, x, K.chalkY, z, half * 2 + K.chalk, K.chalk, p.rotation, chalk);
+  };
+  const along = (lx: number, z0: number, z1: number) => {
+    const [x, z] = at(lx, (z0 + z1) / 2);
+    flat(b, x, K.chalkY, z, K.chalk, Math.abs(z1 - z0), p.rotation, chalk);
+  };
+  // rows: single (half width B/2) or double (B); the line between two rows is as wide as the wider one
+  const double = [false, false, false, true, false, true];
+  for (let e = 0; e <= K.rows; e += 1) {
+    const wide = double[e - 1] || double[e] || e === K.rows;
+    across(engklekRowZ(e), wide ? B : B / 2);
+  }
+  for (let row = 0; row < K.rows; row += 1) {
+    const z0 = engklekRowZ(row);
+    const z1 = engklekRowZ(row + 1);
+    if (double[row]) for (const lx of [-B, 0, B]) along(lx, z0, z1);
+    else for (const lx of [-B / 2, B / 2]) along(lx, z0, z1);
+  }
+  // the head: a half circle of 6 chalk segments
+  for (let i = 0; i < 6; i += 1) {
+    const a0 = (i / 6) * Math.PI;
+    const a1 = ((i + 1) / 6) * Math.PI;
+    const [x0, z0] = [Math.cos(a0) * B, headZ - Math.sin(a0) * B];
+    const [x1, z1] = [Math.cos(a1) * B, headZ - Math.sin(a1) * B];
+    const [x, z] = at((x0 + x1) / 2, (z0 + z1) / 2);
+    flat(b, x, K.chalkY, z, Math.hypot(x1 - x0, z1 - z0) + K.chalk * 0.5, K.chalk, p.rotation + Math.atan2(z1 - z0, x1 - x0) * -1, chalk);
+  }
+  // the sign: a post and a board leaning back a little, facing the base side (local +z)
+  const c = scene.colors;
+  const m = placement(p.x, p.z, p.rotation);
+  const post = m.clone().multiply(new Matrix4().makeTranslation(ENGKLEK_SIGN_AT.x, 0, ENGKLEK_SIGN_AT.z));
   b.box(post, 0.1, K.sign.centerY, 0.1, 0, K.sign.centerY / 2, -0.06, new Color(c.standPost));
   const board = post.clone().multiply(new Matrix4().makeTranslation(0, K.sign.centerY, 0)).multiply(new Matrix4().makeRotationX(K.sign.tilt));
   b.box(board, K.sign.width + 0.08, K.sign.height + 0.08, 0.06, 0, 0, -0.03, new Color(c.standPost).multiplyScalar(0.8));

@@ -112,6 +112,8 @@ interface Props {
   sound: EgrangSound;
   /** Phase 38: the user's character (gender, skin tone) for the player's racer. */
   character: CharacterChoice;
+  /** Phase 41: the village the game was opened from (the player's costume), or null (the variant's costume). */
+  costume?: string | null;
   onRestart: () => void;
   onSettings: () => void;
 }
@@ -132,7 +134,7 @@ function isDarkTheme(): boolean {
   return document.documentElement.classList.contains('dark');
 }
 
-export function EgrangRace({ settings, seed, reducedMotion, debug, dialogOpen, backLink, sound, character, onRestart, onSettings }: Props) {
+export function EgrangRace({ settings, seed, reducedMotion, debug, dialogOpen, backLink, sound, character, costume = null, onRestart, onSettings }: Props) {
   const variant = settings.variant;
   const wrapRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -178,8 +180,8 @@ export function EgrangRace({ settings, seed, reducedMotion, debug, dialogOpen, b
   const compact = useSyncExternalStore(subscribeCompact, isCompact, () => false);
 
   useEffect(() => {
-    looksRef.current = createRacerLooks(variant, character);
-  }, [variant, character]);
+    looksRef.current = createRacerLooks(variant, character, costume);
+  }, [variant, character, costume]);
 
   useEffect(() => {
     pausedRef.current = tutorialOpen || dialogOpen;

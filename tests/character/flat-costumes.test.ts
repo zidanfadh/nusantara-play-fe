@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { CHARACTER_PROVINCES } from '@/lib/character/provinces';
 import { GENDERS, SKIN_TONES } from '@/lib/character/types';
-import { EXPRESSIONS, FLAT_COSTUMES, buildFlatCharacter, cheerPose, drawList, flatCharacterSvg, referencePose, walkPose } from '@/lib/character/flat';
+import { FLAT_COSTUMES } from '@/lib/character/flat/costumes/all';
+import { EXPRESSIONS, buildFlatCharacter, cheerPose, drawList, flatCharacterSvg, referencePose, walkPose } from '@/lib/character/flat';
 
 const PROVINCES = Object.keys(FLAT_COSTUMES).filter((p) => p !== 'plain');
 

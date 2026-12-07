@@ -1,4 +1,4 @@
-/** Games hosted on the site (Phase 17; gasing since Phase 20; egrang since Phase 23; Dapur Rasa since Phase 39; Galasin since Phase 40). The /main page lists them in this order. */
+/** Games hosted on the site (Phase 17; gasing since Phase 20; egrang since Phase 23; Dapur Rasa since Phase 39; Galasin since Phase 40; Engklek since Phase 41). The /main page lists them in this order. */
 
 export interface GameEntry {
   slug: string;
@@ -37,5 +37,11 @@ export const GAMES: readonly GameEntry[] = [
     title: 'Galasin',
     description: 'Lewati para penjaga garis tanpa tersentuh, lalu pulang lagi. Ketuk tepat waktu; penjaga makin cepat tiap putaran.',
     href: '/main/galasin',
+  },
+  {
+    slug: 'engklek',
+    title: 'Engklek',
+    description: 'Lempar gacuk ke kotak, lalu melompat dengan 1 KAKI atau 2 KAKI sampai gunung dan kembali. Ambil gacuknya, selesaikan sembilan kotak.',
+    href: '/main/engklek',
   },
 ];
