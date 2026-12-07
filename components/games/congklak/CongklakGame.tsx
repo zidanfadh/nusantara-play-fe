@@ -31,7 +31,8 @@ import {
   type Player,
 } from '@/lib/games/congklak/state';
 import { useReducedMotion } from '@/lib/jelajah/use-reduced-motion';
-import { BoardPlayer, boardPlayerLooks, type BoardReaction } from './BoardPlayers';
+import { BoardPlayer, PLAYER_PROVINCE, boardPlayerLooks, type BoardReaction } from './BoardPlayers';
+import { villageProvince } from '@/lib/games/links';
 import { CongklakBoard, type HandView } from './CongklakBoard';
 import { RulesSheet } from './RulesSheet';
 import { NO_DATA_NOTE, StartScreen, type Starter } from './StartScreen';
@@ -101,8 +102,11 @@ function BackLink({ href, label }: { href: string; label: string }) {
 }
 
 export function CongklakGame() {
-  const from = useSearchParams().get('from');
+  const params = useSearchParams();
+  const from = params.get('from');
   const back = backLinkFor(from);
+  // Phase 41: opened from a village, player 1 wears its costume (from /main: Sumatera Selatan, as before)
+  const costume = villageProvince(params.get('provinsi'), from) ?? PLAYER_PROVINCE;
   const reducedMotion = useReducedMotion();
   const portrait = useSyncExternalStore(subscribePortrait, isPortrait, () => false);
   // Settings come from localStorage, so the controls render only after hydration.
@@ -122,7 +126,7 @@ export function CongklakGame() {
   // Phase 40: the players as flat 2D characters beside the board (BoardPlayers.tsx)
   const { choice: character } = useCharacterChoice();
   const [gameSeed, setGameSeed] = useState(0);
-  const looks = useMemo(() => boardPlayerLooks(character, gameSeed), [character, gameSeed]);
+  const looks = useMemo(() => boardPlayerLooks(character, gameSeed, costume), [character, gameSeed, costume]);
   const [held, setHeld] = useState<HeldReaction>({ r: [null, null], until: 0 });
   const heldTimer = useRef<number | null>(null);
 

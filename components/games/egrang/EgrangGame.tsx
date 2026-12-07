@@ -9,6 +9,7 @@
  */
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
+import { villageProvince } from '@/lib/games/links';
 import { useState, useSyncExternalStore } from 'react';
 import { ArrowLeft, BookOpen, Info, RotateCcw, Settings2 } from 'lucide-react';
 import { SoundControls } from '@/components/audio/SoundControls';
@@ -36,6 +37,8 @@ const iconButton =
 export function EgrangGame() {
   const params = useSearchParams();
   const back = backLinkFor(params.get('from'));
+  // Phase 41: opened from a village, the player's racer wears its costume (from /main: the variant's, as before)
+  const costume = villageProvince(params.get('provinsi'), params.get('from'));
   const debug = params.get('debug') === '1';
   const preselect = parseVariantParam(params.get('varian'));
   const reducedMotion = useReducedMotion();
@@ -144,6 +147,7 @@ export function EgrangGame() {
       </div>
       <EgrangRace
         character={character}
+        costume={costume}
         key={seed}
         settings={running}
         seed={seed}
