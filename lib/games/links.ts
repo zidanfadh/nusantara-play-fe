@@ -111,6 +111,20 @@ export function gameHref(game: JelajahGame, from?: string, variant?: GameVariant
   return params.length ? `${GAME_PATHS[game]}?${params.join('&')}` : GAME_PATHS[game];
 }
 
+/** Phase 41: every village with a game spot (the enterable provinces), from the allowlists above. */
+export const VILLAGE_PROVINCES: readonly string[] = [...new Set(Object.values(GAME_LINK_PROVINCES).flat())];
+
+/**
+ * Phase 41: the village a game page was opened from, for the player's costume: `provinsi=<slug>` or
+ * `from=jelajah-<slug>`, only for one of the VILLAGE_PROVINCES (anything else, and `/main` without them, gives null:
+ * the game keeps its default costume).
+ */
+export function villageProvince(provinsi: string | null | undefined, from: string | null | undefined): string | null {
+  if (provinsi && VILLAGE_PROVINCES.includes(provinsi)) return provinsi;
+  const m = from ? /^jelajah-([a-z0-9-]+)$/.exec(from) : null;
+  return m && VILLAGE_PROVINCES.includes(m[1]) ? m[1] : null;
+}
+
 /** The "back" link of a game page from its `from` query parameter (allowlisted, see above). */
 export function backLinkFor(from: string | null | undefined, game: JelajahGame): BackLink | null {
   if (!from) return null;

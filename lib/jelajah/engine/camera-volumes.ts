@@ -44,6 +44,7 @@ import {
 import { GAME_SOON_BOARD, gameSoonCollider } from './game-soon';
 import { WARUNG_STALL } from './warung';
 import { VILLAGE_COURT, courtSignCollider } from './court';
+import { VILLAGE_ENGKLEK, engklekSignCollider } from './engklek-court';
 
 /** How far a house roof reaches beyond the walls on every side (all roof styles fit inside; metres). */
 export const HOUSE_ROOF_OVERHANG = 0.9;
@@ -155,6 +156,8 @@ export function houseSolids(h: HouseDef): PrismSolid[] {
 function pavilionSolids(p: PavilionDef): PrismSolid[] {
   // Phase 40: a flat court is no obstacle for the camera; only its sign (post and board) is.
   if (p.style === 'lapangan') return [prism(courtSignCollider(p), 0, VILLAGE_COURT.sign.centerY + VILLAGE_COURT.sign.height / 2 + 0.1)];
+  // Phase 41: the engklek court likewise (only its sign).
+  if (p.style === 'engklek') return [prism(engklekSignCollider(p), 0, VILLAGE_ENGKLEK.sign.centerY + VILLAGE_ENGKLEK.sign.height / 2 + 0.1)];
   const base = pavilionCollider(p);
   if (p.style === 'egrang') return [prism(base, 0, 2.1)];
   // Phase 39: the stall up to the awning's front edge; the awning with its valance and the name board (wider) only

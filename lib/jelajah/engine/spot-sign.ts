@@ -8,6 +8,7 @@
 import { GAME_SPOT_TITLES } from '@/lib/games/links';
 import type { PavilionDef } from '@/lib/jelajah/scenes/types';
 import { VILLAGE_COURT } from './court';
+import { ENGKLEK_SIGN_AT, VILLAGE_ENGKLEK } from './engklek-court';
 import { WARUNG_STALL } from './warung';
 
 export interface SpotSignFrame {
@@ -43,6 +44,11 @@ export function spotSignFrame(p: PavilionDef): SpotSignFrame | null {
     const K = VILLAGE_COURT;
     // the board (village-geometry.ts addCourt): 0.06 thick, its centre 0.03 behind the post's frame
     return { lx: K.signAt.x, ly: K.sign.centerY, lz: K.signAt.z, tilt: K.sign.tilt, width: K.sign.width, height: K.sign.height, front: 0.004, back: 0.064, text: GAME_SPOT_TITLES.galasin!, look: 'light' };
+  }
+  if (p.style === 'engklek') {
+    // Phase 41: the same board as the Galasin court's, in front of the engklek court's base line
+    const S = VILLAGE_ENGKLEK.sign;
+    return { lx: ENGKLEK_SIGN_AT.x, ly: S.centerY, lz: ENGKLEK_SIGN_AT.z, tilt: S.tilt, width: S.width, height: S.height, front: 0.004, back: 0.064, text: GAME_SPOT_TITLES.engklek!, look: 'light' };
   }
   return null;
 }

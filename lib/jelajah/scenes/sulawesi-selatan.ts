@@ -155,6 +155,8 @@ export const SULAWESI_SELATAN_SCENE: SceneDefinition = {
     { x: -3.2, z: 14.8, rotation: Math.PI / 2, size: 3, postHeight: 2.2, roofHeight: 0, style: 'warung', game: 'dapur-rasa' },
     // Phase 40: the Lapangan Galasin (flat chalk court; the spot was searched and is validated in tests/jelajah/court-spots.test.ts)
     { x: -8.3, z: 2, rotation: 0, size: 2.6, postHeight: 0, roofHeight: 0, style: 'lapangan', game: 'galasin' },
+    // Phase 41: the Lapangan Engklek (flat chalk court; searched and validated in tests/jelajah/engklek-spots.test.ts)
+    { x: -8, z: 13.1, rotation: -Math.PI / 2, size: 1.1, postHeight: 0, roofHeight: 0, style: 'engklek', game: 'engklek' },
   ],
   spawn: { x: 0, z: 15, rotation: Math.PI },
   walkable: { minX: -19.5, maxX: 19.5, minZ: SHORE + 0.6, maxZ: 17 },

@@ -31,12 +31,12 @@ describe('bumper scenes (Phase 16)', () => {
   it('game scene: a short line and one button per hosted game (Phase 17; Phase 23 all games)', () => {
     // Phase 17: no longer "Segera hadir"; Phase 23: Main Congklak, Main Gasing and Main Egrang side by side.
     // Phase 39: Main Dapur Rasa too.
-    expect(GAME_SCENE_TEXT).toBe('Main congklak, gasing, egrang, Dapur Rasa, dan Galasin langsung di sini, tanpa masuk akun.');
+    expect(GAME_SCENE_TEXT).toBe('Main congklak, gasing, egrang, Dapur Rasa, Galasin, dan engklek langsung di sini, tanpa masuk akun.');
     const html = renderToStaticMarkup(<GameScene onPlay={() => {}} />);
     expect(html).toContain(GAME_SCENE_TEXT);
-    for (const label of ['Main Congklak', 'Main Gasing', 'Main Egrang', 'Main Dapur Rasa']) expect(html).toContain(label);
-    for (const g of ['congklak', 'gasing', 'egrang', 'dapur-rasa', 'galasin']) expect(html).toContain(`data-testid="bumper-play-${g}"`);
-    expect(html.match(/data-bumper-action/g)).toHaveLength(5);
+    for (const label of ['Main Congklak', 'Main Gasing', 'Main Egrang', 'Main Dapur Rasa', 'Main Galasin', 'Main Engklek']) expect(html).toContain(label);
+    for (const g of ['congklak', 'gasing', 'egrang', 'dapur-rasa', 'galasin', 'engklek']) expect(html).toContain(`data-testid="bumper-play-${g}"`);
+    expect(html.match(/data-bumper-action/g)).toHaveLength(6);
     expect(html).toContain('sm:flex-row');
     expect(html).not.toContain('Segera hadir');
   });

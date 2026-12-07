@@ -6,6 +6,8 @@ import {
   GAME_TEXTS,
   gameHref,
   JELAJAH_GAMES,
+  VILLAGE_PROVINCES,
+  villageProvince,
 } from '@/lib/games/links';
 
 describe('game links (Phase 22, multi-game pavilions)', () => {
@@ -45,6 +47,16 @@ describe('game links (Phase 22, multi-game pavilions)', () => {
     expect(gameHref('galasin', 'jelajah-aceh', undefined, 'aceh')).toBe('/main/galasin?provinsi=aceh&from=jelajah-aceh');
     expect(gameHref('galasin', undefined, 'bambu', 'x&y=1')).toBe('/main/galasin');
     expect(gameHref('congklak', undefined, undefined, 'aceh')).toBe('/main/congklak');
+    // Phase 41: Engklek too
+    expect(gameHref('engklek', 'jelajah-jawa-tengah', undefined, 'jawa-tengah')).toBe('/main/engklek?provinsi=jawa-tengah&from=jelajah-jawa-tengah');
+  });
+
+  it('Phase 41: the village a game was opened from (the player costume): provinsi= or from=jelajah-<slug>, allowlisted', () => {
+    expect(villageProvince('aceh', null)).toBe('aceh');
+    expect(villageProvince(null, 'jelajah-sulawesi-selatan')).toBe('sulawesi-selatan');
+    expect(villageProvince('jawa-tengah', 'jelajah-aceh')).toBe('jawa-tengah');
+    for (const [p, f] of [[null, null], [null, 'jelajah'], ['jawa-barat', null], [null, 'jelajah-jawa-barat'], ['../x', 'https://evil.com'], [null, 'jelajah-ACEH']] as const) expect(villageProvince(p, f)).toBeNull();
+    expect(VILLAGE_PROVINCES).toHaveLength(5);
   });
 
   it('a province is allowlisted only on the pages of the games its village opens', () => {
@@ -56,6 +68,8 @@ describe('game links (Phase 22, multi-game pavilions)', () => {
       'dapur-rasa': ['aceh', 'sumatera-selatan', 'kepulauan-riau', 'jawa-tengah', 'sulawesi-selatan'],
       // Phase 40: the villages with a validated Lapangan Galasin
       galasin: ['aceh', 'sumatera-selatan', 'kepulauan-riau', 'jawa-tengah', 'sulawesi-selatan'],
+      // Phase 41: the villages with a validated Lapangan Engklek
+      engklek: ['aceh', 'sumatera-selatan', 'kepulauan-riau', 'jawa-tengah', 'sulawesi-selatan'],
     });
     for (const game of JELAJAH_GAMES) {
       for (const slug of GAME_LINK_PROVINCES[game]) {
