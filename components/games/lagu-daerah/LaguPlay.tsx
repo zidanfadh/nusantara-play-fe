@@ -353,9 +353,10 @@ export function LaguPlay({ settings, song, seed, character, reducedMotion, debug
         if (autoplay) {
           for (const inp of autoplay(songReal + LOOKAHEAD)) {
             autoQueue.push(inp);
-            if (inp.kind === 'down' && g.kind === 'audio') {
+            if (inp.kind === 'down') {
               const hz = nearestPitch(chart, inp.lane, inp.at);
-              sound.current?.play(hitSound(inp.lane, lanes, hz), timeAt(clock, inp.at));
+              if (g.kind === 'audio') sound.current?.play(hitSound(inp.lane, lanes, hz), timeAt(clock, inp.at));
+              // recorded with or without sound: the offline render and the timing check use them
               if (debug) g.hits.push({ at: inp.at, lane: inp.lane, hz, stray: false, note: chart.notes.find((n) => n.lane === inp.lane && Math.abs(n.time - inp.at) < 0.2)?.note });
             }
           }
@@ -444,8 +445,8 @@ export function LaguPlay({ settings, song, seed, character, reducedMotion, debug
       ? {
           state: () => cloneGame(s),
           chart: () => chart,
-          /** The documented typical player plays (recordings, measurements); false stops it. */
-          autoplay: (on: boolean, input: InputType = 'touch') => {
+          /** The documented typical player plays (recordings, measurements; 'perfect' = exactly on time); false stops it. */
+          autoplay: (on: boolean, input: InputType | 'perfect' = 'touch') => {
             autoplay = on ? createSimPlayer(chart, seed + 17, input) : null;
           },
           /** A lane input at the CURRENT song time (tests). */

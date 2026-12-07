@@ -4,7 +4,7 @@ import { buildChart, chartedNotes, contourLanes, strongBeats } from '@/lib/games
 import { heardTime, pauseClock, rebaseClock, resumeClock, songAt, startClock, timeAt } from '@/lib/games/lagu-daerah/clock';
 import { accuracyOf, cloneGame, createGame, judgeError, stepGame } from '@/lib/games/lagu-daerah/engine';
 import { MODES, WINDOWS, scoreFor, starsFor } from '@/lib/games/lagu-daerah/rules';
-import { planInputs, simulate } from '@/lib/games/lagu-daerah/sim-player';
+import { perfectInputs, planInputs, simulate } from '@/lib/games/lagu-daerah/sim-player';
 import { songBySlug } from '@/lib/games/lagu-daerah/songs';
 import { TOUCH_DEFAULT_OFFSET_MS as EGRANG_TOUCH } from '@/lib/games/egrang/calibration';
 import type { Chart, GameEvent, LaneInput, Song } from '@/lib/games/lagu-daerah/types';
@@ -285,6 +285,14 @@ describe('Lagu Daerah: tuning with the typical player (Phase 42)', () => {
     const r = runs('sulit', 160);
     expect(median(r.map((x) => x.accuracy))).toBeGreaterThanOrEqual(70);
     expect(median(r.map((x) => x.accuracy))).toBeLessThanOrEqual(80);
+  });
+
+  it('the perfect player (the timing check) hits every note with Pas and holds every hold', () => {
+    const chart = buildChart(song, 'sulit');
+    const s = createGame(chart);
+    stepGame(s, chart.duration + 1, perfectInputs(chart));
+    expect(s.counts).toEqual({ pas: chart.notes.length, bagus: 0, meleset: 0, tahan: 6, lepas: 0 });
+    expect(accuracyOf(s)).toBe(100);
   });
 
   it('the plan is deterministic per seed', () => {

@@ -87,9 +87,16 @@ export function planInputs(chart: Chart, seed: number, input: InputType = 'touch
   return out.sort((a, b) => a.at - b.at);
 }
 
+/** Every note hit exactly on time and held to its end (the timing check: scheduled hits = chart times). */
+export function perfectInputs(chart: Chart): LaneInput[] {
+  const out: LaneInput[] = [];
+  for (const n of chart.notes) out.push({ kind: 'down', lane: n.lane, at: n.time }, { kind: 'up', lane: n.lane, at: n.time + (n.hold > 0 ? n.hold + 0.02 : 0.08) });
+  return out.sort((a, b) => a.at - b.at);
+}
+
 /** The autoplay of `?debug=1`: hands out the planned inputs whose moment has come (song time `now`). */
-export function createSimPlayer(chart: Chart, seed: number, input: InputType = 'touch'): (now: number) => LaneInput[] {
-  const plan = planInputs(chart, seed, input);
+export function createSimPlayer(chart: Chart, seed: number, input: InputType | 'perfect' = 'touch'): (now: number) => LaneInput[] {
+  const plan = input === 'perfect' ? perfectInputs(chart) : planInputs(chart, seed, input);
   let k = 0;
   return (now) => {
     const out: LaneInput[] = [];
