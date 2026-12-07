@@ -47,7 +47,7 @@ Never chain navigation with git using `&&` — always run them as separate comma
 - `app/(protected)/` — authenticated pages with shared layout
 - `app/prot/` — public-facing PROT browsing pages
 - `app/jelajah/` — Jelajah Nusantara (login required since Phase 18): hub map `/jelajah`, province pages `/jelajah/[provinsi]` (Phase 10)
-- `app/main/` — hosted games (public, Phase 17): `/main` lists them, `/main/congklak`, `/main/gasing` (Phase 20), `/main/egrang` (Phase 23), `/main/dapur-rasa` (Phase 39), `/main/galasin` (Phase 40), `/main/engklek` (Phase 41)
+- `app/main/` — hosted games (public, Phase 17): `/main` lists them, `/main/congklak`, `/main/gasing` (Phase 20), `/main/egrang` (Phase 23), `/main/dapur-rasa` (Phase 39), `/main/galasin` (Phase 40), `/main/engklek` (Phase 41), `/main/lagu-daerah` (Phase 42)
 - `app/api/` — Next.js API routes
 - `app/page.tsx` — landing page; a **server component** that fetches stats and featured PROT on the server
 
@@ -105,7 +105,7 @@ it; see "Brand, navbar and the Jelajah login gate (Phase 18)".
 | Calendar | `types/calendar.ts` | `lib/api/calendar.ts` | `hooks/useCalendar.ts` | `components/calendar/` | `app/(protected)/calendar/` |
 | Marketplace | `types/marketplace.ts` | `lib/api/marketplace.ts` | `hooks/useMarketplace.ts` | `components/marketplace/` | `app/(protected)/marketplace/` |
 | Jelajah | `lib/jelajah/data.ts` | `lib/jelajah/data.ts` (via `apiClient`) | `lib/jelajah/use-*.ts` | `components/jelajah/` | `app/jelajah/` |
-| Games | `lib/games/congklak/*.ts`, `lib/games/gasing/*.ts`, `lib/games/egrang/*.ts`, `lib/games/dapur-rasa/*.ts`, `lib/games/galasin/*.ts`, `lib/games/engklek/*.ts` | none (games record nothing) | none | `components/games/` (shared province backdrops: `components/games/shared/`) | `app/main/` |
+| Games | `lib/games/congklak/*.ts`, `lib/games/gasing/*.ts`, `lib/games/egrang/*.ts`, `lib/games/dapur-rasa/*.ts`, `lib/games/galasin/*.ts`, `lib/games/engklek/*.ts`, `lib/games/lagu-daerah/**/*.ts` (songs: `lib/games/lagu-daerah/songs/`) | none (games record nothing) | none | `components/games/` (shared province backdrops: `components/games/shared/`) | `app/main/` |
 | Characters | `lib/character/types.ts`, `lib/character/flat/` (2D, Phase 38; light entries `flat/canvas`, `flat/svg`, Phase 41) | `lib/api/character.ts` | `lib/character/use-character-choice.ts` | `components/character/`, `components/jelajah/three/CharacterPreview3D.tsx` | `app/(protected)/profile/karakter/`, `app/dev/karakter-2d/` (dev gallery) |
 
 ## Jelajah Nusantara (Phases 10 to 13)
@@ -1418,8 +1418,9 @@ ALL rules and texts are "Aturan dasar, menunggu tinjauan kurator".
   the landing squash, chalk (or sand) dust, "+points", banners, a shake on Meleset; reduced motion: no shake, no squash,
   a third of the particles.
 - **Controls and accessibility**: while aiming, the whole court is a focusable `role="application"` area: drag back
-  anywhere (slingshot: the pull's direction and length) and release; keys: arrows aim (± 0.025 rad), hold Space (the
-  power runs up and down over 2.4 s), release throws. The two big buttons "1 KAKI" / "2 KAKI" are always at the bottom
+  anywhere (slingshot: the pull's direction and length) and release; keys: ← → aim (± 0.025 rad), hold Space (the
+  power runs up and down over 2.4 s), release throws; since Phase 42 also ↑ ↓ change the power in steps of 0.05
+  (`KEY_POWER_STEP`, shown by the aim guide) and Enter throws with it (the Space cycle stays). The two big buttons "1 KAKI" / "2 KAKI" are always at the bottom
   (disabled outside the trip); "Ambil" appears between them when needed. Keys A / 1 = 1 KAKI, S / 2 = 2 KAKI, Space =
   Ambil; P / Esc pause; a hidden tab, the tutorial and the sheets pause. The polite live region announces the target,
   the throw's result, every row with what the next row needs ("Di kotak 2. Berikutnya: 1 KAKI."), the turn, Ambil, each
@@ -1481,7 +1482,122 @@ ALL rules and texts are "Aturan dasar, menunggu tinjauan kurator".
   285.1, Galasin 307.4 → 307.8, Dapur Rasa 317.4 → 317.6, Egrang 316.5 → 316.3. The flat library chunk went from 14.1 KB
   (all costumes) to 7.9 KB (canvas) / 8.4 KB (svg), but a game that shows two provinces loads two costume chunks (about
   4 to 5 KB) that compressed better together, so Gasing and Congklak stay +18.6 / +17.4 KB over their pre-Phase-40 size
-  (target +15 KB: Phase 41 report, deviations).
+  (target +15 KB: Phase 41 report, deviations). **Accepted (owner, Phase 42): the JS budget for Gasing and Congklak is
+  now +19 KB gzip over their pre-Phase-40 size**, because both show two provinces (the opponent from another province).
+
+## Lagu Daerah (Phase 42)
+
+The seventh hosted game: a rhythm game on regional songs, data-driven (a song is a data file in not angka). Public, no
+login, records nothing (shared section item 11), 2D canvas drawn in code, sound synthesized (no image, audio or song
+files, no new dependency). Rules and texts are "Aturan dasar, menunggu tinjauan kurator".
+
+- **SONG RIGHTS RULE (owner, fixed)**: only songs the project has cleared go into the game. Phase 42 has exactly ONE:
+  "Cublak-Cublak Suweng" (Jawa Tengah; traditional, often attributed to Sunan Giri, no living author). Never add another
+  song, not even as a placeholder melody or lyric; the other provinces show "Lagu segera hadir" (no title, no melody).
+  Every song carries title, province, origin, meaning, "Tradisional / NN" (or a living author only with written
+  permission), an attribution only as "sering dikaitkan …" (never stated as certain), the melody's source, who checked
+  it, the rights and a curator status (`menunggu tinjauan` | `sedang ditinjau` | `disetujui`). Cublak-Cublak Suweng's
+  melody was written from memory (no recording, arrangement or songbook) and is marked **"Melodi perlu dicek oleh
+  pemusik/kurator"** in the data, on "Tentang lagu" and in the report. `tests/games/lagu-daerah-songs.test.ts` fails when
+  the catalogue holds anything else.
+- **Format for the content team**: `docs/lagu-daerah/FORMAT.md` (Indonesian): the text submission (header lines, `[Bait]`,
+  `not:` / `lirik:` pairs), not angka (1–7, `.5` lower / `1.` or `1'` higher octave, `.` rest, `-` hold, `[3 5]` notes
+  sharing one beat, `|` bar lines checked against the time signature, a short pickup / last bar only where the line has
+  no bar line), lyrics (syllables split by `-`, `_` = melisma, one syllable per sounding note), a worked example, the
+  error messages, and the checklist (rights, origin, who checked the melody, lyrics, meaning, tests). A submission text
+  is turned into a song file's data with `parseSubmission()` (`lib/games/lagu-daerah/submission.ts`, errors with the
+  text's line numbers); the game itself never parses submissions.
+- **Files** `lib/games/lagu-daerah/` (pure, no React / DOM): `types.ts`; `notangka.ts` (tokenizer, `parseNotLine`,
+  `parseLyricLine`, `alignLyrics`, `parseKey`, `noteHz`: equal temperament, do from C4); `schema.ts` (`validateSong`,
+  `compileSong`: notes with absolute time, karaoke lines, sections); `submission.ts`; `songs/` (`cublak-cublak-suweng.ts`,
+  `index.ts` the catalogue); `chart.ts`; `rules.ts` (EVERY number); `engine.ts`; `clock.ts`; `calibration.ts`;
+  `sim-player.ts`; `sound.ts`; `layout.ts`; `texts.ts`; `settings.ts`; `from-link.ts`; `random.ts`.
+  `components/games/lagu-daerah/`: `LaguDaerahGame.tsx` (page: select / song, `?provinsi=`, `?from=`, `?debug=1`),
+  `SongSelect.tsx`, `LaguPlay.tsx` (loop, three canvases, HUD, karaoke, pads, keys, pause, end screen), `stage-art.ts`
+  (static: backdrop, pendopo, gong stand, highway, the instruments), `render.ts` (the stage layer, redrawn only when a
+  pose changes; the highway layer every frame), `figures.ts`, `CalibrationSheet.tsx`, `InfoSheets.tsx`, `Tutorial.tsx`,
+  `use-lagu-sound.ts`. `app/main/lagu-daerah/page.tsx`.
+- **Song "Cublak-Cublak Suweng"**: 4/4, 96 bpm, Do = C, one 9-bar verse (7 lines, 49 sung notes) played three times
+  (Bait, Ulang 1, Ulang 2): 108 beats, 67.5 s after a 4-beat count-in.
+- **Charts** (`chart.ts`, deterministic): Mudah 2 lanes, notes on strong beats (1 and 3) or of 2 beats and more, ≥ 0.55 s
+  apart (48 hits); Sedang 3 lanes, every note except an off-beat note repeating the previous pitch (129); Sulit 4 lanes,
+  all notes, notes of ≥ 1.5 beats are holds (147, 6 holds); Mode dengar 1 lane, every strong beat (54). Lanes follow the
+  contour: the pitch's place in the charted range picks the lane (higher → right), a step up / down moves at least one
+  lane when it would stay, a repeat stays, a hold keeps its lane free; `laneOverrides[mode][note index]` places notes by
+  hand.
+- **Judging** (`engine.ts`, `rules.ts`): a tap takes the earliest pending note of its lane within ±150 ms: ±50 ms "Pas!"
+  (100), ±100 ms "Bagus" (60), else "Meleset"; a note not tapped by +150 ms is missed; a stray tap costs nothing (the
+  lane still sounds, softly). Holds: let go within 120 ms of the end = "tahan" (+40), earlier = "lepas". Combo bonus
+  +10 % per 10, at most +50 %. Accuracy: Pas 1, Bagus 0.7, Meleset 0 (a hold's end is one more item). "Semangat" (the
+  audience) starts at 0.7, rises on good taps, falls on misses (Sedang and Sulit −0.085, an early let-go −0.05); on Sedang
+  and Sulit an empty meter ends the song ("Coba lagi"), Mudah and Mode dengar never go below 0.08. Stars by accuracy:
+  Mudah / Mode dengar 50 / 75 / 94 %, Sedang 60 / 82 / 91 %, Sulit 55 / 72 / 83 %.
+- **Timing** (`clock.ts`, `use-lagu-sound.ts`, `LaguPlay.tsx`): ONE song clock. Its source is the AudioContext's time AS
+  HEARD (`getOutputTimestamp`, smoothed; else `currentTime` − output latency) while sound is on, performance.now() while
+  it is off (`rebaseClock` keeps the song position when that changes). Backing and guide are scheduled 0.25 s ahead at
+  `timeAt(clock, songTime)`; a frame draws the song time of the moment it reaches the screen; a tap is judged at its own
+  event timestamp mapped to song time minus the device offset (`tapOffsetMs`: the stored calibration, else touch +30 ms,
+  mouse / keyboard 0, as Egrang Batok) and its sound plays at once. The engine trails the real song time by 30 ms, so a
+  tap whose event arrives a frame late still finds its note. Pause: the clock stops, everything scheduled is cancelled
+  (`cancelPending`) and a held lane is let go; resume: three kendang taps of countdown (the clock stands still before its
+  new anchor) and the song goes on exactly where it stopped. A hidden tab pauses.
+- **Kalibrasi** (`calibration.ts`, `CalibrationSheet.tsx`): 4 beats to listen, 8 to tap (100 bpm), median tap − heard beat
+  (≥ 5 matched, spread ≤ 90 ms, clamped −120 … +250 ms), stored in the settings (`offsetMs`), replaces the touch default
+  for every input; "Hapus kalibrasi".
+- **Tuning** (`sim-player.ts`, the documented `TYPICAL_PLAYER` and `INPUT_PROFILES`: timing bias / spread per input type
+  after the default compensation (touch 12 ± 31 ms, mouse 10 ± 28, keyboard 6 ± 26), × 1.15 / 1.35 on crowded passages,
+  × 1.1 / 1.4 with three / four lanes, 2 % single lapses, 0.6 % per note a lapse streak of 4 to 12 notes, a wrong lane 0.6
+  / 1.4 / 4.5 % with 2 / 3 / 4 lanes, 10 % of holds let go early). Measured (300 songs, touch): Sedang accuracy median
+  87.4 % (p10 to p90: 76 to 92), 87 % of songs finished; Sulit median 78.8 %; Mudah 92.1 %. The tests keep Sedang at 85
+  to 92 % and 75 to 95 % finished, Sulit at 70 to 80 %.
+- **Look**: the province's shared backdrop (sky, landscape, rumah adat) and a pendopo in code (raised floor, four posts, a
+  stepped roof), a gong on its stand that swings and shimmers at every section's end; the player (the user's flat
+  character in the province's costume) sings and nods on the beat, strikes with the hand on the hit lane's side, is
+  surprised after a miss, cheers or is disappointed at the end; four audience members clap on the beat (the hands meet on
+  every beat). Portrait: the stage on top, the highway below; landscape phones: stage left, highway right; wide: the
+  stage fills the background, the highway in front. The highway: lanes with the instruments drawn in code at the bottom
+  (gambang, bonang, saron, siter; the kendang in Mode dengar), notes labelled with their not angka digit and octave dots
+  (colour is never the only cue), hold tails, beat and bar lines, lane flashes, sparkles, the judgement word, "n kombo!".
+  Reduced motion: no swing, no pop growth, no clapping cycle, a third of the sparkles. Light = day, dark = dusk.
+- **Controls and accessibility**: lane pads (DOM buttons over the instruments, ≥ 48 px wide and 52 px tall) with the
+  instrument and key on a dark label; keys D F J K and 1–4 (3 lanes: D, F or J, K; 2 lanes: F, J); Space, P or Esc
+  pause. The canvases are decorative (`aria-hidden`); the HUD (Skor, Kombo, Ketepatan, the "Semangat" `role="meter"` with
+  a low mark), the karaoke line (the current syllable highlighted AND underlined; lyrics on / off) and a polite live
+  region (start, sections, combo milestones 10 / 25 / 50 / 75 / 100 / 150, "Semangat menurun!", pause, the end) carry the
+  information. **Mode dengar**: one big button (also Enter), tap on the strong beats with the kendang; the suling carries
+  the melody louder; never ends early.
+- **Screens**: select (provinces: Jawa Tengah with its song, four "Lagu segera hadir" cards that are not controls;
+  `?provinsi=` of a province without a song shows a note; the difficulty; "Tampilkan lirik"; "Mode dengar"; the
+  calibration; the local best; "Mulai main", "Cara bermain", "Tentang lagu"); tutorial (Lihat jalur, Ketuk saat pas,
+  Kalibrasi; `localStorage['games.lagu-daerah.tutorialSeen.v1']`); HUD; pause (with "Pilih lagu"); the countdown; end
+  (stars, Skor, Ketepatan, Kombo terbaik, Pas / Bagus / Meleset, the local best `localStorage['games.lagu-daerah.best.v1']`
+  per song and mode, never for a failed song; "Main lagi", "Pilih lagu", "Tentang lagu" and the "Tentang lagu" card with
+  the curator mark). Settings `localStorage['games.lagu-daerah.settings.v1']` (province, song, difficulty, lyrics, Mode
+  dengar, `offsetMs`). Every storage access in try/catch.
+- **Sound** (`sound.ts`, `use-lagu-sound.ts`, the Phase 21 engine): a tap plays the note's pitch in its lane's instrument
+  (the player plays the melody); a soft suling guide plays every sung note and fades out when the player hits it (a
+  missed note is still heard); kendang dang / tak on beats 1 / 3, soft claps on 2 and 4, four taks of count-in, a gong at
+  every section's end, a cheer (finished) or two falling bonang notes ("Coba lagi"). New sounds in `lib/audio/core.ts`:
+  `gambang` (a wooden bar: partials 1, 3.93, 9.2, a padded knock), `suling` (a bamboo flute: sine with 2nd / 3rd
+  harmonic, breath noise, a chiff, a late vibrato), `clap`. `planSounds` is the one planner for live scheduling and the
+  offline cue sheet (`roundCueSheet`).
+- **Links**: `/main` card after Engklek; `lagu-daerah` in `JELAJAH_GAMES` (`GAME_LINK_PROVINCES` empty: no village spot)
+  and `PROVINCE_GAMES` (`provinsi=`); `LINK_ONLY_PROVINCES['lagu-daerah'] = ['jawa-tengah']`: the Jawa Tengah village's
+  2d tier and its screen-reader list carry "Lagu Daerah: Main Lagu Daerah" (`<Link prefetch={false}>`, no prefetch;
+  `from=jelajah-jawa-tengah` gives "Kembali ke desa"); the 3D scene has no spot or prompt. The intro bumper shows seven
+  game buttons (two columns on phones with the last spanning both, three columns from `md` with the last spanning the
+  row, one row from `xl`); the game scene uses `SceneLayout quick` and settles within about 0.45 s (`QUICK_SETTLE_S`).
+- **Debug**: `?debug=1` shows fps and the clock source and exposes `window.__nlLagu` (`state()`, `chart()`,
+  `autoplay(on, 'touch' | 'mouse' | 'keyboard' | 'perfect')`, `tap(lane)`, `clock()`, `fps()`, `layout()`, `hits()`,
+  `renderWav('hits'?)`).
+- **Measured** (Phase 42, production builds, headless Chrome + SwiftShader, CPU 4×, overlays hidden): a Sedang song by
+  the typical player 21.5 fps portrait 390x844 dpr 2, 19.6 landscape 844x390, 10.7 desktop 1440x900 (Engklek in the same
+  session 21.4 / 19.3 / 10.5; with full-size stage and highway layers it was 18.2 / 15.8 / 8.7). JS: `/main/lagu-daerah`
+  317.4 KB gzip, 71.4 KB beyond `/main` (+ the shared audio runtime while sound is on); the other pages +0.1 to +1.2 KB.
+  Offline round WAV (77.8 s, 266 cues): peak −4.5 dBFS, 0 clipped samples, at most 10 voices (cap 24); a perfect Sulit
+  round's 147 hit onsets all found, mean +8.5 ms and at most +19.8 ms after the chart times (the onset detector's own
+  bias on single notes is +0.3 to +8.5 ms; the cues sit exactly on the chart times). The bumper's game scene settles in
+  377 to 577 ms (`main`: about 1,030 ms). Real phones not measured yet: use `?debug=1`.
 
 ## Brand, navbar and the Jelajah login gate (Phase 18)
 
@@ -2199,6 +2315,22 @@ NP_PROXY_SECRET                # Phase 31, SERVER-ONLY (never NEXT_PUBLIC), read
      costumes now load per province (each game downloads only the costumes it shows), and in Gasing, Congklak and Egrang
      the player wears the costume of the village the game was opened from. Records nothing (item 11). Details in the
      frontend CLAUDE.md "Engklek (Phase 41)".
+   - Lagu Daerah (Phase 42): the seventh self-hosted game, `/main/lagu-daerah` (public, listed on `/main`), a rhythm game
+     on regional songs played with gamelan: notes fall down lanes themed as instruments (gambang, bonang, saron, siter)
+     and the player taps them on the hit line ("Pas!" / "Bagus" / "Meleset"); each tap plays the note in its lane's
+     instrument, so the player plays the melody, and a soft suling sings every note the player misses. Mudah (2 lanes),
+     Sedang (3), Sulit (4 lanes and held notes), and "Mode dengar" (one big button, tap on the beat, a live region for
+     screen readers); a "Semangat" meter (the audience) ends Sedang and Sulit when it empties ("Coba lagi"); a karaoke
+     line; a tap-along calibration per device (touch +30 ms until calibrated, as Egrang Batok). Songs are DATA: a song
+     file in not angka (`nusantara-play-fe/lib/games/lagu-daerah/songs/`), validated by a schema; the content team
+     submits songs as text following `nusantara-play-fe/docs/lagu-daerah/FORMAT.md` (Indonesian, with a rights / origin /
+     melody-check checklist). **Song rights rule (owner)**: only songs the project has cleared go into the game; Phase 42
+     has exactly one, "Cublak-Cublak Suweng" (Jawa Tengah, traditional, often attributed to Sunan Giri: stated as an
+     attribution, never as a fact), whose melody was written from memory and is marked "melodi perlu dicek oleh
+     pemusik/kurator", curator status "menunggu tinjauan". The other four provinces show "Lagu segera hadir" (no title, no
+     melody). No village spot; the Jawa Tengah village lists "Lagu Daerah" as a link on its 2d tier and in its
+     screen-reader list. The intro bumper shows seven game buttons. Engklek's keyboard power also steps with ↑ / ↓ (Enter
+     throws). Records nothing (item 11). Details in the frontend CLAUDE.md "Lagu Daerah (Phase 42)".
 10. Real rewards, part 1 (Phase 15, backend only): `nusantara-play-be/src/modules/rewards/`. `RewardsService` is the
     ONLY code that changes XP and Points. Every change is one transaction: `pg_advisory_xact_lock` per user, server-built
     idempotency keys (`PROVINCE_ENTER:{userId}:{provinsiKode}`, `PROT_VIEW:{userId}:{protId}`,
@@ -2239,6 +2371,9 @@ NP_PROXY_SECRET                # Phase 31, SERVER-ONLY (never NEXT_PUBLIC), read
     Engklek (Phase 41): `localStorage['games.engklek.settings.v1']` (province, difficulty, the "Bantuan waktu" assist),
     `['games.engklek.tutorialSeen.v1']` and `['games.engklek.best.v1']` (best per province and difficulty, never for a
     game with the assist).
+    Lagu Daerah (Phase 42): `localStorage['games.lagu-daerah.settings.v1']` (province, song, difficulty, lyrics on / off,
+    Mode dengar, this device's calibration offset), `['games.lagu-daerah.tutorialSeen.v1']` and
+    `['games.lagu-daerah.best.v1']` (best per song and mode, never for a song that ended early).
     A later phase may add rewards for games, but only through server-verified results
     (item 10: browser-reported results never give Points, and a game result reported by the browser is not proof).
 
@@ -2631,6 +2766,9 @@ Phases must not add lint errors in the files they touch. Counts below are the wh
 - Frontend after Phase 41: unchanged, 32 errors, 61 warnings (none of the 73 new and touched source and test files has a
   problem; the same 50 files as on `main` have problems).
 - Backend after Phase 41: unchanged (only CLAUDE.md and the phase report changed).
+- Frontend after Phase 42: unchanged, 32 errors, 61 warnings (none of the new and touched source and test files has a
+  problem; the same 50 files as on `main` have problems).
+- Backend after Phase 42: unchanged (only CLAUDE.md and the phase report changed).
 - Frontend `pnpm lint`: 44 errors, 87 warnings. Per rule: @typescript-eslint/no-unused-vars 47 (warn), @typescript-eslint/no-explicit-any 39, @next/next/no-img-element 26 (warn), react-hooks/exhaustive-deps 14 (warn), @typescript-eslint/no-empty-object-type 4, react-hooks/set-state-in-effect 1.
 
 ## Decisions log
@@ -3215,6 +3353,22 @@ Phases must not add lint errors in the files they touch. Counts below are the wh
   costumes load per province (plain stays in the core as the placeholder); in Gasing, Congklak and Egrang the player's
   costume follows the village a game was opened from (`provinsi=` or `from=jelajah-<slug>`), from `/main` the defaults
   stay; opponents stay from another province.
+- 2026-12-07: Lagu Daerah (Phase 42): songs are plain data in not angka (1–7, octave dots, `.` rest, `-` hold, `[ ]` a
+  shared beat, `|` bars checked) with syllable-aligned lyrics, validated by a schema; charts are generated from the
+  melody (deterministic; lanes follow the contour, higher → right; per-song hand overrides). Windows ±50 / ±100 / ±150 ms
+  (Pas / Bagus / Meleset); one song clock on the AudioContext's heard time (performance.now() without sound), taps judged
+  at their own timestamp minus the device offset, sounds scheduled on the same clock; pause stops the clock and resume
+  counts three beats and goes on where it stopped. Missed notes are still sung by a soft suling guide. Tuned with a
+  documented simulated player (Sedang median 87 % accuracy, 87 % of songs finished; Sulit 79 %).
+- 2026-12-07: Song rights (owner, fixed): only songs the project has cleared go into the game; Phase 42 has only
+  "Cublak-Cublak Suweng" (Jawa Tengah; traditional, often attributed to Sunan Giri, no living author); no other song, not
+  even as a placeholder. Every song carries title, province, origin, "pencipta: tradisional / NN", the melody's source,
+  who checked it and a curator status; an attribution is never presented as certain. The melody of Cublak-Cublak Suweng
+  was written from memory (no recording or arrangement fetched) and waits for a musician / curator.
+- 2026-12-07: The Gasing / Congklak JS budget is now +19 KB gzip over their pre-Phase-40 size (owner, accepted: both
+  games show two provinces' costumes). The intro bumper's game scene settles within about 0.45 s (seven buttons), so an
+  accessibility check 600 ms in reads the final colours. Engklek's keyboard power also steps with ArrowUp / ArrowDown
+  and Enter throws (the hold-Space cycle stays).
 
 ## Phase workflow
 

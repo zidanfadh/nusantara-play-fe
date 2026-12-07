@@ -26,6 +26,25 @@ export const popVariants: Variants = {
   show: { opacity: 1, scale: 1, transition: { duration: 0.6, ease: EASE } },
 };
 
+/**
+ * Phase 42: a quick entrance for the game scene: everything has its final colours within about 0.45 s of the scene
+ * mounting (the default stagger took ~1.1 s, so an accessibility check 600 ms in could catch the buttons mid-fade).
+ */
+export const QUICK_SETTLE_S = 0.04 * 4 + 0.28;
+const quickScene: Variants = {
+  hidden: { opacity: 0 },
+  show: { opacity: 1, transition: { duration: 0.2, staggerChildren: 0.04, delayChildren: 0 } },
+  exit: { opacity: 0, transition: { duration: 0.25 } },
+};
+const quickItem: Variants = {
+  hidden: { opacity: 0, y: 10 },
+  show: { opacity: 1, y: 0, transition: { duration: 0.28, ease: EASE } },
+};
+const quickPop: Variants = {
+  hidden: { opacity: 0, scale: 0.9 },
+  show: { opacity: 1, scale: 1, transition: { duration: 0.28, ease: EASE } },
+};
+
 /** Reduced motion (set by JelajahBumper): opacity only, shorter fades, no stagger. */
 export const BumperReducedMotion = createContext(false);
 
@@ -34,10 +53,11 @@ const fadeOnly: Variants = {
   show: { opacity: 1, transition: { duration: 0.3 } },
 };
 
-/** The item and pop variants, or plain fades with reduced motion. */
-export function useSceneVariants() {
+/** The item and pop variants, or plain fades with reduced motion (Phase 42: or the quick ones). */
+export function useSceneVariants(quick = false) {
   const reduced = useContext(BumperReducedMotion);
-  return reduced ? { item: fadeOnly, pop: fadeOnly } : { item: itemVariants, pop: popVariants };
+  if (reduced) return { item: fadeOnly, pop: fadeOnly };
+  return quick ? { item: quickItem, pop: quickPop } : { item: itemVariants, pop: popVariants };
 }
 
 interface SceneLayoutProps {
@@ -54,6 +74,8 @@ interface SceneLayoutProps {
    * taller than the screen at 844x390 and 740x360); taller screens are unchanged.
    */
   dense?: boolean;
+  /** Phase 42: settle within about 0.45 s (QUICK_SETTLE_S): the game scene. */
+  quick?: boolean;
 }
 
 /** Short-screen classes of a dense scene (literal strings, so Tailwind generates them). */
@@ -64,12 +86,12 @@ const DENSE = {
   children: '[@media(max-height:500px)]:mt-3',
 } as const;
 
-export function SceneLayout({ kicker, title, text, visual, children, dense = false }: SceneLayoutProps) {
+export function SceneLayout({ kicker, title, text, visual, children, dense = false, quick = false }: SceneLayoutProps) {
   const short = (part: keyof typeof DENSE) => (dense ? DENSE[part] : '');
-  const { item, pop } = useSceneVariants();
+  const { item, pop } = useSceneVariants(quick);
   return (
     <motion.div
-      variants={sceneVariants}
+      variants={quick ? quickScene : sceneVariants}
       initial="hidden"
       animate="show"
       exit="exit"

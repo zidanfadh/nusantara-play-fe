@@ -42,6 +42,11 @@ describe('games record nothing (Phase 17)', () => {
         'lib/games/engklek/engine.ts',
         'components/games/engklek/EngklekPlay.tsx',
         'app/main/engklek/page.tsx',
+        // Phase 42
+        'lib/games/lagu-daerah/engine.ts',
+        'lib/games/lagu-daerah/songs/cublak-cublak-suweng.ts',
+        'components/games/lagu-daerah/LaguPlay.tsx',
+        'app/main/lagu-daerah/page.tsx',
       ]),
     );
   });
@@ -62,7 +67,9 @@ describe('games record nothing (Phase 17)', () => {
     const galasin = ['engine', 'guards', 'rules', 'texts', 'types', 'random', 'sim-player'].map((n) => `lib/games/galasin/${n}.ts`);
     // Phase 41
     const engklek = ['engine', 'court', 'rules', 'texts', 'types', 'random', 'sim-player', 'layout', 'sound'].map((n) => `lib/games/engklek/${n}.ts`);
-    for (const f of [...congklak, ...gasing, ...dapur, ...galasin, ...engklek]) {
+    // Phase 42
+    const lagu = ['engine', 'chart', 'clock', 'calibration', 'notangka', 'schema', 'submission', 'rules', 'texts', 'types', 'random', 'sim-player', 'layout', 'sound', 'songs/index', 'songs/cublak-cublak-suweng'].map((n) => `lib/games/lagu-daerah/${n}.ts`);
+    for (const f of [...congklak, ...gasing, ...dapur, ...galasin, ...engklek, ...lagu]) {
       const src = readFileSync(join(root, f), 'utf8');
       expect(src, f).not.toMatch(/from\s+['"]react['"]|localStorage|document\.|window\./);
     }

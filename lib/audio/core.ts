@@ -61,7 +61,11 @@ export type SoundId =
   | 'gacuk'
   | 'slide'
   | 'plok'
-  | 'aduh';
+  | 'aduh'
+  // Phase 42 (lagu daerah)
+  | 'gambang'
+  | 'suling'
+  | 'clap';
 
 /**
  * A sound and its parameters: `hz` pitch, `notes` chord or arpeggio (Hz), `len` length in seconds (beds,
@@ -917,6 +921,56 @@ export function soundCore() {
     filter(out, sr, 'lowpass', 2200, 0.7);
     return finish([out], sr, 0.05);
   }
+  /**
+   * Phase 42: gambang, a wooden-bar xylophone: a warm fundamental and two short wooden partials (about 3.9 and 9.2 times
+   * the pitch, as a tuned wooden bar has), a soft padded-mallet knock, no ringing metal. Short (under a second).
+   */
+  function gambang(sr: number, hz: number, rnd: () => number): Channels {
+    const len = 0.95;
+    const out = samples(sr, len);
+    const ph = rnd() * 6.28;
+    addMode(out, sr, hz, 1, 0.42, 0, 0.0015, ph);
+    addMode(out, sr, hz * 3.93, 0.28, 0.09, 0, 0.0008, ph + 1);
+    addMode(out, sr, hz * 9.2, 0.07, 0.035, 0, 0.0006, ph + 2);
+    const knock = burst(sr, rnd, 0.025, 900, 0.9, 0.005);
+    mix(out, knock, 0.22);
+    filter(out, sr, 'lowpass', 5200);
+    return finish([out], sr, 0.08);
+  }
+
+  /**
+   * Phase 42: suling, a bamboo flute (the guide voice that carries the melody softly): a sine with a little 2nd and 3rd
+   * harmonic, a breathy noise band around the pitch, a soft "chiff" at the start and a gentle vibrato that sets in after
+   * a quarter of a second. `len` seconds (the cue cuts it to the note with `dur`).
+   */
+  function suling(sr: number, hz: number, len: number, rnd: () => number): Channels {
+    const env = swell(len, 0.05, Math.min(0.18, len * 0.3));
+    const vib = (t: number) => 1 + 0.006 * Math.min(1, Math.max(0, (t - 0.25) / 0.3)) * Math.sin(2 * Math.PI * 5.2 * t);
+    const out = glide(sr, len, (t) => hz * vib(t), env);
+    mix(out, glide(sr, len, (t) => 2 * hz * vib(t), env), 0.16);
+    mix(out, glide(sr, len, (t) => 3 * hz * vib(t), env), 0.06);
+    const breath = noise(out.length, rnd);
+    filter(breath, sr, 'bandpass', hz * 2, 2.2);
+    shape(breath, sr, env);
+    mix(out, breath, 0.09);
+    const chiff = burst(sr, rnd, 0.06, hz * 3, 1.4, 0.015);
+    mix(out, chiff, 0.12);
+    filter(out, sr, 'lowpass', 4800);
+    return finish([out], sr, 0.05);
+  }
+
+  /** Phase 42: the audience's clap on the beat: a few hands, slightly apart in time and colour. */
+  function clap(sr: number, rnd: () => number): Channels {
+    const len = 0.2;
+    const chs: Channels = [samples(sr, len), samples(sr, len)];
+    for (let k = 0; k < 4; k += 1) {
+      const at = rnd() * 0.018;
+      const hand = burst(sr, rnd, 0.07, 1100 + rnd() * 900, 1.1, 0.011);
+      mix(chs[k % 2], hand, 0.6, at, sr);
+      mix(chs[(k + 1) % 2], hand, 0.3, at, sr);
+    }
+    return finish(chs, sr, 0.04);
+  }
   function rateFor(id: SoundId, base: number): number {
     return id === 'pad' || id === 'drone' || id === 'gong' || id === 'wind' || id === 'gust' || id === 'swell' || id === 'gasing' || id === 'murmur' || id === 'bubble' ? base / 2 : base;
   }
@@ -1010,6 +1064,12 @@ export function soundCore() {
         return plok(sr, ref.v || 0, rnd);
       case 'aduh':
         return aduh(sr);
+      case 'gambang':
+        return gambang(sr, hz, rnd);
+      case 'suling':
+        return suling(sr, hz, ref.len || 1.2, rnd);
+      case 'clap':
+        return clap(sr, rnd);
       default:
         return tick(sr);
     }

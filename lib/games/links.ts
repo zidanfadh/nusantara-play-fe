@@ -9,12 +9,12 @@
  * Pure TypeScript, no React, no network (games record nothing).
  */
 
-export type JelajahGame = 'congklak' | 'gasing' | 'egrang' | 'dapur-rasa' | 'galasin' | 'engklek';
+export type JelajahGame = 'congklak' | 'gasing' | 'egrang' | 'dapur-rasa' | 'galasin' | 'engklek' | 'lagu-daerah';
 
 /** Phase 23: egrang has two variants; a pavilion names its variant and the link preselects it (`?varian=`). */
 export type GameVariant = 'bambu' | 'batok';
 
-export const JELAJAH_GAMES: readonly JelajahGame[] = ['congklak', 'gasing', 'egrang', 'dapur-rasa', 'galasin', 'engklek'];
+export const JELAJAH_GAMES: readonly JelajahGame[] = ['congklak', 'gasing', 'egrang', 'dapur-rasa', 'galasin', 'engklek', 'lagu-daerah'];
 
 export const GAME_PATHS: Readonly<Record<JelajahGame, string>> = {
   congklak: '/main/congklak',
@@ -23,6 +23,7 @@ export const GAME_PATHS: Readonly<Record<JelajahGame, string>> = {
   'dapur-rasa': '/main/dapur-rasa',
   galasin: '/main/galasin',
   engklek: '/main/engklek',
+  'lagu-daerah': '/main/lagu-daerah',
 };
 
 /** Neutral texts of a game pavilion: no claim about where a game comes from. */
@@ -51,6 +52,10 @@ export const GAME_TEXTS: Readonly<Record<JelajahGame, { play: string; descriptio
     play: 'Main Engklek',
     description: 'Lempar gacuk ke kotak, lalu melompat dengan satu atau dua kaki sampai gunung dan kembali, langsung di browser.',
   },
+  'lagu-daerah': {
+    play: 'Main Lagu Daerah',
+    description: 'Mainkan lagu daerah dengan gamelan: ketuk jalur saat nada tiba di garis, langsung di browser.',
+  },
 };
 
 /**
@@ -75,6 +80,8 @@ export const GAME_SPOT_TITLES: Readonly<Partial<Record<JelajahGame, string>>> = 
   'dapur-rasa': 'Warung Dapur Rasa',
   galasin: 'Lapangan Galasin',
   engklek: 'Lapangan Engklek',
+  // Phase 42: no spot in the village; the title of the link-only entry (2d tier, screen-reader list)
+  'lagu-daerah': 'Lagu Daerah',
 };
 
 /** Shown in provinces that have PROT but no playable game yet (a sign in the scene, a card on the 2d tier). */
@@ -92,10 +99,26 @@ export const GAME_LINK_PROVINCES: Readonly<Record<JelajahGame, readonly string[]
   galasin: ['aceh', 'sumatera-selatan', 'kepulauan-riau', 'jawa-tengah', 'sulawesi-selatan'],
   // Phase 41: the villages with a validated area for a "Lapangan Engklek" (chalk court).
   engklek: ['aceh', 'sumatera-selatan', 'kepulauan-riau', 'jawa-tengah', 'sulawesi-selatan'],
+  // Phase 42: no village has a Lagu Daerah spot (only one song); see LINK_ONLY_PROVINCES.
+  'lagu-daerah': [],
 };
 
+/**
+ * Phase 42: games a village lists as a plain LINK (its 2d tier's cards and the screen-reader list; no spot in the 3D
+ * scene, no prompt): Lagu Daerah in Jawa Tengah, the province of its only song. Both lists render `<Link
+ * prefetch={false}>`, so the entry costs no prefetch. `from=jelajah-<slug>` of these villages gives "Kembali ke desa".
+ */
+export const LINK_ONLY_PROVINCES: Readonly<Partial<Record<JelajahGame, readonly string[]>>> = {
+  'lagu-daerah': ['jawa-tengah'],
+};
+
+/** Phase 42: the link-only games of a village (in JELAJAH_GAMES order). */
+export function linkOnlyGames(slug: string): JelajahGame[] {
+  return JELAJAH_GAMES.filter((g) => LINK_ONLY_PROVINCES[g]?.includes(slug));
+}
+
 /** Phase 40: games whose link carries the village's province (`?provinsi=`): the game is set in that province. */
-export const PROVINCE_GAMES: readonly JelajahGame[] = ['dapur-rasa', 'galasin', 'engklek'];
+export const PROVINCE_GAMES: readonly JelajahGame[] = ['dapur-rasa', 'galasin', 'engklek', 'lagu-daerah'];
 
 export interface BackLink {
   href: string;
@@ -130,6 +153,6 @@ export function backLinkFor(from: string | null | undefined, game: JelajahGame):
   if (!from) return null;
   if (from === 'jelajah') return { href: '/jelajah', label: 'Kembali ke peta' };
   const m = /^jelajah-([a-z0-9-]+)$/.exec(from);
-  if (m && GAME_LINK_PROVINCES[game].includes(m[1])) return { href: `/jelajah/${m[1]}`, label: 'Kembali ke desa' };
+  if (m && (GAME_LINK_PROVINCES[game].includes(m[1]) || LINK_ONLY_PROVINCES[game]?.includes(m[1]))) return { href: `/jelajah/${m[1]}`, label: 'Kembali ke desa' };
   return null;
 }

@@ -7,6 +7,7 @@ import { CommunityScene } from '@/components/jelajah/bumper/CommunityScene';
 import { GAME_SCENE_TEXT, GameScene } from '@/components/jelajah/bumper/GameScene';
 import { ProtScene } from '@/components/jelajah/bumper/ProtScene';
 import { StartScene } from '@/components/jelajah/bumper/StartScene';
+import { QUICK_SETTLE_S } from '@/components/jelajah/bumper/SceneLayout';
 import { SIMULATION_LABEL } from '@/components/jelajah/RewardHud';
 import { SITE_NAME } from '@/lib/brand';
 import { protSceneData } from '@/lib/jelajah/bumper/scene-data';
@@ -31,13 +32,16 @@ describe('bumper scenes (Phase 16)', () => {
   it('game scene: a short line and one button per hosted game (Phase 17; Phase 23 all games)', () => {
     // Phase 17: no longer "Segera hadir"; Phase 23: Main Congklak, Main Gasing and Main Egrang side by side.
     // Phase 39: Main Dapur Rasa too.
-    expect(GAME_SCENE_TEXT).toBe('Main congklak, gasing, egrang, Dapur Rasa, Galasin, dan engklek langsung di sini, tanpa masuk akun.');
+    expect(GAME_SCENE_TEXT).toBe('Main congklak, gasing, egrang, Dapur Rasa, Galasin, engklek, dan Lagu Daerah langsung di sini, tanpa masuk akun.');
     const html = renderToStaticMarkup(<GameScene onPlay={() => {}} />);
     expect(html).toContain(GAME_SCENE_TEXT);
-    for (const label of ['Main Congklak', 'Main Gasing', 'Main Egrang', 'Main Dapur Rasa', 'Main Galasin', 'Main Engklek']) expect(html).toContain(label);
-    for (const g of ['congklak', 'gasing', 'egrang', 'dapur-rasa', 'galasin', 'engklek']) expect(html).toContain(`data-testid="bumper-play-${g}"`);
-    expect(html.match(/data-bumper-action/g)).toHaveLength(6);
-    expect(html).toContain('sm:flex-row');
+    for (const label of ['Main Congklak', 'Main Gasing', 'Main Egrang', 'Main Dapur Rasa', 'Main Galasin', 'Main Engklek', 'Main Lagu Daerah']) expect(html).toContain(label);
+    for (const g of ['congklak', 'gasing', 'egrang', 'dapur-rasa', 'galasin', 'engklek', 'lagu-daerah']) expect(html).toContain(`data-testid="bumper-play-${g}"`);
+    expect(html.match(/data-bumper-action/g)).toHaveLength(7);
+    // Phase 42: two columns on phones, three from md (3 + 3 + 1), one row from xl
+    expect(html).toContain('md:grid-cols-3');
+    expect(html).toContain('xl:flex-nowrap');
+    expect(QUICK_SETTLE_S).toBeLessThanOrEqual(0.5);
     expect(html).not.toContain('Segera hadir');
   });
 

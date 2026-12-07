@@ -7,7 +7,8 @@
  * "Ambil" appearing between them when the gacuk is to be picked up.
  *
  * Throwing: drag back from anywhere on the court while aiming (slingshot: the pull's direction and length set the way
- * and the power) and release; or the keyboard: arrows aim, hold Space for power (it rises and falls), release throws.
+ * and the power) and release; or the keyboard: ← → aim, hold Space for power (it rises and falls), release throws;
+ * Phase 42: or ↑ ↓ set the power step by step (KEY_POWER_STEP) and Enter throws.
  * Hopping: the buttons, or A / 1 = 1 KAKI, S / 2 = 2 KAKI, Space = Ambil. P / Esc pause; a hidden tab pauses; the
  * tutorial and the sheets pause. A polite live region announces the target, the throw's result, every row with what the
  * next row needs, the Meleset count and the cleared boxes.
@@ -43,6 +44,8 @@ const MAX_ANGLE = 1.1;
 /** Keyboard: one arrow press turns the aim by this (rad); holding Space runs the power up and down in this many s. */
 const KEY_TURN = 0.025;
 const POWER_PERIOD = 2.4;
+/** Phase 42: ArrowUp / ArrowDown change the power by this step (Enter throws with it); the Space cycle stays. */
+export const KEY_POWER_STEP = 0.05;
 /** A drag shorter than this (px) is not a throw. */
 const MIN_PULL = 12;
 
@@ -474,11 +477,25 @@ export function EngklekPlay({ settings, seed, character, reducedMotion, debug, d
       const phase = phaseRef.current;
       const aim = aimRef.current;
       if (phase === 'aim' || phase === 'sawahAim') {
-        if (e.key === 'ArrowLeft' || e.key === 'ArrowUp' || e.key === 'ArrowRight' || e.key === 'ArrowDown') {
+        if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
           e.preventDefault();
-          const dir = e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 1;
+          const dir = e.key === 'ArrowLeft' ? -1 : 1;
           aim.angle = Math.max(-MAX_ANGLE, Math.min(MAX_ANGLE, aim.angle + dir * KEY_TURN));
           aim.active = true;
+          return;
+        }
+        // Phase 42: the power step by step (the guide shows it); Enter throws with it
+        if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && !aim.charging) {
+          e.preventDefault();
+          aim.power = Math.round(Math.max(0, Math.min(1, aim.power + (e.key === 'ArrowUp' ? 1 : -1) * KEY_POWER_STEP)) * 100) / 100;
+          aim.pull = null;
+          aim.active = true;
+          sound.current?.unlock();
+          return;
+        }
+        if (e.key === 'Enter' && !aim.charging && aim.active && !(e.target as HTMLElement | null)?.closest('button, a')) {
+          e.preventDefault();
+          if (!e.repeat) release();
           return;
         }
         if (e.key === ' ') {
@@ -627,7 +644,7 @@ export function EngklekPlay({ settings, seed, character, reducedMotion, debug, d
           role="application"
           tabIndex={aiming && !paused ? 0 : -1}
           aria-label={UI.aimArea(hud.target, hud.phase === 'sawahAim')}
-          aria-keyshortcuts="ArrowLeft ArrowRight Space"
+          aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Enter Space"
           aria-disabled={!aiming}
           className={`absolute inset-0 rounded-xl focus:outline-none focus-visible:ring-4 focus-visible:ring-inset focus-visible:ring-ring ${aiming ? 'cursor-grab active:cursor-grabbing' : ''}`}
           onPointerDown={onPointerDown}
