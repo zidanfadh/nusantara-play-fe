@@ -1,0 +1,30 @@
+Judul: Cublak-Cublak Suweng
+Provinsi: Jawa Tengah
+Nada dasar: Do = C
+Birama: 4/4
+Tempo: 96
+Pencipta: Tradisional / NN
+Dikaitkan dengan: Sering dikaitkan dengan Sunan Giri; hal ini belum dapat dipastikan.
+Asal: Lagu dolanan (lagu permainan anak) berbahasa Jawa. Lagu ini dinyanyikan saat bermain cublak-cublak suweng: satu anak membungkuk, anak-anak lain menaruh telapak tangan di punggungnya, lalu sebuah kerikil (suweng) diedarkan dan disembunyikan di salah satu tangan.
+Makna: Secara harfiah lagu ini bercerita tentang suweng (anting) yang disembunyikan lalu dicari. Sebagian orang menafsirkannya sebagai nasihat bahwa harta yang sejati dicari dengan hati yang bersih, bukan dengan hawa nafsu.
+Sumber melodi: Not angka pianika yang dimuat Tribun Jateng ("Pianika Lagu Dolanan Jawa, Not Angka Cublak Cublak Suweng", 29 Juni 2023), dicocokkan dengan versi yang sama di Portal Pati (Pikiran Rakyat); ditulis ulang ke format ini oleh tim pengembang. Titik tahan diubah menjadi "-", 0 menjadi ".", nada rendah 5) dan 6) menjadi .5 dan .6.
+Dicek oleh:
+Hak pakai: Lagu tradisional tanpa pencipta yang masih hidup; disetujui proyek (Fase 42).
+Varian: "pak gempong lera-lere" juga dinyanyikan "pak empo lera-lere"; "suwenge ting gelenter" juga "suwenge teng gelenter"; "ndhelikake" juga ditulis "ndelikake"
+Urutan: Bait, Bait (Ulang 1), Bait (Ulang 2)
+
+[Bait]
+not:   3 | 5 5 2 3 | 1 -
+lirik: Cu-blak cu-blak su-weng,
+not:   2 3 | 2 5 3 2 | 1 -
+lirik: su-we-nge ting ge-len-ter,
+not:   2 3 | 2 5 3 2 | 1 -
+lirik: mam-bu ke-tun-dhung gu-dhel,
+not:   1 .5 | .6 1 2 1 | 1
+lirik: Pak gem-pong le-ra le-re,
+not:   1 1 .5 | .6 1 2 .6 | 1
+lirik: sa-pa nggu-yu ndhe-li-ka-ke.
+not:   5 . 5 | 3 2 1 2 | 3
+lirik: Sir sir pong dhe-le go-song,
+not:   5 . 5 | 3 2 1 2 | 3 - -
+lirik: sir sir pong dhe-le go-song.

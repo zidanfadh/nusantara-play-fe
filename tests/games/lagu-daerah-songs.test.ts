@@ -133,14 +133,17 @@ describe('Lagu Daerah: songs and the rights rule (Phase 42)', () => {
       if (s.meta.attribution) expect(s.meta.attribution).toMatch(/sering dikaitkan|belum dapat dipastikan/i);
     }
     expect(CUBLAK_CUBLAK_SUWENG.meta.attribution).toBe('Sering dikaitkan dengan Sunan Giri; hal ini belum dapat dipastikan.');
-    expect(CUBLAK_CUBLAK_SUWENG.meta.melodySource).toMatch(/ditulis dari ingatan/i);
+    // Phase 43 (A4): the melody comes from the content team's submission (a published not angka), not from memory
+    expect(CUBLAK_CUBLAK_SUWENG.meta.melodySource).toMatch(/^Not angka pianika yang dimuat Tribun Jateng/);
+    expect(CUBLAK_CUBLAK_SUWENG.meta.melodySource).not.toMatch(/ditulis dari ingatan/i);
   });
 
-  it('Cublak-Cublak Suweng compiles: 3 sections of 9 bars, 49 sung notes each, syllables in order', () => {
+  it('Cublak-Cublak Suweng compiles: 3 sections of 14 bars, 49 sung notes each, syllables in order', () => {
     const song = songBySlug('cublak-cublak-suweng')!;
     expect(song.beatsPerBar).toBe(4);
-    expect(song.totalBeats).toBe(3 * 36);
-    expect(song.duration).toBeCloseTo((3 * 36 * 60) / 96, 9);
+    // Phase 43 (A4): 56 beats per verse; each line's pickup completes the previous line's last bar
+    expect(song.totalBeats).toBe(3 * 56);
+    expect(song.duration).toBeCloseTo((3 * 56 * 60) / 96, 9);
     expect(song.sections.map((s) => s.label)).toEqual(['Bait', 'Ulang 1', 'Ulang 2']);
     expect(song.notes.length).toBe(3 * 49);
     expect(song.lines.length).toBe(21);
@@ -153,8 +156,8 @@ describe('Lagu Daerah: songs and the rights rule (Phase 42)', () => {
       expect(n.time).toBeGreaterThanOrEqual(sec.start);
       expect(n.time + n.dur).toBeLessThanOrEqual(sec.end + 1e-9);
     }
-    // the downbeat positions
-    expect(song.notes.slice(0, 6).map((n) => n.inBar)).toEqual([0, 0.5, 1, 1.5, 2, 3]);
+    // the downbeat positions: a one-beat pickup, then a full bar
+    expect(song.notes.slice(0, 6).map((n) => n.inBar)).toEqual([3, 0, 1, 2, 3, 0]);
     expect(songBySlug('lagu-lain')).toBeNull();
   });
 
@@ -176,41 +179,31 @@ describe('Lagu Daerah: songs and the rights rule (Phase 42)', () => {
     expect(() => compileSong(bad)).toThrow(/tidak valid/);
   });
 
-  it('a submission text (FORMAT.md shape) becomes the same song; errors carry the text line numbers', () => {
+  it('the song is the content team\'s submission (Phase 43, A4); errors carry the text line numbers', () => {
     const s = CUBLAK_CUBLAK_SUWENG;
-    const text = [
-      `Judul: ${s.title}`,
-      'Provinsi: Jawa Tengah',
-      'Nada dasar: Do = C',
-      'Birama: 4/4',
-      'Tempo: 96',
-      `Pencipta: ${s.meta.pencipta}`,
-      `Dikaitkan dengan: ${s.meta.attribution}`,
-      `Asal: ${s.meta.origin}`,
-      `Makna: ${s.meta.meaning}`,
-      `Sumber melodi: ${s.meta.melodySource}`,
-      'Dicek oleh: (kosong)',
-      `Hak pakai: ${s.meta.rights}`,
-      'Urutan: Bait, Bait (Ulang 1), Bait (Ulang 2)',
-      '',
-      '[Bait]',
-      ...s.sections[0].lines.flatMap((l) => [`not:   ${l.not}`, `lirik: ${l.lirik}`]),
-    ].join('\n');
+    const text = readFileSync(`${root}docs/lagu-daerah/submissions/cublak-cublak-suweng.txt`, 'utf8');
     const r = parseSubmission(text);
     expect(r.errors).toEqual([]);
     expect(r.source.slug).toBe(s.slug);
     expect(r.source.province).toBe('jawa-tengah');
+    expect([r.source.tempo, r.source.timeSignature, r.source.key]).toEqual([s.tempo, s.timeSignature, s.key]);
+    // melody and lyrics exactly as submitted (never "corrected" by the developers); the source from the file
     expect(r.source.sections).toEqual(s.sections);
     expect(r.source.order).toEqual(s.order);
+    expect(r.source.meta.melodySource).toBe(s.meta.melodySource);
     expect(r.source.meta.curatorStatus).toBe('menunggu tinjauan');
-    expect(r.source.meta.checkedBy).toBeNull();
+    expect(r.source.meta.checkedBy).toBeNull(); // "Dicek oleh" is empty: the melody still waits for a musician
     expect(compileSong(r.source).notes.length).toBe(147);
 
-    const broken = text.replace('| [6 6] [1. 6] [5 6] 5 |', '| [6 6] [1. 6] [5 6] |').replace('Provinsi: Jawa Tengah', 'Provinsi: Jawa Barat') + '\nnot: | 1 2 3 4 |';
+    const lines = text.split(/\r?\n/);
+    const second = lines.findIndex((l, i) => i > lines.findIndex((x) => x.startsWith('not:')) && l.startsWith('not:'));
+    lines[second] = lines[second].replace('| 2 5 3 2 |', '| 2 5 3 |');
+    const broken = lines.join('\n').replace('Provinsi: Jawa Tengah', 'Provinsi: Jawa Barat').trimEnd() + '\nnot: | 1 2 3 4 |';
+    const last = broken.split('\n').length;
     const b = parseSubmission(broken);
-    expect(b.errors.map((e) => e.where)).toEqual(expect.arrayContaining(['baris 18', 'baris 30', 'province']));
-    expect(b.errors.find((e) => e.where === 'baris 18')?.message).toBe('Birama 1 berisi 3 ketukan, seharusnya 4.');
-    expect(b.errors.find((e) => e.where === 'baris 30')?.message).toMatch(/tidak diikuti baris "lirik:"/);
+    expect(b.errors.map((e) => e.where)).toEqual(expect.arrayContaining([`baris ${second + 1}`, `baris ${last}`, 'province']));
+    expect(b.errors.find((e) => e.where === `baris ${second + 1}`)?.message).toBe('Birama 2 berisi 3 ketukan, seharusnya 4.'); // bar 1 is the pickup
+    expect(b.errors.find((e) => e.where === `baris ${last}`)?.message).toMatch(/tidak diikuti baris "lirik:"/);
   });
 
   it('FORMAT.md exists in Indonesian with the worked example, the rights rule and the checklist', () => {

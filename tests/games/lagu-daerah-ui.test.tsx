@@ -78,7 +78,7 @@ describe('Lagu Daerah: sheets and texts (Phase 42)', () => {
     expect(h).toContain('Lagu dolanan');
     expect(h).toContain('Tradisional (NN)');
     expect(h).toContain('Sering dikaitkan dengan Sunan Giri; hal ini belum dapat dipastikan.');
-    expect(h).toContain('Ditulis dari ingatan');
+    expect(h).toContain('Not angka pianika yang dimuat Tribun Jateng');
     expect(h).toContain('Menunggu tinjauan kurator. Melodi perlu dicek oleh pemusik/kurator.');
     expect(h).not.toMatch(/diciptakan oleh Sunan Giri|karya Sunan Giri/i);
   });

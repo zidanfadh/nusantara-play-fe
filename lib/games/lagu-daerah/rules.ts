@@ -52,7 +52,7 @@ export const MODES: Readonly<Record<PlayMode, ModeRules>> = {
     meter: { start: 0.7, pas: 0.03, bagus: 0.018, meleset: 0.085, lepas: 0 },
     canFail: true,
     floor: 0,
-    stars: [60, 82, 91],
+    stars: [60, 83, 92], // Phase 43 (A4 melody): 82 / 91 → 83 / 92 keep the Phase 42 star shares
   },
   sulit: {
     lanes: 4,
@@ -62,7 +62,7 @@ export const MODES: Readonly<Record<PlayMode, ModeRules>> = {
     meter: { start: 0.7, pas: 0.022, bagus: 0.012, meleset: 0.085, lepas: 0.05 },
     canFail: true,
     floor: 0,
-    stars: [55, 72, 83],
+    stars: [58, 74, 85], // Phase 43 (A4 melody): was 55 / 72 / 83
   },
   dengar: {
     lanes: 1,
