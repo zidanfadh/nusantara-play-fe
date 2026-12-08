@@ -25,6 +25,7 @@ import {
 import type { GasingSettings } from '@/lib/games/gasing/settings';
 import { markTutorialSeen, tutorialSeen } from '@/lib/games/gasing/settings';
 import { cueSound } from '@/lib/games/gasing/sound';
+import { useMatchEndSound } from '@/components/games/shared/use-match-end-sound';
 import {
   NAMES,
   NO_DATA_NOTE,
@@ -149,6 +150,8 @@ interface Props {
   onSettings: () => void;
 }
 
+const GASING_END_GROUP = 'gasing-end';
+
 export function GasingArena({ settings, seed, character, costume = PLAYER_PROVINCE, reducedMotion, debug, dialogOpen, onOver, backLink, onRestart, onSettings }: Props) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -168,6 +171,12 @@ export function GasingArena({ settings, seed, character, costume = PLAYER_PROVIN
   const overlayTimer = useRef<number | null>(null);
   const roundButtonRef = useRef<HTMLButtonElement>(null);
   const endHeadingRef = useRef<HTMLHeadingElement>(null);
+  // Phase 43: the gong and the end phrase when the match is decided (the result overlay follows END_OVERLAY_MS later).
+  const endSound = useMatchEndSound(GASING_END_GROUP);
+  const endSoundRef = useRef(endSound);
+  useEffect(() => {
+    endSoundRef.current = endSound;
+  }, [endSound]);
 
   const [ui, setUi] = useState<UiSnapshot | null>(null);
   const [overlay, setOverlay] = useState<'none' | 'round' | 'end'>('none');
@@ -313,6 +322,7 @@ export function GasingArena({ settings, seed, character, costume = PLAYER_PROVIN
         const r = lastResult(m);
         if (r) setMessage(roundResultText(m.round, r.winner, r.reason, r.times));
         cueSound(m.stage === 'match-over' ? 'match' : 'round');
+        if (m.stage === 'match-over') endSoundRef.current.end(m.winner === 'draw' ? 'draw' : m.winner === 0 ? 'win' : 'lose');
         if (overlayTimer.current) window.clearTimeout(overlayTimer.current);
         overlayTimer.current = window.setTimeout(
           () => setOverlay(m.stage === 'match-over' ? 'end' : 'round'),

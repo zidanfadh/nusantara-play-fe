@@ -17,6 +17,7 @@ import { describeMove, playerNames, resultHeading, turnText } from '@/lib/games/
 import { applyMove, type MoveEvent } from '@/lib/games/congklak/engine';
 import { backLinkFor } from '@/lib/games/congklak/from-link';
 import { GameBackLink } from '@/components/games/shared/GameBackLink';
+import { useMatchEndSound } from '@/components/games/shared/use-match-end-sound';
 import { boardGeometry } from '@/lib/games/congklak/layout';
 import { eventDelayMs } from '@/lib/games/congklak/playback';
 import { replayEvent, handAfter } from '@/lib/games/congklak/replay';
@@ -132,6 +133,7 @@ export function CongklakGame() {
   const names = useMemo(() => playerNames(running.mode), [running.mode]);
   const vsComputer = running.mode === 'komputer';
   const isComputer = useCallback((p: Player) => vsComputer && p === 1, [vsComputer]);
+  const { end: playEnd } = useMatchEndSound('congklak-end');
   const instant = running.speed === 'tanpa' || reducedMotion;
   const geometry = useMemo(() => boardGeometry(portrait ? 'vertical' : 'horizontal'), [portrait]);
 
@@ -217,7 +219,11 @@ export function CongklakGame() {
         setMessage(text);
         if (result.state.over) {
           endTimer.current = window.setTimeout(() => {
-            if (token.current === myToken) setPhase('end');
+            if (token.current !== myToken) return;
+            setPhase('end');
+            // Phase 43: the gong and the end phrase with the result card (two players: a decided game = the win phrase).
+            const w = result.state.winner;
+            playEnd(w === 'draw' ? 'draw' : !vsComputer || w === 0 ? 'win' : 'lose');
           }, END_DELAY_MS);
         }
       };
@@ -250,7 +256,7 @@ export function CongklakGame() {
       setView((v) => ({ ...v, captureFlash: [] }));
       step();
     },
-    [instant, names, step, react],
+    [instant, names, step, react, playEnd, vsComputer],
   );
 
   const playPit = useCallback(
