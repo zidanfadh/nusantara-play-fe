@@ -4,7 +4,8 @@
  *
  * - Mudah (2 lanes): notes that start on a strong beat (beat 1 and 3 in 4/4, beat 1 otherwise) or last two beats or
  *   more, at least `minGap` apart.
- * - Sedang (3 lanes): most notes: every note except an off-beat note that repeats the previous note's pitch.
+ * - Sedang (3 lanes): most notes: every note except an off-beat note that repeats the previous note's pitch and
+ *   (Phase 43) an even share of the weak-beat notes (`mostNotes`), so it charts about 75 to 85 % of Sulit's notes.
  * - Sulit (4 lanes): every note; notes of `holdMinBeats` beats or longer become holds (tap, keep pressed, let go).
  * - Mode dengar (1 lane): every strong beat of the song (tap with the kendang), whatever the melody does.
  *
@@ -24,13 +25,44 @@ export function strongBeats(beatsPerBar: number): number[] {
 const onStrongBeat = (n: SongNote, beatsPerBar: number) => strongBeats(beatsPerBar).some((b) => Math.abs(n.inBar - b) < 1e-6);
 const onBeat = (n: SongNote) => Math.abs(n.inBar - Math.round(n.inBar)) < 1e-6;
 
+/** A weak beat: on a beat, not a strong one (beats 2 and 4 in 4/4; 2 and 3 in 3/4). */
+const onWeakBeat = (n: SongNote, beatsPerBar: number) => onBeat(n) && !onStrongBeat(n, beatsPerBar);
+
+/**
+ * Sedang (Phase 43, owner): every note except (a) an off-beat note repeating the previous pitch (Phase 42) and (b) a
+ * deterministic share `weakDrop` of the weak-beat notes, spread evenly through the song by an accumulator. Never two
+ * left-out notes in a row and never the first note of a lyric line (nor the song's first note).
+ */
+export function mostNotes(all: readonly SongNote[], beatsPerBar: number, weakDrop: number): SongNote[] {
+  const out: SongNote[] = [];
+  let acc = 0;
+  let prevDropped = false;
+  all.forEach((n, i) => {
+    const lineStart = i === 0 || all[i - 1].line !== n.line;
+    let drop = false;
+    if (!lineStart && !prevDropped) {
+      if (!onBeat(n) && all[i - 1].rank === n.rank) drop = true;
+      else if (weakDrop > 0 && onWeakBeat(n, beatsPerBar)) {
+        acc += weakDrop;
+        if (acc >= 1 - 1e-9) {
+          acc -= 1;
+          drop = true;
+        }
+      }
+    }
+    if (!drop) out.push(n);
+    prevDropped = drop;
+  });
+  return out;
+}
+
 /** The song notes a mode charts (not used for Mode dengar). */
 export function chartedNotes(song: Song, mode: PlayMode): SongNote[] {
   const rules = MODES[mode];
   const all = song.notes;
   let picked: SongNote[];
   if (rules.density === 'strong') picked = all.filter((n) => onStrongBeat(n, song.beatsPerBar) || n.beats >= 2);
-  else if (rules.density === 'most') picked = all.filter((n, i) => onBeat(n) || i === 0 || all[i - 1].rank !== n.rank);
+  else if (rules.density === 'most') picked = mostNotes(all, song.beatsPerBar, rules.weakDrop);
   else picked = [...all];
   if (rules.minGap > 0) {
     const out: SongNote[] = [];

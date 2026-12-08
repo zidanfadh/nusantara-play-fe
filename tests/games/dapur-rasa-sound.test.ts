@@ -2,7 +2,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { soundCore } from '@/lib/audio/core';
-import { createGame, simulate } from '@/lib/games/dapur-rasa/engine';
+import { createGame, simulate, stationMethods } from '@/lib/games/dapur-rasa/engine';
 import { DIFFICULTY, JAM_SIBUK_SECONDS, ROUND_SECONDS, starsFor } from '@/lib/games/dapur-rasa/rules';
 import { createSimPlayer } from '@/lib/games/dapur-rasa/sim-player';
 import {
@@ -10,6 +10,7 @@ import {
   BEAT_SECONDS,
   JAM_BEAT_SECONDS,
   STOVE_SECONDS,
+  TIME_UP_SECONDS,
   beatSeconds,
   dapurSoundList,
   endPhrase,
@@ -17,6 +18,7 @@ import {
   musicBeat,
   roundCueSheet,
   stoveRef,
+  timeUpSounds,
 } from '@/lib/games/dapur-rasa/sound';
 import { MENUS, PROVINCES } from '@/lib/games/dapur-rasa/texts';
 
@@ -33,12 +35,12 @@ describe('Dapur Rasa sound (Phase 39)', () => {
   });
 
   it('a correct serve rings the bell and coins; a wrong one buzzes softly; burnt puffs', () => {
-    const ok = eventSounds({ type: 'serveOk', seat: 0, dish: 'x', score: { base: 60, bonus: 20, multiplier: 1, tip: 0, total: 80 }, combo: 1, special: false }).map((s) => s.ref.id);
+    const ok = eventSounds({ type: 'serveOk', seat: 0, dish: 'x', score: { base: 60, bonus: 20, multiplier: 1, tip: 0, total: 80 }, combo: 1, special: false, plate: 0 }).map((s) => s.ref.id);
     expect(ok).toEqual(['chime', 'coin']);
-    expect(eventSounds({ type: 'serveOk', seat: 0, dish: 'x', score: { base: 60, bonus: 20, multiplier: 1, tip: 150, total: 230 }, combo: 1, special: true }).map((s) => s.ref.id)).toContain('sparkle');
-    expect(eventSounds({ type: 'serveWrong', seat: 0, dish: 'x', lives: 2 }).map((s) => s.ref.id)).toEqual(['buzz']);
+    expect(eventSounds({ type: 'serveOk', seat: 0, dish: 'x', score: { base: 60, bonus: 20, multiplier: 1, tip: 150, total: 230 }, combo: 1, special: true, plate: 0 }).map((s) => s.ref.id)).toContain('sparkle');
+    expect(eventSounds({ type: 'serveWrong', seat: 0, dish: 'x', lives: 2, plate: 0 }).map((s) => s.ref.id)).toEqual(['buzz']);
     expect(eventSounds({ type: 'burnt', station: 0, component: 'x' }).map((s) => s.ref.id)).toEqual(['puff']);
-    expect(eventSounds({ type: 'add', component: 'x', from: 'tray', index: 4 }).map((s) => s.ref.id)).toEqual(['clink']);
+    expect(eventSounds({ type: 'add', component: 'x', from: 'tray', index: 4, plate: 0 }).map((s) => s.ref.id)).toEqual(['clink']);
     expect(endPhrase(3).map((s) => s.ref.id)).toEqual(['gong', 'saron', 'saron', 'saron']);
     expect(endPhrase(1).map((s) => s.ref.id)).toEqual(['gong', 'bonang', 'bonang']);
   });
@@ -67,7 +69,28 @@ describe('Dapur Rasa sound (Phase 39)', () => {
     for (const c of stoves) expect(c.dur!).toBeLessThanOrEqual(STOVE_SECONDS * 1000);
     const beats = (from: number, to: number) => cues.filter((c) => c.beat?.startsWith('beat') && c.at >= from * 1000 && c.at < to * 1000 && (c.ref?.id === 'dang' || c.ref?.id === 'tak')).length;
     expect(beats(140, 170)).toBeGreaterThan(beats(40, 70));
-    expect(cues.some((c) => c.beat === 'end' && c.ref?.id === 'gong')).toBe(true);
+    // Phase 43: time up = the kentongan and the gong at the end, the phrase TIME_UP_SECONDS later
+    expect(state.over).toBe('time');
+    const end = events.find((e) => e.event.type === 'over')!.t * 1000;
+    expect(cues.filter((c) => c.beat === 'timeUp' && c.ref?.id === 'bamboo')).toHaveLength(3);
+    expect(cues.some((c) => c.beat === 'timeUp' && c.ref?.id === 'gong')).toBe(true);
+    expect(Math.min(...cues.filter((c) => c.beat === 'end').map((c) => c.at))).toBeGreaterThanOrEqual(end + TIME_UP_SECONDS * 1000);
+    expect(cues.some((c) => c.beat === 'end' && c.ref?.id === 'gong')).toBe(false);
+  });
+
+  it.each(PROVINCES)('%s Sulit: the third stove and the two-plate round use listed sounds only (Phase 43)', (p) => {
+    const methods = stationMethods(MENUS[p], 'sulit');
+    const { state, events } = simulate(createGame({ province: p, difficulty: 'sulit', seed: 3 }), createSimPlayer(4, undefined, 2), undefined, true);
+    const keys = new Set(dapurSoundList(methods).map((r) => core.soundKey(r)));
+    const cues = roundCueSheet(events, methods, starsFor(state.score, state.difficulty, state.served.length));
+    for (const c of cues) expect(keys.has(core.soundKey(c.ref!)), core.soundKey(c.ref!)).toBe(true);
+    expect(events.some((e) => e.event.type === 'cookStart' && e.event.station === 2)).toBe(true);
+  });
+
+  it('a round lost on lives keeps the gong in the end phrase (no time-up sounds)', () => {
+    expect(endPhrase(1)[0].ref.id).toBe('gong');
+    expect(endPhrase(1, false).some((x) => x.ref.id === 'gong')).toBe(false);
+    expect(timeUpSounds().map((x) => x.ref.id)).toEqual(['bamboo', 'bamboo', 'bamboo', 'gong']);
   });
 
   it('the page loads the audio engine only with a dynamic import (no audio code in the initial JS)', () => {

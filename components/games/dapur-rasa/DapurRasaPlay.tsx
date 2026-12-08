@@ -11,17 +11,22 @@
  * at the next step. Pauses: the pause button / Space / Esc, a hidden tab, the tutorial, a dialog. Keys: 1..9 trays then
  * stations, arrows choose a customer (focus moves to its button, Enter serves), Enter serves the chosen customer,
  * Backspace empties the plate, Space pauses. Everything important is announced in a polite live region.
+ *
+ * Phase 43 (Sulit): two plates (tap one, or Q / Tab, to choose; trays and stoves fill the chosen one; a tap on a
+ * customer serves it, a drag serves the dragged one) and a third stove (key 0). Shift+Tab is never taken, so the
+ * keyboard can always leave the kitchen. Time up: "Waktu habis!" for 1.2 s (kentongan + gong), then the end screen.
  */
 import { Heart, Pause, Play, RotateCcw, Settings2, Star, Trophy } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FlatCharacter } from '@/components/character/FlatCharacter';
 import type { CharacterChoice } from '@/lib/character/types';
-import { cloneGame, createGame, stepGame, timeLeft } from '@/lib/games/dapur-rasa/engine';
-import { computeLayout, inside, type SceneLayout } from '@/lib/games/dapur-rasa/layout';
-import { LIVES, ROUND_SECONDS, STEP, starsFor } from '@/lib/games/dapur-rasa/rules';
+import { cloneGame, createGame, stationMethods, stepGame, timeLeft } from '@/lib/games/dapur-rasa/engine';
+import { computeLayout, inside, stationKey, type SceneLayout } from '@/lib/games/dapur-rasa/layout';
+import { DIFFICULTY, LIVES, ROUND_SECONDS, STEP, starsFor } from '@/lib/games/dapur-rasa/rules';
+import { TIME_UP_SECONDS } from '@/lib/games/dapur-rasa/sound';
 import { recordBest } from '@/lib/games/dapur-rasa/settings';
 import type { DapurSettings } from '@/lib/games/dapur-rasa/settings';
-import { createSimPlayer } from '@/lib/games/dapur-rasa/sim-player';
+import { createRoundPlayer } from '@/lib/games/dapur-rasa/sim-player';
 import {
   ANNOUNCE,
   END_TEXT,
@@ -80,6 +85,8 @@ interface Props {
   reducedMotion: boolean;
   debug: boolean;
   dialogOpen: boolean;
+  /** Phase 43: told when the round ends (true) or a new one runs (false), for the back link. */
+  onOver?: (over: boolean) => void;
   showTutorial: boolean;
   onTutorialDone: () => void;
   sound: { current: DapurSoundApi | null };
@@ -108,8 +115,10 @@ interface SeatInfo {
 
 const btnReset = 'absolute rounded-xl bg-transparent focus:outline-none focus-visible:ring-4 focus-visible:ring-ring active:bg-black/10';
 
-export function DapurRasaPlay({ settings, seed, character, reducedMotion, debug, dialogOpen, showTutorial, onTutorialDone, sound, title, tools, onRestart, onChangeProvince }: Props) {
+export function DapurRasaPlay({ settings, seed, character, reducedMotion, debug, dialogOpen, onOver, showTutorial, onTutorialDone, sound, title, tools, onRestart, onChangeProvince }: Props) {
   const menu = MENUS[settings.province];
+  const methods = useMemo(() => stationMethods(menu, settings.difficulty), [menu, settings.difficulty]);
+  const plateCount = DIFFICULTY[settings.difficulty].plates;
   const wrapRef = useRef<HTMLDivElement>(null);
   const bgRef = useRef<HTMLCanvasElement>(null);
   const liveRef = useRef<HTMLCanvasElement>(null);
@@ -117,20 +126,25 @@ export function DapurRasaPlay({ settings, seed, character, reducedMotion, debug,
   const seatBtnRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const queueRef = useRef<Input[]>([]);
   const gameRef = useRef<GameState | null>(null);
-  const dragRef = useRef<{ id: number; x0: number; y0: number; x: number; y: number; moving: boolean } | null>(null);
+  const dragRef = useRef<{ id: number; plate: number; x0: number; y0: number; x: number; y: number; moving: boolean } | null>(null);
   const selectedRef = useRef<number | null>(null);
 
   const [layout, setLayout] = useState<SceneLayout | null>(null);
   const [hud, setHud] = useState<Hud>({ score: 0, clock: formatClock(ROUND_SECONDS), lives: LIVES, combo: 0, jamSibuk: false });
   const [seats, setSeats] = useState<(SeatInfo | null)[]>([null, null, null]);
-  const [stations, setStations] = useState<string[]>(() => menu.stations.map(() => 'idle'));
-  const [plate, setPlate] = useState<string[]>([]);
+  const [stations, setStations] = useState<string[]>(() => methods.map(() => 'idle'));
+  const [plates, setPlates] = useState<string[][]>(() => Array.from({ length: plateCount }, () => []));
+  const [active, setActive] = useState(0);
   const [selected, setSelected] = useState<number | null>(null);
   const [userPaused, setUserPaused] = useState(false);
   const [tutorialOpen, setTutorialOpen] = useState(showTutorial);
   const [announcement, setAnnouncement] = useState('');
   const [banner, setBanner] = useState<string | null>(null);
+  const [timeUp, setTimeUp] = useState(false);
   const [result, setResult] = useState<RoundResult | null>(null);
+  useEffect(() => {
+    onOver?.(!!result);
+  }, [result, onOver]);
 
   const paused = userPaused || tutorialOpen || dialogOpen || !!result;
   const pausedRef = useRef(paused);
@@ -165,7 +179,8 @@ export function DapurRasaPlay({ settings, seed, character, reducedMotion, debug,
     gameRef.current = s;
     const art = createLiveArt();
     const fx = createEffects(reducedRef.current);
-    let L = computeLayout(1, 1, menu.trays.length, menu.stations.length);
+    let L = computeLayout(1, 1, menu.trays.length, methods.length, plateCount);
+    let timeUpTimer = 0;
     let dpr = 1;
     /** Phase 40: the live layer's own ratio (liveRatio). */
     let liveDpr = 1;
@@ -179,24 +194,28 @@ export function DapurRasaPlay({ settings, seed, character, reducedMotion, debug,
     const drawStatic = () => {
       bctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       bctx.clearRect(0, 0, L.w, L.h);
-      drawWarung(bctx, menu, L, dark, settings.province);
+      drawWarung(bctx, menu, L, dark, settings.province, methods);
     };
     const resize = () => {
       const r = wrap.getBoundingClientRect();
       dpr = Math.min(DPR_CAP, window.devicePixelRatio || 1);
-      L = computeLayout(Math.max(1, Math.round(r.width)), Math.max(1, Math.round(r.height)), menu.trays.length, menu.stations.length);
+      L = computeLayout(Math.max(1, Math.round(r.width)), Math.max(1, Math.round(r.height)), menu.trays.length, methods.length, plateCount);
       bg.width = Math.round(L.w * dpr);
       bg.height = Math.round(L.h * dpr);
       liveDpr = liveRatio(L.w, L.h, dpr, capMp);
       live.width = Math.round(L.w * liveDpr);
       live.height = Math.round(L.h * liveDpr);
-      art.plate = null;
+      art.plates = [];
       for (const l of art.looks.values()) l.ticket = null;
       drawStatic();
       setLayout(L);
     };
     resize();
-    const ro = new ResizeObserver(resize);
+    // Phase 43: while the page leaves, the wrapper collapses for a moment; a layout that small would draw negative sizes
+    const ro = new ResizeObserver(() => {
+      const r = wrap.getBoundingClientRect();
+      if (r.width >= 64 && r.height >= 64) resize();
+    });
     ro.observe(wrap);
     const mo = new MutationObserver(() => {
       const d = isDarkTheme();
@@ -221,14 +240,23 @@ export function DapurRasaPlay({ settings, seed, character, reducedMotion, debug,
           say(ANNOUNCE.arrive(e.seat, dishName(menu.province, e.customer.dish), recipeText(menu.province, e.customer.dish), e.customer.special, e.customer.costume !== menu.province));
           break;
         case 'add': {
+          const p = L.plates[e.plate] ?? L.plate;
+          popAt(fx, p.x + p.w / 2, p.y + p.h / 2, undefined, e.plate);
+          say(ANNOUNCE.add(componentName(menu.province, e.component), s.plates[e.plate].length, s.plates.length > 1 ? e.plate : undefined));
+          break;
+        }
+        case 'plate':
+          say(ANNOUNCE.plate(e.plate, s.plates[e.plate].map((c) => componentName(menu.province, c)).join(', ')));
+          break;
+        case 'lifeBack': {
           const p = L.plate;
-          popAt(fx, p.x + p.w / 2, p.y + p.h / 2);
-          say(ANNOUNCE.add(componentName(menu.province, e.component), s.plate.length));
+          floatText(fx, p.x + p.w / 2, p.y - 8, FEEDBACK.lifeBack, '#FF9C8A');
+          say(ANNOUNCE.lifeBack(DIFFICULTY[s.difficulty].lifeBack ?? 0, e.lives));
           break;
         }
         case 'refused': {
           const text = FEEDBACK[e.reason];
-          const r = e.reason === 'notReady' ? L.stations[e.index] : e.reason === 'empty' ? L.plate : e.reason === 'stationBusy' ? L.trays[e.index] : L.plate;
+          const r = e.reason === 'notReady' ? L.stations[e.index] : e.reason === 'stationBusy' ? L.trays[e.index] : (L.plates[s.active] ?? L.plate);
           if (r) floatText(fx, r.x + r.w / 2, r.y + 10, text, '#FEF3E2');
           say(text);
           break;
@@ -279,8 +307,18 @@ export function DapurRasaPlay({ settings, seed, character, reducedMotion, debug,
         case 'over': {
           const stars = starsFor(s.score, s.difficulty, s.served.length);
           const best = recordBest(s.province, s.difficulty, s.score);
-          setResult({ reason: e.reason, score: s.score, served: [...s.served], bestCombo: s.bestCombo, stars, best: best.best, isNew: best.isNew });
-          say(`${overTitle(e.reason)} ${endSummary(s.served.length, s.score, s.bestCombo)}`);
+          const show = () => {
+            setTimeUp(false);
+            setResult({ reason: e.reason, score: s.score, served: [...s.served], bestCombo: s.bestCombo, stars, best: best.best, isNew: best.isNew });
+            say(`${overTitle(e.reason)} ${endSummary(s.served.length, s.score, s.bestCombo)}`);
+          };
+          if (e.reason === 'time') {
+            // Phase 43: "Waktu habis!" for 1.2 s (the kentongan and the gong), then the end screen
+            setBanner(null);
+            setTimeUp(true);
+            say(UI.timeUp);
+            timeUpTimer = window.setTimeout(show, TIME_UP_SECONDS * 1000);
+          } else show();
           break;
         }
         case 'vacated':
@@ -293,6 +331,7 @@ export function DapurRasaPlay({ settings, seed, character, reducedMotion, debug,
     let lastSeats = '';
     let lastStations = '';
     let lastPlate = '';
+    let lastActive = -1;
     const sync = () => {
       const h: Hud = { score: s.score, clock: formatClock(timeLeft(s)), lives: s.lives, combo: s.combo, jamSibuk: s.jamSibuk };
       const hk = JSON.stringify(h);
@@ -311,10 +350,14 @@ export function DapurRasaPlay({ settings, seed, character, reducedMotion, debug,
         lastStations = stk;
         setStations(s.stations.map((st) => `${st.phase}:${st.item ?? ''}`));
       }
-      const pk = s.plate.join(',');
+      const pk = s.plates.map((p) => p.join(',')).join('|');
       if (pk !== lastPlate) {
         lastPlate = pk;
-        setPlate([...s.plate]);
+        setPlates(s.plates.map((p) => [...p]));
+      }
+      if (s.active !== lastActive) {
+        lastActive = s.active;
+        setActive(s.active);
       }
     };
 
@@ -347,7 +390,7 @@ export function DapurRasaPlay({ settings, seed, character, reducedMotion, debug,
       updateEffects(fx, s, L, dt, pausedRef.current);
       ctx.setTransform(liveDpr, 0, 0, liveDpr, 0, 0);
       const d = dragRef.current;
-      drawLive(ctx, s, menu, L, art, fx, { dark, px: liveDpr, selectedSeat: selectedRef.current, drag: d && d.moving ? { x: d.x, y: d.y } : null, time: now / 1000 });
+      drawLive(ctx, s, menu, L, art, fx, { dark, px: liveDpr, selectedSeat: selectedRef.current, drag: d && d.moving ? { x: d.x, y: d.y, plate: d.plate } : null, time: now / 1000 });
       sync();
       if (debug) {
         fpsTimes.push(now);
@@ -377,7 +420,7 @@ export function DapurRasaPlay({ settings, seed, character, reducedMotion, debug,
           state: () => cloneGame(s),
           /** The documented typical player plays (recordings, measurements); false stops it. */
           autoplay: (on: boolean) => {
-            autoplay = on ? createSimPlayer(seed + 17) : null;
+            autoplay = on ? createRoundPlayer(seed + 17) : null;
           },
           input: (i: Input) => queueRef.current.push(i),
           /** Fast-forwards the round to `t` seconds (with the autoplayer when it is on). */
@@ -395,9 +438,9 @@ export function DapurRasaPlay({ settings, seed, character, reducedMotion, debug,
           /** Offline WAV of the round so far (base64, 48 kHz stereo; WAV time 0 = the round's start). */
           renderWav: async () => {
             const [{ renderOffline, toBase64 }, { roundCueSheet, dapurSoundList }] = await Promise.all([import('@/lib/audio/offline'), import('@/lib/games/dapur-rasa/sound')]);
-            const cues = roundCueSheet(record, menu.stations, starsFor(s.score, s.difficulty, s.served.length));
+            const cues = roundCueSheet(record, methods, starsFor(s.score, s.difficulty, s.served.length));
             const seconds = Math.max(5, (cues.length ? cues[cues.length - 1].at / 1000 : s.time) + 6);
-            const out = await renderOffline({ cues, sounds: dapurSoundList(menu.stations), seconds });
+            const out = await renderOffline({ cues, sounds: dapurSoundList(methods), seconds });
             return { wav: toBase64(out.wav), seconds, cues: out.cues, peakVoices: out.peakVoices };
           },
         }
@@ -406,6 +449,7 @@ export function DapurRasaPlay({ settings, seed, character, reducedMotion, debug,
 
     return () => {
       cancelAnimationFrame(raf);
+      window.clearTimeout(timeUpTimer);
       ro.disconnect();
       mo.disconnect();
       document.removeEventListener('visibilitychange', onVisibility);
@@ -428,11 +472,19 @@ export function DapurRasaPlay({ settings, seed, character, reducedMotion, debug,
         return;
       }
       if (userPaused) return;
-      if (/^[1-9]$/.test(e.key)) {
+      if (/^[0-9]$/.test(e.key)) {
         const i = Number(e.key) - 1;
-        if (i < menu.trays.length) queue({ type: 'tray', index: i });
-        else if (i - menu.trays.length < menu.stations.length) queue({ type: 'station', index: i - menu.trays.length });
+        const j = methods.findIndex((_, k) => stationKey(menu.trays.length, k) === e.key);
+        if (i >= 0 && i < menu.trays.length) queue({ type: 'tray', index: i });
+        else if (j >= 0) queue({ type: 'station', index: j });
         e.preventDefault();
+        return;
+      }
+      // Phase 43: Q or Tab switches Sulit's plate (Shift+Tab stays focus navigation, so the keyboard is never trapped)
+      if (plateCount > 1 && (e.key === 'q' || e.key === 'Q' || (e.key === 'Tab' && !e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey))) {
+        e.preventDefault();
+        const g = gameRef.current;
+        if (g) queue({ type: 'plate', index: (g.active + 1) % g.plates.length });
         return;
       }
       if (e.key === 'Backspace' || e.key === 'Delete') {
@@ -461,15 +513,15 @@ export function DapurRasaPlay({ settings, seed, character, reducedMotion, debug,
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [dialogOpen, tutorialOpen, result, userPaused, menu, queue]);
+  }, [dialogOpen, tutorialOpen, result, userPaused, menu, methods, plateCount, queue]);
 
   // ---- drag the plate -----------------------------------------------------------------------------------------------
-  const onPlateDown = (e: React.PointerEvent<HTMLButtonElement>) => {
-    if (pausedRef.current || plate.length === 0) return;
+  const onPlateDown = (e: React.PointerEvent<HTMLButtonElement>, i: number) => {
+    if (pausedRef.current || (plates[i]?.length ?? 0) === 0) return;
     const wr = wrapRef.current?.getBoundingClientRect();
     if (!wr) return;
     e.currentTarget.setPointerCapture?.(e.pointerId);
-    dragRef.current = { id: e.pointerId, x0: e.clientX - wr.left, y0: e.clientY - wr.top, x: e.clientX - wr.left, y: e.clientY - wr.top, moving: false };
+    dragRef.current = { id: e.pointerId, plate: i, x0: e.clientX - wr.left, y0: e.clientY - wr.top, x: e.clientX - wr.left, y: e.clientY - wr.top, moving: false };
   };
   const onPlateMove = (e: React.PointerEvent<HTMLButtonElement>) => {
     const d = dragRef.current;
@@ -484,7 +536,7 @@ export function DapurRasaPlay({ settings, seed, character, reducedMotion, debug,
     dragRef.current = null;
     if (!d || d.id !== e.pointerId || !d.moving || !layout) return;
     const k = layout.seats.findIndex((s) => inside(s.hit, d.x, d.y));
-    if (k >= 0) queue({ type: 'serve', seat: k });
+    if (k >= 0) queue({ type: 'serve', seat: k, plate: d.plate });
   };
 
   const seatLabel = (k: number, info: SeatInfo | null) => {
@@ -496,11 +548,16 @@ export function DapurRasaPlay({ settings, seed, character, reducedMotion, debug,
   };
   const stationLabel = (j: number) => {
     const [phase, item] = stations[j]?.split(':') ?? ['idle', ''];
-    const name = METHOD_TEXTS[menu.stations[j]].name;
+    const name = METHOD_TEXTS[methods[j]].name;
     const word = STATION_STATE[phase as keyof typeof STATION_STATE] ?? STATION_STATE.idle;
-    return `${menu.trays.length + j + 1}: ${name}, ${word}${item ? ` ${componentName(menu.province, item)}` : ''}`;
+    return `${stationKey(menu.trays.length, j)}: ${name}, ${word}${item ? ` ${componentName(menu.province, item)}` : ''}`;
   };
-  const plateLabel = plate.length ? `${UI.plate}: ${plate.map((c) => componentName(menu.province, c)).join(', ')}. Seret ke pelanggan untuk menyajikan.` : UI.plateEmpty;
+  const plateLabel = (i: number) => {
+    const items = plates[i] ?? [];
+    const name = plateCount > 1 ? `${UI.plateN(i)}${i === active ? `, ${UI.plateActive}` : ''}` : UI.plate;
+    if (!items.length) return plateCount > 1 ? `${name}: kosong.${i === active ? '' : ' Ketuk untuk memilih.'}` : UI.plateEmpty;
+    return `${name}: ${items.map((c) => componentName(menu.province, c)).join(', ')}. ${plateCount > 1 && i !== active ? 'Ketuk untuk memilih, atau seret' : 'Seret'} ke pelanggan untuk menyajikan.`;
+  };
 
   const cook = useMemo(
     () => <FlatCharacter province={settings.province} gender={character.gender} skinTone={character.skinTone} crop="bust" className="h-9 w-9 shrink-0 rounded-full bg-primary/10 max-[380px]:hidden" label={UI.cook} />,
@@ -582,24 +639,41 @@ export function DapurRasaPlay({ settings, seed, character, reducedMotion, debug,
                 className={btnReset}
                 style={{ left: r.x, top: r.y, width: r.w, height: r.h }}
                 aria-label={stationLabel(j)}
-                aria-keyshortcuts={String(menu.trays.length + j + 1)}
+                aria-keyshortcuts={stationKey(menu.trays.length, j)}
                 onClick={() => queue({ type: 'station', index: j })}
                 data-testid={`dapur-station-${j}`}
                 data-phase={stations[j]?.split(':')[0]}
               />
             ))}
-            <button
-              type="button"
-              className={btnReset}
-              style={{ left: layout.plate.x, top: layout.plate.y, width: layout.plate.w, height: layout.plate.h }}
-              aria-label={plateLabel}
-              onPointerDown={onPlateDown}
-              onPointerMove={onPlateMove}
-              onPointerUp={onPlateUp}
-              onPointerCancel={() => (dragRef.current = null)}
-              data-testid="dapur-plate"
-              data-items={plate.join(',')}
-            />
+            {layout.plates.map((r, i) => (
+              <button
+                key={`plate-${i}`}
+                type="button"
+                className={btnReset}
+                style={{ left: r.x, top: r.y, width: r.w, height: r.h }}
+                aria-label={plateLabel(i)}
+                aria-pressed={plateCount > 1 ? i === active : undefined}
+                aria-keyshortcuts={plateCount > 1 ? 'Q Tab' : undefined}
+                onClick={plateCount > 1 ? () => queue({ type: 'plate', index: i }) : undefined}
+                onPointerDown={(e) => onPlateDown(e, i)}
+                onPointerMove={onPlateMove}
+                onPointerUp={onPlateUp}
+                onPointerCancel={() => (dragRef.current = null)}
+                data-testid={plateCount > 1 ? `dapur-plate-${i}` : 'dapur-plate'}
+                data-items={(plates[i] ?? []).join(',')}
+                data-active={i === active ? '1' : '0'}
+              >
+                {plateCount > 1 && (
+                  <span
+                    aria-hidden
+                    className={`pointer-events-none absolute left-1/2 top-0 -translate-x-1/2 -translate-y-1/2 whitespace-nowrap rounded-full px-1.5 py-px text-[11px] font-bold leading-4 shadow ${i === active ? 'bg-[#2A1A0E] text-[#F7D36A]' : 'bg-[#FEF3E2] text-[#5A3E28]'}`}
+                  >
+                    {i === active ? '▸ ' : ''}
+                    {UI.plateN(i)}
+                  </span>
+                )}
+              </button>
+            ))}
             <button
               type="button"
               className={btnReset}
@@ -626,6 +700,17 @@ export function DapurRasaPlay({ settings, seed, character, reducedMotion, debug,
             })}
           </div>
         )}
+        {timeUp && (
+          <p
+            className="pointer-events-none absolute inset-x-0 top-1/3 z-20 mx-auto w-fit rounded-2xl bg-[#2A1A0E]/90 px-6 py-3 text-3xl font-extrabold text-[#F7D36A] shadow-lg"
+            style={{ animation: `${reducedMotion ? 'nl-dapur-fade' : 'nl-dapur-timeup'} ${TIME_UP_SECONDS}s ease-out both` }}
+            role="status"
+            data-testid="dapur-timeup"
+          >
+            <style>{'@keyframes nl-dapur-timeup{0%{opacity:0;transform:scale(.6)}18%{opacity:1;transform:scale(1.08)}30%{transform:scale(1)}85%{opacity:1}100%{opacity:0}}@keyframes nl-dapur-fade{0%{opacity:0}20%,85%{opacity:1}100%{opacity:0}}'}</style>
+            {UI.timeUp}
+          </p>
+        )}
         {banner && (
           <p className="pointer-events-none absolute inset-x-0 top-1/3 mx-auto w-fit rounded-2xl bg-[#2A1A0E]/90 px-5 py-2 text-2xl font-extrabold text-[#F7D36A] shadow-lg" data-testid="dapur-banner">
             {banner}
@@ -636,7 +721,7 @@ export function DapurRasaPlay({ settings, seed, character, reducedMotion, debug,
           <div className="absolute inset-0 z-10 flex items-center justify-center bg-black/45 p-4" data-testid="dapur-paused">
             <div className="rounded-2xl border border-border bg-card p-5 text-center text-card-foreground shadow-2xl">
               <h2 className="text-xl font-extrabold">{UI.paused}</h2>
-              <p className="mt-1 max-w-xs text-xs text-muted-foreground">{UI.keysHint}</p>
+              <p className="mt-1 max-w-xs text-xs text-muted-foreground">{plateCount > 1 ? UI.keysHintSulit : UI.keysHint}</p>
               <div className="mt-3 flex justify-center gap-2">
                 <button type="button" autoFocus onClick={() => setUserPaused(false)} className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-primary px-4 text-sm font-bold text-primary-foreground hover:bg-primary/90 focus:outline-none focus-visible:ring-4 focus-visible:ring-ring">
                   <Play className="h-4 w-4" aria-hidden /> {UI.resume}

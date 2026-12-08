@@ -147,9 +147,9 @@ describe('Engklek sound', () => {
       { type: 'land', row: 4, feet: 2, clean: true, points: 5, next: 1 },
       { type: 'early', wobble: 0.4 },
       { type: 'turn' },
-      { type: 'ambil' },
-      { type: 'meleset', cause: 'balance', count: 1 },
-      { type: 'meleset', cause: 'wrong', count: 2 },
+      { type: 'ambil', auto: false },
+      { type: 'meleset', cause: 'balance', count: 1, practice: false },
+      { type: 'meleset', cause: 'wrong', count: 2, practice: false },
       { type: 'clear', box: 1, points: { box: 20, hops: 50, firstTry: 60, noRest: 40 }, total: 170 },
       { type: 'sawah', box: 5, points: 225 },
       { type: 'sawah', box: null, points: 0 },
@@ -169,7 +169,7 @@ describe('Engklek texts and settings', () => {
     expect(BUTTONS).toEqual({ one: '1 KAKI', two: '2 KAKI', ambil: 'Ambil' });
     expect(UI.score).toBe('Skor');
     expect(UI.meleset).toBe('Meleset');
-    expect(`${UI.meleset} ${UI.melesetCount(2)}`).toBe('Meleset 2/3');
+    expect(`${UI.meleset} ${UI.melesetCount(2, 4)}`).toBe('Meleset 2/4');
     expect(rulesSections('sedang').map((s) => s.title)).toEqual(['Tujuan', 'Melempar gacuk', 'Melompat', 'Poin', 'Bantuan waktu']);
     expect(rulesSections('sulit')[1].items.join(' ')).toMatch(/tidak ada garis bantu/);
     expect(CURATOR_NOTE).toMatch(/menunggu tinjauan kurator/);
@@ -180,7 +180,7 @@ describe('Engklek texts and settings', () => {
     expect(rowName(4, 4, true)).toBe('kotak 4 dan 5');
     expect(rowName(7, 1, false)).toMatch(/gunung/);
     expect(ANNOUNCE.land('kotak 2', '1 KAKI')).toBe('Di kotak 2. Berikutnya: 1 KAKI.');
-    expect(ANNOUNCE.meleset('gacuk', 2)).toMatch(/Meleset 2 dari 3/);
+    expect(ANNOUNCE.meleset('gacuk', 2, 5)).toMatch(/Meleset 2 dari 5/);
     expect(boxCenter(9)[1]).toBeGreaterThan(6);
   });
 
@@ -204,5 +204,50 @@ describe('Engklek texts and settings', () => {
     expect(src).toMatch(/aria-keyshortcuts="S 2"/);
     expect(src).toMatch(/data-testid="engklek-ambil"/);
     expect(src).toMatch(/visibilitychange/);
+  });
+});
+
+describe('Engklek onboarding and hints (Phase 43)', () => {
+  it('the guided turn is remembered in this browser; the hint line always names the next need', async () => {
+    const { GUIDED_KEY, guidedSeen, markGuidedSeen, resetTutorialMemoryForTests } = await import('@/lib/games/engklek/settings');
+    const { END_TEXT, GUIDE, HINT } = await import('@/lib/games/engklek/texts');
+    resetTutorialMemoryForTests();
+    const st = memoryStorage();
+    expect(guidedSeen(st)).toBe(false);
+    markGuidedSeen(st);
+    expect(st.getItem(GUIDED_KEY)).toBe('1');
+    resetTutorialMemoryForTests();
+    expect(guidedSeen(st)).toBe(true);
+    resetTutorialMemoryForTests();
+    expect(GUIDE.throwTitle).toBe('Tarik ke belakang, lalu lepas');
+    expect(HINT.aim(3)).toMatch(/Tarik ke belakang, lalu lepas: lempar ke kotak 3/);
+    expect(HINT.next(1, 'kotak 2')).toBe('Berikutnya: 1 KAKI ke kotak 2.');
+    expect(HINT.next(2, null)).toBe('Berikutnya: 2 KAKI.');
+    expect(HINT.next('ambil', null)).toMatch(/Ambil gacuk/);
+    expect([3, 4, 5].map((n) => END_TEXT.titleOut(n))).toEqual(['Tiga kali meleset', 'Empat kali meleset', 'Lima kali meleset']);
+    expect(ANNOUNCE.practiceMeleset('wrong')).toMatch(/tidak dihitung/);
+  });
+
+  it('the rules sheet states the Meleset limit, the aim guide, Ambil and the hints per difficulty', () => {
+    const all = (d: 'mudah' | 'sedang' | 'sulit') => rulesSections(d).flatMap((s) => s.items).join(' ');
+    expect(all('mudah')).toMatch(/setelah 5 kali meleset/);
+    expect(all('sedang')).toMatch(/setelah 4 kali meleset/);
+    expect(all('sulit')).toMatch(/setelah 3 kali meleset/);
+    expect(all('mudah')).toMatch(/tampil penuh/);
+    expect(all('sedang')).toMatch(/sebagian/);
+    expect(all('mudah')).toMatch(/diambil otomatis/);
+    expect(all('sedang')).toMatch(/tekan Ambil/);
+    expect(all('mudah')).toMatch(/selalu menyala/);
+    expect(all('sedang')).toMatch(/menyala setelah 2 detik/);
+    expect(all('sulit')).toMatch(/tidak menyala/);
+  });
+
+  it('the play view has the hint line, the glow on the needed button and the coach with a 44 px skip', () => {
+    const src = readFileSync(fileURLToPath(new URL('../../components/games/engklek/EngklekPlay.tsx', import.meta.url)), 'utf8');
+    expect(src).toContain('data-testid="engklek-hint"');
+    for (const id of ['engklek-one', 'engklek-two', 'engklek-ambil']) expect(src).toMatch(new RegExp(`data-testid="${id}" data-glow=`));
+    expect(src).toContain('data-testid="engklek-coach"');
+    expect(src).toMatch(/min-h-\[44px\][^"]*" data-testid="engklek-coach-skip"/);
+    expect(src).toContain('guided });');
   });
 });

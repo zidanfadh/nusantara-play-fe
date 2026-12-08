@@ -25,6 +25,7 @@ import {
 import type { GasingSettings } from '@/lib/games/gasing/settings';
 import { markTutorialSeen, tutorialSeen } from '@/lib/games/gasing/settings';
 import { cueSound } from '@/lib/games/gasing/sound';
+import { useMatchEndSound } from '@/components/games/shared/use-match-end-sound';
 import {
   NAMES,
   NO_DATA_NOTE,
@@ -142,12 +143,16 @@ interface Props {
   reducedMotion: boolean;
   debug: boolean;
   dialogOpen: boolean;
+  /** Phase 43: told when the match ends (true) or a new one runs (false), for the back link. */
+  onOver?: (over: boolean) => void;
   backLink: { href: string; label: string } | null;
   onRestart: () => void;
   onSettings: () => void;
 }
 
-export function GasingArena({ settings, seed, character, costume = PLAYER_PROVINCE, reducedMotion, debug, dialogOpen, backLink, onRestart, onSettings }: Props) {
+const GASING_END_GROUP = 'gasing-end';
+
+export function GasingArena({ settings, seed, character, costume = PLAYER_PROVINCE, reducedMotion, debug, dialogOpen, onOver, backLink, onRestart, onSettings }: Props) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   /** The static arena (drawn on resize only) and the layer both canvases sit in (shaken with CSS). */
@@ -166,9 +171,18 @@ export function GasingArena({ settings, seed, character, costume = PLAYER_PROVIN
   const overlayTimer = useRef<number | null>(null);
   const roundButtonRef = useRef<HTMLButtonElement>(null);
   const endHeadingRef = useRef<HTMLHeadingElement>(null);
+  // Phase 43: the gong and the end phrase when the match is decided (the result overlay follows END_OVERLAY_MS later).
+  const endSound = useMatchEndSound(GASING_END_GROUP);
+  const endSoundRef = useRef(endSound);
+  useEffect(() => {
+    endSoundRef.current = endSound;
+  }, [endSound]);
 
   const [ui, setUi] = useState<UiSnapshot | null>(null);
   const [overlay, setOverlay] = useState<'none' | 'round' | 'end'>('none');
+  useEffect(() => {
+    onOver?.(overlay === 'end');
+  }, [overlay, onOver]);
   const [message, setMessage] = useState('');
   const [flash, setFlash] = useState<{ text: string; key: number } | null>(null);
   const [tutorialOpen, setTutorialOpen] = useState(() => !tutorialSeen());
@@ -308,6 +322,7 @@ export function GasingArena({ settings, seed, character, costume = PLAYER_PROVIN
         const r = lastResult(m);
         if (r) setMessage(roundResultText(m.round, r.winner, r.reason, r.times));
         cueSound(m.stage === 'match-over' ? 'match' : 'round');
+        if (m.stage === 'match-over') endSoundRef.current.end(m.winner === 'draw' ? 'draw' : m.winner === 0 ? 'win' : 'lose');
         if (overlayTimer.current) window.clearTimeout(overlayTimer.current);
         overlayTimer.current = window.setTimeout(
           () => setOverlay(m.stage === 'match-over' ? 'end' : 'round'),

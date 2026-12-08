@@ -14,7 +14,7 @@ import { useCallback, useEffect, useRef, useState, type MutableRefObject } from 
 import type { Engine } from '@/lib/audio/engine';
 import type { SoundSession, SoundStatus } from '@/lib/audio/session';
 import { JAM_SIBUK_SECONDS, ROUND_SECONDS, starsFor } from '@/lib/games/dapur-rasa/rules';
-import { AMBIENCE, AMBIENCE_EVERY, DAPUR_SOUND_GROUP, STOVE_SECONDS, beatSeconds, dapurSoundList, endPhrase, eventSounds, musicBeat, stoveSound, type GameSound } from '@/lib/games/dapur-rasa/sound';
+import { AMBIENCE, AMBIENCE_EVERY, DAPUR_SOUND_GROUP, STOVE_SECONDS, beatSeconds, dapurSoundList, endPhrase, eventSounds, musicBeat, stoveSound, timeUpSounds, TIME_UP_SECONDS, type GameSound } from '@/lib/games/dapur-rasa/sound';
 import type { CookMethod, GameEvent, GameState } from '@/lib/games/dapur-rasa/types';
 
 export interface DapurSoundApi {
@@ -99,7 +99,12 @@ export function useDapurSound(stations: readonly CookMethod[]): DapurSound {
         if (e.type === 'over') {
           engine.fadeGroup(MUSIC_GROUP, 400);
           stationsRef.current.forEach((_, j) => stopStove(engine, j));
-          for (const snd of endPhrase(starsFor(s.score, s.difficulty, s.served.length))) play(engine, snd, now + 0.2);
+          const stars = starsFor(s.score, s.difficulty, s.served.length);
+          if (e.reason === 'time') {
+            // Phase 43: the kentongan and the gong with the "Waktu habis!" banner, the phrase with the end screen
+            for (const snd of timeUpSounds()) play(engine, snd, now);
+            for (const snd of endPhrase(stars, false)) play(engine, snd, now + TIME_UP_SECONDS);
+          } else for (const snd of endPhrase(stars)) play(engine, snd, now + 0.2);
         }
       },
       tick(s) {

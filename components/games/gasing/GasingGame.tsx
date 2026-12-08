@@ -6,16 +6,17 @@
  * localStorage. Start screen → arena (lib/games/gasing/ engine, match and AI, canvas in GasingArena) → end
  * screen. `?from=jelajah` adds the allowlisted back link; `?debug=1` adds the fps overlay and the test hook.
  */
-import Link from 'next/link';
 import { villageProvince } from '@/lib/games/links';
 import { PLAYER_PROVINCE } from './players';
 import { useSearchParams } from 'next/navigation';
 import { useState, useSyncExternalStore } from 'react';
-import { ArrowLeft, BookOpen, Info, RotateCcw, Settings2 } from 'lucide-react';
+import { BookOpen, Info, RotateCcw, Settings2 } from 'lucide-react';
+import { GameBackLink } from '@/components/games/shared/GameBackLink';
 import { useCharacterChoice } from '@/lib/character/use-character-choice';
 import { backLinkFor } from '@/lib/games/gasing/from-link';
 import { loadSettings, saveSettings, type GasingSettings } from '@/lib/games/gasing/settings';
 import { GAME_TITLE, UI } from '@/lib/games/gasing/texts';
+import { resolveGameBack } from '@/lib/games/game-back';
 import { useReducedMotion } from '@/lib/jelajah/use-reduced-motion';
 import { GasingArena } from './GasingArena';
 import { AboutSheet, RulesSheet } from './InfoSheets';
@@ -32,7 +33,7 @@ const iconButton =
 
 export function GasingGame() {
   const params = useSearchParams();
-  const back = backLinkFor(params.get('from'));
+  const back = resolveGameBack(backLinkFor(params.get('from')));
   // Phase 41: opened from a village, the player wears its costume (from /main: Kepulauan Riau, as before)
   const costume = villageProvince(params.get('provinsi'), params.get('from')) ?? PLAYER_PROVINCE;
   const debug = params.get('debug') === '1';
@@ -45,6 +46,9 @@ export function GasingGame() {
   const [settings, setSettingsState] = useState<GasingSettings>(() => loadSettings());
   const [running, setRunning] = useState<GasingSettings>(settings);
   const [phase, setPhase] = useState<'start' | 'play'>('start');
+  // Phase 43: the back link's pause sheet and whether the round has ended (GameBackLink)
+  const [backOpen, setBackOpen] = useState(false);
+  const [over, setOver] = useState(false);
   const [seed, setSeed] = useState(0);
   const [rulesOpen, setRulesOpen] = useState(false);
   const [aboutOpen, setAboutOpen] = useState(false);
@@ -56,21 +60,17 @@ export function GasingGame() {
   const start = (s: GasingSettings = settings) => {
     setRunning(s);
     setSeed(newSeed());
+    setOver(false);
     setPhase('play');
   };
 
   if (!mounted) return <div className="h-[calc(100dvh-4rem-1px)]" aria-busy="true" />;
 
-  const backEl = back ? (
-    <Link
-      href={back.href}
-      prefetch={false}
-      data-testid="gasing-back"
-      className="mb-3 inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-sm font-semibold text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-    >
-      <ArrowLeft className="h-4 w-4" aria-hidden /> {back.label}
-    </Link>
-  ) : null;
+  const backEl = (
+    <div className="mb-3">
+      <GameBackLink target={back} active={false} open={false} onOpenChange={setBackOpen} onRestart={() => start()} variant="start" testId="gasing-back" />
+    </div>
+  );
 
   const sheets = (
     <>
@@ -98,18 +98,8 @@ export function GasingGame() {
   return (
     <div className="relative mx-auto flex h-[calc(100dvh-4rem-1px)] w-full max-w-5xl flex-col px-3 pb-1.5 pt-1.5 sm:px-4" data-testid="gasing-game" data-reduced-motion={reducedMotion ? '1' : '0'}>
       <div className="flex items-center gap-1">
-        {back ? (
-          <Link
-            href={back.href}
-            prefetch={false}
-            data-testid="gasing-back"
-            className="inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-sm font-semibold text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            <ArrowLeft className="h-4 w-4" aria-hidden /> {back.label}
-          </Link>
-        ) : (
-          <h1 className="px-1 text-lg font-extrabold text-primary-text">{GAME_TITLE}</h1>
-        )}
+        <GameBackLink target={back} active={!over} open={backOpen} onOpenChange={setBackOpen} onRestart={() => start(running)} testId="gasing-back" />
+        <h1 className="min-w-0 truncate px-1 text-lg font-extrabold text-primary-text">{GAME_TITLE}</h1>
         <div className="ml-auto flex items-center gap-0.5">
           <button type="button" onClick={() => setRulesOpen(true)} className={iconButton} aria-label={UI.rules} title={UI.rules}>
             <BookOpen className="h-5 w-5" aria-hidden />
@@ -133,7 +123,8 @@ export function GasingGame() {
         costume={costume}
         reducedMotion={reducedMotion}
         debug={debug}
-        dialogOpen={rulesOpen || aboutOpen}
+        dialogOpen={rulesOpen || aboutOpen || backOpen}
+        onOver={setOver}
         backLink={back}
         onRestart={() => start(running)}
         onSettings={() => setPhase('start')}

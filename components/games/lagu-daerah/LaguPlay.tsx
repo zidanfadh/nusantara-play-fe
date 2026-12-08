@@ -5,23 +5,29 @@
  * the live layer every frame), the HUD (Skor, Kombo, Ketepatan, the Semangat meter, the section), the karaoke line, the
  * lane pads (DOM buttons over the instruments, ≥ 44 px, always at the bottom), pause with a countdown, the end screen.
  *
- * Timing (lib/games/lagu-daerah/clock.ts): ONE song clock runs on the AudioContext's heard time while sound is on (on
- * performance.now() while it is off, rebased when that changes). Backing and guide are scheduled on it 0.25 s ahead; a
- * frame draws the song time of the moment it reaches the screen; a tap is judged at its own event timestamp mapped to
- * song time, minus the device's calibration (touch +30 ms by default). The engine is stepped to the real song time
- * minus 30 ms every frame (so a tap whose event arrives late still finds its note), and each tap is judged as it
- * arrives (its sound plays at once). Pause stops the clock and drops what was scheduled; resume counts three beats and
- * goes on exactly where it stopped.
+ * Timing (Phase 43, lib/games/lagu-daerah/conductor.ts): ONE conductor per song owns the song clock. It runs on the
+ * AudioContext's heard time while the player wants sound, and STARTS only when the context is running and its time
+ * advances ("Ketuk untuk mulai suara" until then); a context that stops advancing pauses the song ("Suara terhenti —
+ * ketuk untuk lanjut"). Backing and guide are scheduled on it in small batches (0.25 s ahead); a frame draws the song
+ * time of the moment it reaches the screen; a tap (pointerdown only) is judged at its own event timestamp mapped to song
+ * time, minus the device's calibration (touch +30 ms by default). The engine is stepped to the real song time minus
+ * 30 ms, never past the clock's real progress, so the song can only end after it was really played. Pause stops the
+ * clock and drops what was scheduled; resume counts three beats and goes on exactly where it stopped. "Main lagi" and
+ * "Pilih lagu" remount the component: a new conductor, nothing carried over.
+ *
+ * Per frame no React state changes: the HUD, the karaoke line and the pads' pressed look are written by small views
+ * that re-render only when their own value changes (Phase 43: fewer long tasks on phones).
  *
  * Keys: D F J K (and 1–4) the lanes; Space, P or Esc pause; a hidden tab pauses. Mode dengar: one big pad (also Enter).
  */
 import { Pause, Play, RotateCcw, Star, Trophy, Info, ListMusic } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type MutableRefObject } from 'react';
 import { FlatCharacter } from '@/components/character/FlatCharacter';
 import type { CharacterChoice } from '@/lib/character/types';
 import { tapOffsetMs } from '@/lib/games/lagu-daerah/calibration';
 import { buildChart } from '@/lib/games/lagu-daerah/chart';
-import { pauseClock, rebaseClock, resumeClock, songAt, startClock, timeAt, type SongClock } from '@/lib/games/lagu-daerah/clock';
+import { createConductor, type Tick } from '@/lib/games/lagu-daerah/conductor';
+import { mergeEvents, type DiagnosticsSnapshot } from '@/lib/games/lagu-daerah/diagnostics';
 import { accuracyOf, cloneGame, createGame, stepGame } from '@/lib/games/lagu-daerah/engine';
 import { computeLayout, type StageLayout } from '@/lib/games/lagu-daerah/layout';
 import { COUNT_IN_BEATS, MODES, RESUME_BEATS, starsFor } from '@/lib/games/lagu-daerah/rules';
@@ -30,19 +36,22 @@ import { createSimPlayer, type InputType } from '@/lib/games/lagu-daerah/sim-pla
 import { COMBO_SOUND, INSTRUMENT_NAMES, LANE_INSTRUMENTS, endSounds, hitSound, nearestPitch, planSounds, type RecordedHit } from '@/lib/games/lagu-daerah/sound';
 import { ANNOUNCE, END_TEXT, MODE_LABELS, PROVINCE_NAMES, UI } from '@/lib/games/lagu-daerah/texts';
 import type { GameEvent, GameState, LaneInput, Song } from '@/lib/games/lagu-daerah/types';
-import { clearBanks, createCast, refreshCast, stepCast } from './figures';
+import { clearBanks, createCast, drawFigure, refreshCast, stepCast } from './figures';
 import { AboutSongContent } from './InfoSheets';
-import { createEffects, drawLive, drawStageLive, onCombo, onJudge, stageFrame, updateEffects } from './render';
+import { Diagnostics } from './Diagnostics';
+import { createEffects, drawLive, drawStageLive, onCombo, onJudge, stageFrame, stagePrewarm, updateEffects } from './render';
 import { drawStage } from './stage-art';
 import { Tutorial } from './Tutorial';
 import type { LaguSoundApi } from './use-lagu-sound';
 
 const DPR_CAP = 2;
-/** Sounds are scheduled this far ahead on the song clock (s). */
+/** The stage layer (the cast and the gong, decorative) is rasterised at most at this pixel ratio. */
+const STAGE_DPR_CAP = 2;
+/** Sounds are scheduled this far ahead on the song clock (s): small batches, dropped at once on a pause or a stall. */
 const LOOKAHEAD = 0.25;
 /** The engine trails the real song time by this much (s), so a tap that arrives a frame late still finds its note. */
 const INPUT_GRACE = 0.03;
-/** The song starts this long after "start" (s), so the first count-in tap is never cut. */
+/** The song starts this long after the clock may start (s), so the first count-in tap is never cut. */
 const START_LEAD = 0.15;
 const END_DELAY_MS = 1400;
 
@@ -71,6 +80,34 @@ function isDarkTheme(): boolean {
   return typeof document !== 'undefined' && document.documentElement.classList.contains('dark');
 }
 
+/**
+ * The minimal sound layers (Phase 43) on low-end devices: little memory or few cores (phones mostly). `?lite=1` / `?lite=0`
+ * forces it (measurements).
+ */
+export function isLowTier(nav: { deviceMemory?: number; hardwareConcurrency?: number } | null, force: string | null): boolean {
+  if (force === '1') return true;
+  if (force === '0' || !nav) return false;
+  return (typeof nav.deviceMemory === 'number' && nav.deviceMemory <= 4) || (typeof nav.hardwareConcurrency === 'number' && nav.hardwareConcurrency <= 4);
+}
+
+/** The lyric line and syllable shown at song time `t` (precomputed per song: no search over every note per frame). */
+export function createLyricCursor(song: Song): (t: number) => { line: number; syllable: number } {
+  const starts = song.lines.map((l) => l.start - 0.6);
+  const perLine: { time: number; syl: number }[][] = song.lines.map(() => []);
+  for (const n of song.notes) perLine[n.line]?.push({ time: n.time, syl: n.syllableIndex });
+  for (const l of perLine) l.sort((a, b) => a.time - b.time);
+  return (t) => {
+    let line = 0;
+    for (let i = 0; i < starts.length; i += 1) if (starts[i] <= t) line = i;
+    let syllable = -1;
+    for (const n of perLine[line] ?? []) {
+      if (n.time > t + 0.02) break;
+      syllable = n.syl;
+    }
+    return { line, syllable };
+  };
+}
+
 export interface SongResult {
   score: number;
   accuracy: number;
@@ -89,7 +126,16 @@ interface Props {
   character: CharacterChoice;
   reducedMotion: boolean;
   debug: boolean;
+  /** `?lite=` (debug override of the low-tier sound layers). */
+  liteParam?: string | null;
+  /** `?dpr=` / `?sdpr=` (debug: the canvases' / the stage layer's pixel-ratio cap, for measurements). */
+  dprParam?: string | null;
+  stageDprParam?: string | null;
+  /** The ?debug=1 diagnostics panel (`&diag=0` hides it, e.g. for measurements). */
+  diagnostics?: boolean;
   dialogOpen: boolean;
+  /** Phase 43: told when the round ends (true) or a new one runs (false), for the back link. */
+  onOver?: (over: boolean) => void;
   showTutorial: boolean;
   onTutorialDone: () => void;
   sound: { current: LaguSoundApi | null };
@@ -100,55 +146,159 @@ interface Props {
   onAbout: () => void;
 }
 
-interface Hud {
+interface HudStats {
   score: number;
   combo: number;
   accuracy: number;
   meter: number;
+}
+
+interface FieldText {
   section: string;
   line: number;
   syllable: number;
   countdown: number;
+  prompt: Tick['prompt'];
 }
 
-export function LaguPlay({ settings, song, seed, character, reducedMotion, debug, dialogOpen, showTutorial, onTutorialDone, sound, title, tools, onRestart, onChoose, onAbout }: Props) {
+/** A value the frame loop writes and only its own small view re-renders for (no state change in LaguPlay per frame). */
+type Sink<T> = MutableRefObject<((v: T) => void) | null>;
+
+function useSink<T>(sinkRef: Sink<T>, initial: T): T {
+  const [v, setV] = useState<T>(initial);
+  useEffect(() => {
+    sinkRef.current = setV;
+    return () => {
+      sinkRef.current = null;
+    };
+  }, [sinkRef]);
+  return v;
+}
+
+function HudStatsView({ sink, initial }: { sink: Sink<HudStats>; initial: HudStats }) {
+  const hud = useSink(sink, initial);
+  const meterPct = Math.round(hud.meter * 100);
+  return (
+    <>
+      <p className="shrink-0 whitespace-nowrap text-sm font-extrabold sm:text-base" data-testid="lagu-score">
+        {UI.score}: {hud.score.toLocaleString('id-ID')}
+      </p>
+      <p className="shrink-0 whitespace-nowrap text-sm font-bold" data-testid="lagu-combo">
+        {UI.combo} {hud.combo}
+      </p>
+      <p className="shrink-0 whitespace-nowrap text-xs font-semibold text-muted-foreground max-sm:sr-only sm:text-sm" data-testid="lagu-accuracy">
+        {UI.accuracy} {hud.accuracy}%
+      </p>
+      <div className="flex min-w-[64px] flex-1 items-center gap-1.5" title={UI.meter}>
+        <span className="text-xs font-semibold text-muted-foreground max-sm:sr-only">{UI.meter}</span>
+        <div
+          role="meter"
+          aria-label={UI.meter}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={meterPct}
+          aria-valuetext={`${meterPct} persen`}
+          className="relative h-3 min-w-[48px] flex-1 overflow-hidden rounded-full border border-border bg-muted"
+          data-testid="lagu-meter"
+        >
+          <div className={`h-full rounded-full ${meterPct < 30 ? 'bg-[#C8382C]' : 'bg-[#4F8A3A]'}`} style={{ width: `${meterPct}%` }} />
+          {/* the low mark: shape, not only colour */}
+          <span className="absolute inset-y-0 left-[30%] w-0.5 bg-foreground/60" aria-hidden />
+        </div>
+      </div>
+    </>
+  );
+}
+
+function FieldTextView({ sink, L, song, lyrics, onPrompt }: { sink: Sink<FieldText>; L: StageLayout; song: Song; lyrics: boolean; onPrompt: () => void }) {
+  const t = useSink<FieldText>(sink, { section: '', line: 0, syllable: -1, countdown: 0, prompt: null });
+  const lyricLine = song.lines[t.line];
+  return (
+    <>
+      {/* the karaoke line and the countdown, at the top of the highway (wider than a narrow highway, so a line fits) */}
+      <div className="pointer-events-none absolute flex items-center justify-center" style={lyricBand(L)}>
+        {t.countdown > 0 ? (
+          <p className="rounded-xl bg-[#2A1A0E]/90 px-4 py-1 text-xl font-extrabold text-[#F7D36A]" data-testid="lagu-countdown" aria-hidden>
+            {t.countdown}
+          </p>
+        ) : lyrics && lyricLine ? (
+          <p className="max-w-full truncate rounded-xl bg-[#2A1A0E]/90 px-3 py-1 text-sm font-bold text-[#FEF3E2] sm:text-base" data-testid="lagu-lyrics" aria-hidden>
+            {lyricLine.syllables.map((syl, i) => (
+              <span key={i} className={i === t.syllable ? 'rounded bg-[#F7D36A] px-0.5 text-[#2A1A0E] underline decoration-2 underline-offset-2' : i < t.syllable ? 'text-[#F2D7A6]' : ''} data-current={i === t.syllable ? '1' : undefined}>
+                {syl}
+                {syl.endsWith('-') ? '' : ' '}
+              </span>
+            ))}
+          </p>
+        ) : null}
+      </div>
+      {t.section && (
+        <p className="pointer-events-none absolute rounded-lg bg-[#2A1A0E]/85 px-2 py-0.5 text-xs font-bold text-[#FEF3E2]" style={{ left: L.stage.x + 8, top: L.stage.y + 8 }} data-testid="lagu-section">
+          {t.section}
+        </p>
+      )}
+      {t.prompt && (
+        <button
+          type="button"
+          autoFocus
+          // the whole field: one tap anywhere starts (or restarts) the sound inside the gesture
+          onPointerDown={onPrompt}
+          onClick={(e) => {
+            if (e.detail === 0) onPrompt();
+          }}
+          className="absolute inset-0 z-[5] flex flex-col items-center justify-center gap-2 bg-black/55 p-4 text-center focus:outline-none focus-visible:ring-4 focus-visible:ring-inset focus-visible:ring-ring"
+          data-testid="lagu-sound-prompt"
+          data-prompt={t.prompt}
+        >
+          <span className="rounded-2xl bg-[#2A1A0E]/95 px-5 py-3 text-lg font-extrabold text-[#F7D36A] shadow-xl">{t.prompt === 'start' ? UI.tapToStart : UI.soundStalled}</span>
+          <span className="max-w-xs rounded-lg bg-[#2A1A0E]/90 px-3 py-1 text-xs font-semibold text-[#FEF3E2]">{t.prompt === 'start' ? UI.tapToStartHint : UI.soundStalledHint}</span>
+        </button>
+      )}
+    </>
+  );
+}
+
+export function LaguPlay({ settings, song, seed, character, reducedMotion, debug, liteParam = null, dprParam = null, stageDprParam = null, diagnostics = true, dialogOpen, onOver, showTutorial, onTutorialDone, sound, title, tools, onRestart, onChoose, onAbout }: Props) {
   const mode = playModeOf(settings);
   const listen = mode === 'dengar';
   const lanes = MODES[mode].lanes;
   const instruments = LANE_INSTRUMENTS[lanes];
+  const rootRef = useRef<HTMLDivElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
   const bgRef = useRef<HTMLCanvasElement>(null);
   const stageRef = useRef<HTMLCanvasElement>(null);
   const liveRef = useRef<HTMLCanvasElement>(null);
   const fpsRef = useRef<HTMLParagraphElement>(null);
+  const padRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  const hudSink: Sink<HudStats> = useRef(null);
+  const fieldSink: Sink<FieldText> = useRef(null);
   const [layout, setLayout] = useState<StageLayout | null>(null);
-  const [hud, setHud] = useState<Hud>({ score: 0, combo: 0, accuracy: 100, meter: MODES[mode].meter.start, section: '', line: 0, syllable: -1, countdown: 0 });
   const [userPaused, setUserPaused] = useState(false);
   const [tutorialOpen, setTutorialOpen] = useState(showTutorial);
   const [announcement, setAnnouncement] = useState('');
   const [result, setResult] = useState<SongResult | null>(null);
-  const [pressed, setPressed] = useState<boolean[]>(() => new Array(lanes).fill(false));
+  useEffect(() => {
+    onOver?.(!!result);
+  }, [result, onOver]);
+  const hudInitial = useRef<HudStats>({ score: 0, combo: 0, accuracy: 100, meter: MODES[mode].meter.start }).current;
 
   const paused = userPaused || tutorialOpen || dialogOpen || !!result;
   const pausedRef = useRef(paused);
   const reducedRef = useRef(reducedMotion);
+  /** The sound prompt is showing (keys answer it). */
+  const promptRef = useRef<Tick['prompt']>(null);
   useEffect(() => {
     reducedRef.current = reducedMotion;
   }, [reducedMotion]);
 
   /** The game's moving parts, created once per song (the component restarts through `key`). */
   const game = useRef<{
-    s: GameState;
-    clock: SongClock | null;
-    kind: 'audio' | 'perf';
-    lastOffset: number;
-    scheduled: Set<string>;
-    scheduledUntil: number;
-    hits: RecordedHit[];
-    fx: ReturnType<typeof createEffects>;
     input: (kind: 'down' | 'up', lane: number, timeStamp: number, source: string) => void;
     pause: (on: boolean) => void;
+    ack: () => void;
+    diag: () => DiagnosticsSnapshot | null;
   } | null>(null);
+  const readDiag = useCallback(() => game.current?.diag() ?? null, []);
 
   // ---- the loop -----------------------------------------------------------------------------------------------------
   useEffect(() => {
@@ -169,27 +319,45 @@ export function LaguPlay({ settings, song, seed, character, reducedMotion, debug
     const s = createGame(chart);
     const cast = createCast(song.source.province, character, 4);
     const fx = createEffects(lanes, reducedRef.current);
+    const lite = isLowTier(typeof navigator !== 'undefined' ? (navigator as Navigator & { deviceMemory?: number }) : null, liteParam);
+    const lyricAt = createLyricCursor(song);
+    const dprCap = debug && Number(dprParam) > 0 ? Number(dprParam) : DPR_CAP;
     sound.current?.prepare(song, chart);
+    const startSong = -COUNT_IN_BEATS * song.spb;
+    const conductor = createConductor({ startSong, startLead: START_LEAD, resumeLead: RESUME_BEATS * song.spb });
     let L: StageLayout = computeLayout(1, 1, lanes, mode);
     let dpr = 1;
+    let sdpr = 1;
+    const stageDprCap = debug && Number(stageDprParam) > 0 ? Number(stageDprParam) : STAGE_DPR_CAP;
     let dark = isDarkTheme();
     let autoplay: ((now: number) => LaneInput[]) | null = null;
     const autoQueue: LaneInput[] = [];
     const timers: number[] = [];
-    const g = {
-      s,
-      clock: null as SongClock | null,
-      kind: 'perf' as 'audio' | 'perf',
-      lastOffset: 0,
-      scheduled: new Set<string>(),
-      scheduledUntil: -COUNT_IN_BEATS * song.spb - 1,
-      hits: [] as RecordedHit[],
-      fx,
-      input: (() => {}) as (kind: 'down' | 'up', lane: number, timeStamp: number, source: string) => void,
-      pause: (() => {}) as (on: boolean) => void,
-    };
-    game.current = g;
-    const startSong = -COUNT_IN_BEATS * song.spb;
+    const scheduled = new Set<string>();
+    let scheduledUntil = startSong - 1;
+    const hits: RecordedHit[] = [];
+    let started = false;
+    let lastTapToSound: number | null = null;
+    // long tasks (diagnostics only)
+    const longTasks: { at: number; dur: number }[] = [];
+    let longTasksTotal = 0;
+    let longest = 0;
+    let longObserver: PerformanceObserver | null = null;
+    if (debug && diagnostics && typeof PerformanceObserver !== 'undefined') {
+      try {
+        longObserver = new PerformanceObserver((list) => {
+          for (const e of list.getEntries()) {
+            longTasks.push({ at: e.startTime, dur: e.duration });
+            longTasksTotal += 1;
+            longest = Math.max(longest, e.duration);
+          }
+          while (longTasks.length > 200) longTasks.shift();
+        });
+        longObserver.observe({ type: 'longtask', buffered: false });
+      } catch {
+        longObserver = null;
+      }
+    }
 
     const drawStatic = () => {
       bctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -198,16 +366,17 @@ export function LaguPlay({ settings, song, seed, character, reducedMotion, debug
     };
     const resize = () => {
       const r = wrap.getBoundingClientRect();
-      dpr = Math.min(DPR_CAP, window.devicePixelRatio || 1);
+      dpr = Math.min(dprCap, window.devicePixelRatio || 1);
       L = computeLayout(Math.max(1, Math.round(r.width)), Math.max(1, Math.round(r.height)), lanes, mode);
       setLayout(L);
       bg.width = Math.round(L.w * dpr);
       bg.height = Math.round(L.h * dpr);
       // the moving layers cover only their own area: the stage, and the lane highway (smaller layers to raster and
       // composite every frame)
-      for (const [c, rect] of [[stage, L.stage], [live, L.highway]] as const) {
-        c.width = Math.round(rect.w * dpr);
-        c.height = Math.round(rect.h * dpr);
+      sdpr = Math.min(dpr, stageDprCap);
+      for (const [c, rect, r] of [[stage, L.stage, sdpr], [live, L.highway, dpr]] as const) {
+        c.width = Math.round(rect.w * r);
+        c.height = Math.round(rect.h * r);
         c.style.left = `${rect.x}px`;
         c.style.top = `${rect.y}px`;
         c.style.width = `${rect.w}px`;
@@ -216,9 +385,39 @@ export function LaguPlay({ settings, song, seed, character, reducedMotion, debug
       clearBanks(cast);
       stageSig = '';
       drawStatic();
+      schedulePrewarm();
     };
+    // ---- the cast's poses, baked in idle time (one pose per idle slot; never inside a frame) -------------------------
+    let prewarmQueue: ReturnType<typeof stagePrewarm> = [];
+    let prewarmHandle = 0;
+    const scratch = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(1, 1).getContext('2d') : document.createElement('canvas').getContext('2d');
+    const idle = (fn: (d?: IdleDeadline) => void) =>
+      typeof window.requestIdleCallback === 'function' ? window.requestIdleCallback(fn, { timeout: 1000 }) : window.setTimeout(() => fn(), 30);
+    const cancelIdle = (h: number) => (typeof window.cancelIdleCallback === 'function' ? window.cancelIdleCallback(h) : window.clearTimeout(h));
+    const prewarmStep = (d?: IdleDeadline) => {
+      prewarmHandle = 0;
+      if (!scratch) return;
+      // one pose per slot (a pose costs a few ms on a phone; more only while plenty of idle time is left)
+      do {
+        const o = prewarmQueue.shift();
+        if (!o) return;
+        if (o.fig.bank.has(o.key)) continue;
+        // the same device-pixel scale as the stage layer: the baked bitmap is the one the stage will draw
+        scratch.setTransform(sdpr, 0, 0, sdpr, 0, 0);
+        drawFigure(scratch as CanvasRenderingContext2D, o.fig, o.pose, o.key, 0, 0, o.scale, false);
+      } while (d && d.timeRemaining() > 25 && prewarmQueue.length);
+      if (prewarmQueue.length) prewarmHandle = idle(prewarmStep);
+    };
+    function schedulePrewarm() {
+      prewarmQueue = stagePrewarm(L, cast, reducedRef.current);
+      if (!prewarmHandle && prewarmQueue.length) prewarmHandle = idle(prewarmStep);
+    }
     resize();
-    const ro = new ResizeObserver(resize);
+    // Phase 43: while the page leaves, the wrapper collapses for a moment; a layout that small would draw negative sizes
+    const ro = new ResizeObserver(() => {
+      const r = wrap.getBoundingClientRect();
+      if (r.width >= 64 && r.height >= 64) resize();
+    });
     ro.observe(wrap);
     const mo = new MutationObserver(() => {
       const d = isDarkTheme();
@@ -229,24 +428,11 @@ export function LaguPlay({ settings, song, seed, character, reducedMotion, debug
     });
     mo.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
 
-    // ---- the clock's source: the heard audio time, or performance.now() ------------------------------------------------
-    const srcAt = (perfMs: number): number => {
-      const h = sound.current?.heard(perfMs) ?? null;
-      if (h !== null) {
-        g.lastOffset = h - perfMs / 1000;
-        return h;
-      }
-      return perfMs / 1000;
-    };
-    const syncSource = (perfMs: number) => {
-      const kind: 'audio' | 'perf' = sound.current?.live() ? 'audio' : 'perf';
-      if (kind === g.kind) return;
-      const tOld = g.kind === 'audio' ? perfMs / 1000 + g.lastOffset : perfMs / 1000;
-      g.kind = kind;
-      const tNew = srcAt(perfMs);
-      if (g.clock) g.clock = rebaseClock(g.clock, tOld, tNew);
-      g.scheduled.clear();
-      g.scheduledUntil = g.clock ? songAt(g.clock, tNew) : startSong - 1;
+    const audioIn = () => ({ wants: sound.current?.wants() ?? false, sample: sound.current?.sample() ?? null });
+    const dropScheduled = (from: number) => {
+      sound.current?.cancel();
+      scheduled.clear();
+      scheduledUntil = from;
     };
 
     const say = (text: string) => setAnnouncement(text);
@@ -261,7 +447,7 @@ export function LaguPlay({ settings, song, seed, character, reducedMotion, debug
             if (e.judgement !== 'meleset') {
               if (!fromAuto) api?.play(hitSound(e.lane, lanes, n.hz));
               if (n.note >= 0) api?.fadeGuide(n.note);
-              if (debug && !fromAuto) g.hits.push({ at: e.at, lane: e.lane, hz: n.hz, stray: false, note: n.note });
+              if (debug && !fromAuto) hits.push({ at: e.at, lane: e.lane, hz: n.hz, stray: false, note: n.note });
             } else if (Number.isFinite(e.err) && !fromAuto) api?.play(hitSound(e.lane, lanes, n.hz, true));
             break;
           }
@@ -288,6 +474,7 @@ export function LaguPlay({ settings, song, seed, character, reducedMotion, debug
             say(ANNOUNCE.meterLow);
             break;
           case 'over': {
+            conductor.finish();
             fx.sinceEnd = 0;
             if (e.failed) api?.cancel();
             for (const snd of endSounds(e.failed)) api?.play(snd);
@@ -306,101 +493,138 @@ export function LaguPlay({ settings, song, seed, character, reducedMotion, debug
     };
 
     // ---- a tap or a release, judged at its own timestamp -----------------------------------------------------------
-    g.input = (kind, lane, timeStamp, source) => {
-      if (pausedRef.current || !g.clock || s.over || lane < 0 || lane >= lanes) return;
+    const ack = () => {
       sound.current?.unlock();
+      conductor.ack();
+    };
+    const input = (kind: 'down' | 'up', lane: number, timeStamp: number, source: string) => {
+      if (pausedRef.current || s.over || lane < 0 || lane >= lanes) return;
+      if (kind === 'down') sound.current?.unlock();
+      // waiting for the sound or stalled: the tap answers the prompt, it is not judged
+      if (conductor.phase !== 'running') {
+        if (kind === 'down') conductor.ack();
+        return;
+      }
+      const song0 = conductor.songAtPerf(timeStamp);
+      if (song0 === null) return;
       const off = kind === 'down' ? tapOffsetMs(source, settings.offsetMs) / 1000 : 0;
-      const at = songAt(g.clock, srcAt(timeStamp)) - off;
-      if (kind === 'down') fx.press[lane] = 0.12;
+      const at = song0 - off;
+      if (kind === 'down') {
+        fx.press[lane] = 0.12;
+        const engine = sound.current?.live();
+        if (engine) {
+          const c = engine.ctx as AudioContext;
+          lastTapToSound = performance.now() - timeStamp + ((Number(c.baseLatency) || 0) + (Number(c.outputLatency) || 0)) * 1000;
+        }
+      }
       handle(stepGame(s, Math.max(s.time, at), [{ kind, lane, at }]), false);
     };
 
     // ---- pause / resume ------------------------------------------------------------------------------------------------
-    g.pause = (on) => {
-      const t = srcAt(performance.now());
+    const pause = (on: boolean) => {
+      const now = performance.now();
       if (on) {
-        if (!g.clock || g.clock.paused) return;
-        g.clock = pauseClock(g.clock, t);
-        // a hold is let go by the pause
-        const ups: LaneInput[] = [];
-        s.holding.forEach((id, lane) => {
-          if (id >= 0) ups.push({ kind: 'up', lane, at: g.clock!.pausedSong });
-        });
-        if (ups.length) handle(stepGame(s, Math.max(s.time, g.clock.pausedSong), ups), false);
-        sound.current?.cancel();
-        g.scheduled.clear();
-        g.scheduledUntil = g.clock.pausedSong;
-        if (!s.over) say(ANNOUNCE.paused);
+        if (conductor.userPaused) return;
+        conductor.pause(now);
+        const clock = conductor.clock;
+        if (clock) {
+          // a hold is let go by the pause
+          const ups: LaneInput[] = [];
+          s.holding.forEach((id, lane) => {
+            if (id >= 0) ups.push({ kind: 'up', lane, at: clock.pausedSong });
+          });
+          if (ups.length) handle(stepGame(s, Math.max(s.time, clock.pausedSong), ups), false);
+          dropScheduled(clock.pausedSong);
+          if (!s.over) say(ANNOUNCE.paused);
+        }
         return;
       }
-      if (!g.clock) {
-        g.clock = startClock(t + START_LEAD, startSong);
-        say(ANNOUNCE.start(song.source.title, mode));
-        return;
-      }
-      if (!g.clock.paused) return;
-      const lead = RESUME_BEATS * song.spb;
-      g.clock = resumeClock(g.clock, t, lead);
-      // the countdown: three soft kendang taps
-      const engine = sound.current?.live();
-      if (engine) for (let k = 0; k < RESUME_BEATS; k += 1) sound.current?.play({ ref: { id: 'tak' }, gain: 0.16, bus: 'music' }, t + k * song.spb + 0.02);
-      say(ANNOUNCE.resumed);
+      if (!conductor.userPaused) return;
+      conductor.resume(now);
+      if (conductor.clock && !s.over) say(ANNOUNCE.resumed);
     };
-    if (!pausedRef.current) g.pause(false);
+    game.current = { input, pause, ack, diag: () => null };
 
     // ---- the frame loop ------------------------------------------------------------------------------------------------
     let last = performance.now();
     let raf = 0;
     let frameDt = 1 / 60;
     let lastHud = '';
+    let lastField = '';
+    let lastCombo = -1;
     const fpsTimes: number[] = [];
     let fpsShown = 0;
+    const fpsNow = () => (fpsTimes.length > 1 ? ((fpsTimes.length - 1) * 1000) / (fpsTimes[fpsTimes.length - 1] - fpsTimes[0]) : 0);
+    let tick: Tick | null = null;
+    /** ?debug=1: the slowest frames split into their parts (ms), for the long-task hunt on phones. */
+    const slowFrames: Record<string, number>[] = [];
     const frame = (now: number) => {
+      const f0 = debug ? performance.now() : 0;
       raf = requestAnimationFrame(frame);
       const dt = Math.min(0.25, (now - last) / 1000);
       last = now;
       frameDt += (Math.min(0.05, dt) - frameDt) * 0.1;
       fx.reduced = reducedRef.current;
-      syncSource(performance.now());
-      const clock = g.clock;
-      const realPerf = performance.now();
-      const songReal = clock ? songAt(clock, srcAt(realPerf)) : startSong;
-      const songDraw = clock ? songAt(clock, srcAt(realPerf + frameDt * 1000)) : startSong;
-      if (clock && !pausedRef.current && !s.over) {
+      const perf = performance.now();
+      tick = conductor.tick(perf, frameDt * 1000, audioIn());
+      if (tick.reschedule) dropScheduled(tick.songReal);
+      if (tick.phase === 'running' && !started) {
+        started = true;
+        say(ANNOUNCE.start(song.source.title, mode));
+      }
+      const clock = conductor.clock;
+      const playing = tick.phase === 'running' && !pausedRef.current && !s.over && !!clock;
+      if (playing && clock) {
+        const audio = conductor.kind === 'audio';
+        // the resume countdown: three soft kendang taps before the anchor (they are not in the song's plan)
+        if (tick.reschedule && audio && tick.waiting > song.spb * 0.5 && clock.anchorSong >= 0) {
+          const engine = sound.current?.live();
+          for (let k = 1; k <= RESUME_BEATS && engine; k += 1) {
+            const when = clock.anchorT - k * song.spb;
+            if (when >= engine.ctx.currentTime) sound.current?.play({ ref: { id: 'tak' }, gain: 0.16, bus: 'music' }, when + 0.02);
+          }
+        }
         // autoplay (?debug=1): the typical player's inputs, their sounds scheduled exactly at their moment
         if (autoplay) {
-          for (const inp of autoplay(songReal + LOOKAHEAD)) {
+          for (const inp of autoplay(tick.songReal + LOOKAHEAD)) {
             autoQueue.push(inp);
             if (inp.kind === 'down') {
               const hz = nearestPitch(chart, inp.lane, inp.at);
-              if (g.kind === 'audio') sound.current?.play(hitSound(inp.lane, lanes, hz), timeAt(clock, inp.at));
+              if (audio) sound.current?.play(hitSound(inp.lane, lanes, hz), conductor.timeAt(inp.at) ?? undefined);
               // recorded with or without sound: the offline render and the timing check use them
-              if (debug) g.hits.push({ at: inp.at, lane: inp.lane, hz, stray: false, note: chart.notes.find((n) => n.lane === inp.lane && Math.abs(n.time - inp.at) < 0.2)?.note });
+              if (debug) hits.push({ at: inp.at, lane: inp.lane, hz, stray: false, note: chart.notes.find((n) => n.lane === inp.lane && Math.abs(n.time - inp.at) < 0.2)?.note });
             }
           }
         }
         const due: LaneInput[] = [];
-        while (autoQueue.length && autoQueue[0].at <= songReal) due.push(autoQueue.shift()!);
-        handle(stepGame(s, Math.max(s.time, songReal - INPUT_GRACE), due), true);
-        // the backing and the guide, scheduled ahead on the song clock
-        if (g.kind === 'audio' && !s.over) {
-          const to = songReal + LOOKAHEAD;
-          if (to > g.scheduledUntil) {
-            for (const p of planSounds(song, chart, g.scheduledUntil, to)) {
-              if (g.scheduled.has(p.key)) continue;
-              g.scheduled.add(p.key);
-              const when = timeAt(clock, p.at);
-              const engine = sound.current?.live();
-              if (!engine || when < engine.ctx.currentTime - 0.02) continue;
+        while (autoQueue.length && autoQueue[0].at <= tick.songReal) due.push(autoQueue.shift()!);
+        // never past the clock's real progress: the song can only end after it was really played
+        handle(stepGame(s, Math.max(s.time, Math.min(tick.songReal - INPUT_GRACE, tick.engineLimit)), due), true);
+        // the backing and the guide, scheduled ahead on the song clock in small batches
+        if (audio && !s.over) {
+          const to = tick.songReal + LOOKAHEAD;
+          if (to > scheduledUntil) {
+            const engine = sound.current?.live();
+            for (const p of planSounds(song, chart, scheduledUntil, to, { lite })) {
+              if (scheduled.has(p.key)) continue;
+              scheduled.add(p.key);
+              const when = conductor.timeAt(p.at);
+              if (!engine || when === null || when < engine.ctx.currentTime - 0.02) continue;
               sound.current?.play(p.sound, when, p.kind === 'guide' ? p.note : undefined);
             }
-            g.scheduledUntil = to;
+            scheduledUntil = to;
           }
         }
       } else if (s.over && autoQueue.length) autoQueue.length = 0;
-      if (refreshCast(cast)) stageSig = '';
+      const f1 = debug ? performance.now() : 0;
+      if (refreshCast(cast)) {
+        // the costume arrived (loaded on demand): new figures, new banks
+        stageSig = '';
+        schedulePrewarm();
+      }
       stepCast(cast, dt);
       updateEffects(fx, dt, pausedRef.current && !s.over);
+      const songDraw = tick.songDraw;
       const beatPos = songDraw / song.spb;
       const view = {
         song,
@@ -408,41 +632,54 @@ export function LaguPlay({ settings, song, seed, character, reducedMotion, debug
         now: songDraw,
         instruments,
         beat: beatPos - Math.floor(beatPos),
-        playing: !!clock && !pausedRef.current && songDraw >= 0 && !s.over,
+        playing: playing && songDraw >= 0,
         failed: s.over ? s.failed : null,
       };
+      const f2 = debug ? performance.now() : 0;
       const sf = stageFrame(s, L, cast, fx, view);
+      const stageRedraw = sf.sig !== stageSig;
       if (sf.sig !== stageSig) {
         stageSig = sf.sig;
-        sctx.setTransform(dpr, 0, 0, dpr, -L.stage.x * dpr, -L.stage.y * dpr);
+        sctx.setTransform(sdpr, 0, 0, sdpr, -L.stage.x * sdpr, -L.stage.y * sdpr);
         drawStageLive(sctx, L, sf);
       }
+      const f3 = debug ? performance.now() : 0;
       ctx.setTransform(dpr, 0, 0, dpr, -L.highway.x * dpr, -L.highway.y * dpr);
       drawLive(ctx, s, L, fx, view);
-      // HUD and karaoke (state only when something changed)
-      let line = 0;
-      for (let i = 0; i < song.lines.length; i += 1) if (song.lines[i].start - 0.6 <= songDraw) line = i;
-      let syllable = -1;
-      for (const n of song.notes) {
-        if (n.line !== line) continue;
-        if (n.time <= songDraw + 0.02) syllable = n.syllableIndex;
+      const f4 = debug ? performance.now() : 0;
+      // HUD and karaoke: only the small views re-render, and only when their value changed
+      const hs: HudStats = { score: s.score, combo: s.combo, accuracy: Math.round(accuracyOf(s)), meter: Math.round(s.meter * 100) / 100 };
+      const hk = `${hs.score}|${hs.combo}|${hs.accuracy}|${hs.meter}`;
+      if (hk !== lastHud) {
+        lastHud = hk;
+        hudSink.current?.(hs);
       }
+      if (s.combo !== lastCombo && rootRef.current) {
+        lastCombo = s.combo;
+        rootRef.current.dataset.combo = String(s.combo);
+      }
+      const { line, syllable } = lyricAt(songDraw);
       // the count-in before the first beat, and the resume countdown (the clock stands before its anchor)
-      const waiting = clock && !clock.paused ? Math.max(0, clock.anchorT - srcAt(realPerf)) : 0;
-      const countdown = !clock || s.over ? 0 : songDraw < 0 ? Math.ceil(-songDraw / song.spb - 1e-6) : Math.ceil(waiting / song.spb - 1e-6);
-      const h: Hud = { score: s.score, combo: s.combo, accuracy: Math.round(accuracyOf(s)), meter: Math.round(s.meter * 100) / 100, section, line, syllable, countdown };
-      const k = JSON.stringify(h);
-      if (k !== lastHud) {
-        lastHud = k;
-        setHud(h);
+      const countdown = !clock || s.over || tick.phase !== 'running' ? 0 : songDraw < 0 ? Math.ceil(-songDraw / song.spb - 1e-6) : Math.ceil(tick.waiting / song.spb - 1e-6);
+      const prompt = pausedRef.current || s.over ? null : tick.prompt;
+      promptRef.current = prompt;
+      const fk = `${section}|${line}|${syllable}|${countdown}|${prompt}`;
+      if (fk !== lastField) {
+        lastField = fk;
+        fieldSink.current?.({ section, line, syllable, countdown, prompt });
       }
       if (debug) {
+        const f5 = performance.now();
+        if (f5 - f0 > 12) {
+          slowFrames.push({ at: Math.round(f0), total: f5 - f0, game: f1 - f0, cast: f2 - f1, stage: f3 - f2, stageRedraw: stageRedraw ? 1 : 0, live: f4 - f3, hud: f5 - f4 });
+          if (slowFrames.length > 100) slowFrames.shift();
+        }
         fpsTimes.push(now);
         while (fpsTimes.length && now - fpsTimes[0] > 2000) fpsTimes.shift();
-        const fps = fpsTimes.length > 1 ? ((fpsTimes.length - 1) * 1000) / (fpsTimes[fpsTimes.length - 1] - fpsTimes[0]) : 0;
+        const fps = fpsNow();
         if (Math.abs(fps - fpsShown) >= 0.5 && fpsRef.current) {
           fpsShown = fps;
-          fpsRef.current.textContent = `${fps.toFixed(1)} fps · dpr ${dpr} · ${Math.round(L.w * dpr)}x${Math.round(L.h * dpr)} · ${L.orient} · ${g.kind}`;
+          fpsRef.current.textContent = `${fps.toFixed(1)} fps · dpr ${dpr} · ${Math.round(L.w * dpr)}x${Math.round(L.h * dpr)} · ${L.orient} · ${conductor.kind}`;
         }
       }
     };
@@ -459,6 +696,38 @@ export function LaguPlay({ settings, song, seed, character, reducedMotion, debug
     document.addEventListener('visibilitychange', onVisibility);
     raf = requestAnimationFrame(frame);
 
+    if (debug) {
+      game.current.diag = () => {
+        const api = sound.current;
+        const info = api?.info();
+        const now = performance.now();
+        while (longTasks.length && now - longTasks[0].at > 5000) longTasks.shift();
+        return {
+          at: now,
+          userAgent: typeof navigator !== 'undefined' ? navigator.userAgent : '',
+          status: info?.status ?? 'none',
+          state: info?.state ?? 'none',
+          sampleRate: info?.sampleRate ?? null,
+          baseLatency: info?.baseLatency ?? null,
+          outputLatency: info?.outputLatency ?? null,
+          activeVoices: info?.activeVoices ?? 0,
+          maxVoices: info?.maxVoices ?? null,
+          peakVoices: info?.peakVoices ?? 0,
+          phase: conductor.phase,
+          kind: conductor.kind,
+          song: conductor.songAtPerf(now),
+          lite,
+          longTasks5s: longTasks.length,
+          longTasksTotal,
+          longestTaskMs: longest,
+          fps: fpsNow(),
+          tapToSoundMs: lastTapToSound,
+          offsetMs: settings.offsetMs ?? 0,
+          events: mergeEvents(api?.log() ?? [], conductor.events),
+        };
+      };
+    }
+
     const hook = debug
       ? {
           state: () => cloneGame(s),
@@ -468,16 +737,35 @@ export function LaguPlay({ settings, song, seed, character, reducedMotion, debug
             autoplay = on ? createSimPlayer(chart, seed + 17, input) : null;
           },
           /** A lane input at the CURRENT song time (tests). */
-          tap: (lane: number, kind: 'down' | 'up' = 'down') => g.input(kind, lane, performance.now(), 'key'),
-          clock: () => (g.clock ? { ...g.clock, kind: g.kind, song: songAt(g.clock, srcAt(performance.now())) } : null),
-          fps: () => (fpsTimes.length > 1 ? ((fpsTimes.length - 1) * 1000) / (fpsTimes[fpsTimes.length - 1] - fpsTimes[0]) : 0),
+          tap: (lane: number, kind: 'down' | 'up' = 'down') => input(kind, lane, performance.now(), 'key'),
+          clock: () => {
+            const now = performance.now();
+            return conductor.clock ? { ...conductor.clock, kind: conductor.kind, phase: conductor.phase, progressed: conductor.progressed, song: conductor.songAtPerf(now) } : { phase: conductor.phase, kind: conductor.kind, song: null };
+          },
+          conductor: () => ({ phase: conductor.phase, kind: conductor.kind, progressed: conductor.progressed, events: conductor.events.slice(), tick }),
+          diagnostics: () => game.current?.diag() ?? null,
+          fps: fpsNow,
+          slowFrames: () => slowFrames.slice(),
+          /** Redraws the stage layer n times with the current frame (ms per redraw), and the sprite banks' sizes. */
+          stageBench: (n = 20) => {
+            const beatPos = 0;
+            const sf = stageFrame(s, L, cast, fx, { song, chart, now: 0, instruments, beat: beatPos, playing: true, failed: null });
+            const t0 = performance.now();
+            for (let i = 0; i < n; i += 1) {
+              sctx.setTransform(sdpr, 0, 0, sdpr, -L.stage.x * sdpr, -L.stage.y * sdpr);
+              drawStageLive(sctx, L, sf);
+            }
+            sctx.getImageData(0, 0, 1, 1);
+            return { ms: (performance.now() - t0) / n, sdpr, stage: L.stage, banks: [cast.player, ...cast.audience].map((f) => f.bank.size) };
+          },
           layout: () => L,
-          hits: () => g.hits.slice(),
+          lite: () => lite,
+          hits: () => hits.slice(),
           /** Offline WAV of the round so far (base64, 48 kHz stereo; WAV time 0 = the first count-in tap). */
           renderWav: async (only?: 'hits') => {
             const [{ renderOffline, toBase64 }, snd] = await Promise.all([import('@/lib/audio/offline'), import('@/lib/games/lagu-daerah/sound')]);
             const end = s.over ? { at: s.failed ? s.time : chart.duration, failed: s.failed } : null;
-            const cues = snd.roundCueSheet(song, chart, g.hits, end, only);
+            const cues = snd.roundCueSheet(song, chart, hits, end, only);
             const seconds = Math.max(5, (cues.length ? cues[cues.length - 1].at / 1000 : 0) + (only ? 2 : 7));
             const out = await renderOffline({ cues, sounds: snd.laguSoundList(song, chart), seconds });
             return { wav: toBase64(out.wav), seconds, cues: out.cues, peakVoices: out.peakVoices, hitTimes: cues.map((c) => c.at) };
@@ -490,6 +778,8 @@ export function LaguPlay({ settings, song, seed, character, reducedMotion, debug
       cancelAnimationFrame(raf);
       ro.disconnect();
       mo.disconnect();
+      longObserver?.disconnect();
+      if (prewarmHandle) cancelIdle(prewarmHandle);
       for (const t of timers) window.clearTimeout(t);
       document.removeEventListener('visibilitychange', onVisibility);
       soundApi.current?.cancel();
@@ -506,6 +796,11 @@ export function LaguPlay({ settings, song, seed, character, reducedMotion, debug
     game.current?.pause(paused);
   }, [paused]);
 
+  const setPadPressed = (lane: number, on: boolean) => {
+    const el = padRefs.current[lane];
+    if (el) el.dataset.pressed = on ? '1' : '0';
+  };
+
   // ---- keyboard ---------------------------------------------------------------------------------------------------------
   useEffect(() => {
     const blocked = (e: KeyboardEvent) => {
@@ -515,6 +810,12 @@ export function LaguPlay({ settings, song, seed, character, reducedMotion, debug
     };
     const onKey = (e: KeyboardEvent) => {
       if (blocked(e)) return;
+      // the sound prompt: Enter, Space or a lane key answers it (a key is a user gesture: the context may resume)
+      if (promptRef.current && !userPaused && (e.key === 'Enter' || e.key === ' ' || laneForKey(e.key, lanes) >= 0)) {
+        e.preventDefault();
+        if (!e.repeat) game.current?.ack();
+        return;
+      }
       if (e.key === 'Escape' || e.key === 'p' || e.key === 'P' || e.key === ' ') {
         e.preventDefault();
         if (!e.repeat) setUserPaused((p) => !p);
@@ -526,14 +827,14 @@ export function LaguPlay({ settings, song, seed, character, reducedMotion, debug
       if (lane < 0) return;
       e.preventDefault();
       if (e.repeat) return;
-      setPressed((p) => p.map((v, i) => (i === lane ? true : v)));
+      setPadPressed(lane, true);
       game.current?.input('down', lane, e.timeStamp, 'key');
     };
     const onKeyUp = (e: KeyboardEvent) => {
       let lane = laneForKey(e.key, lanes);
       if (lane < 0 && listen && e.key === 'Enter') lane = 0;
       if (lane < 0) return;
-      setPressed((p) => p.map((v, i) => (i === lane ? false : v)));
+      setPadPressed(lane, false);
       game.current?.input('up', lane, e.timeStamp, 'key');
     };
     window.addEventListener('keydown', onKey);
@@ -544,14 +845,20 @@ export function LaguPlay({ settings, song, seed, character, reducedMotion, debug
     };
   }, [dialogOpen, tutorialOpen, result, userPaused, lanes, listen]);
 
+  /** pointerdown only (Phase 43): the press is the tap; no click, no touchstart, no delay. */
   const padDown = useCallback((lane: number, e: React.PointerEvent<HTMLButtonElement>) => {
     if (e.pointerType === 'mouse' && e.button !== 0) return;
-    e.currentTarget.setPointerCapture(e.pointerId);
-    setPressed((p) => p.map((v, i) => (i === lane ? true : v)));
+    e.preventDefault();
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // a pointer that already ended
+    }
+    e.currentTarget.dataset.pressed = '1';
     game.current?.input('down', lane, e.timeStamp, e.pointerType);
   }, []);
   const padUp = useCallback((lane: number, e: React.PointerEvent<HTMLButtonElement>) => {
-    setPressed((p) => p.map((v, i) => (i === lane ? false : v)));
+    e.currentTarget.dataset.pressed = '0';
     game.current?.input('up', lane, e.timeStamp, e.pointerType);
   }, []);
   /** A screen reader's or keyboard's activation (no pointer): a tap now. */
@@ -560,13 +867,12 @@ export function LaguPlay({ settings, song, seed, character, reducedMotion, debug
     game.current?.input('down', lane, e.timeStamp, 'key');
     game.current?.input('up', lane, e.timeStamp + 60, 'key');
   }, []);
+  const onPrompt = useCallback(() => game.current?.ack(), []);
 
   const L = layout;
-  const lyricLine = song.lines[hud.line];
-  const meterPct = Math.round(hud.meter * 100);
 
   return (
-    <div className="relative flex min-h-0 flex-1 flex-col" data-testid="lagu-play" data-paused={paused ? '1' : '0'} data-over={result ? '1' : ''} data-mode={mode} data-combo={hud.combo}>
+    <div ref={rootRef} className="relative flex min-h-0 flex-1 flex-col" data-testid="lagu-play" data-paused={paused ? '1' : '0'} data-over={result ? '1' : ''} data-mode={mode} data-combo={0}>
       <div className="flex flex-wrap items-center gap-x-2">
         <div className="flex w-full items-center gap-1 short:order-last short:w-auto">
           {title}
@@ -574,32 +880,7 @@ export function LaguPlay({ settings, song, seed, character, reducedMotion, debug
         </div>
         <div className="flex min-w-0 flex-1 items-center gap-2 px-1 py-1 text-foreground short:py-0" data-testid="lagu-hud">
           <FlatCharacter province={song.source.province} gender={character.gender} skinTone={character.skinTone} crop="bust" className="h-9 w-9 shrink-0 rounded-full bg-primary/10 max-[380px]:hidden" label={UI.player} />
-          <p className="shrink-0 whitespace-nowrap text-sm font-extrabold sm:text-base" data-testid="lagu-score">
-            {UI.score}: {hud.score.toLocaleString('id-ID')}
-          </p>
-          <p className="shrink-0 whitespace-nowrap text-sm font-bold" data-testid="lagu-combo">
-            {UI.combo} {hud.combo}
-          </p>
-          <p className="shrink-0 whitespace-nowrap text-xs font-semibold text-muted-foreground max-sm:sr-only sm:text-sm" data-testid="lagu-accuracy">
-            {UI.accuracy} {hud.accuracy}%
-          </p>
-          <div className="flex min-w-[64px] flex-1 items-center gap-1.5" title={UI.meter}>
-            <span className="text-xs font-semibold text-muted-foreground max-sm:sr-only">{UI.meter}</span>
-            <div
-              role="meter"
-              aria-label={UI.meter}
-              aria-valuemin={0}
-              aria-valuemax={100}
-              aria-valuenow={meterPct}
-              aria-valuetext={`${meterPct} persen`}
-              className="relative h-3 min-w-[48px] flex-1 overflow-hidden rounded-full border border-border bg-muted"
-              data-testid="lagu-meter"
-            >
-              <div className={`h-full rounded-full ${meterPct < 30 ? 'bg-[#C8382C]' : 'bg-[#4F8A3A]'}`} style={{ width: `${meterPct}%` }} />
-              {/* the low mark: shape, not only colour */}
-              <span className="absolute inset-y-0 left-[30%] w-0.5 bg-foreground/60" aria-hidden />
-            </div>
-          </div>
+          <HudStatsView sink={hudSink} initial={hudInitial} />
           <button
             type="button"
             onClick={() => setUserPaused((p) => !p)}
@@ -614,39 +895,20 @@ export function LaguPlay({ settings, song, seed, character, reducedMotion, debug
         </div>
       </div>
 
-      <div ref={wrapRef} className="relative min-h-0 flex-1 touch-none select-none overflow-hidden rounded-xl" data-testid="lagu-field">
+      <div ref={wrapRef} className="relative min-h-0 flex-1 touch-none select-none overflow-hidden rounded-xl" style={{ touchAction: 'none' }} data-testid="lagu-field">
         <canvas ref={bgRef} className="absolute inset-0 h-full w-full" aria-hidden />
         <canvas ref={stageRef} className="absolute" aria-hidden />
         <canvas ref={liveRef} className="absolute" aria-hidden />
         {L && (
           <>
-            {/* the karaoke line and the countdown, at the top of the highway (wider than a narrow highway, so a line fits) */}
-            <div className="pointer-events-none absolute flex items-center justify-center" style={lyricBand(L)}>
-              {hud.countdown > 0 ? (
-                <p className="rounded-xl bg-[#2A1A0E]/90 px-4 py-1 text-xl font-extrabold text-[#F7D36A]" data-testid="lagu-countdown" aria-hidden>
-                  {hud.countdown}
-                </p>
-              ) : settings.lyrics && lyricLine ? (
-                <p className="max-w-full truncate rounded-xl bg-[#2A1A0E]/90 px-3 py-1 text-sm font-bold text-[#FEF3E2] sm:text-base" data-testid="lagu-lyrics" aria-hidden>
-                  {lyricLine.syllables.map((syl, i) => (
-                    <span key={i} className={i === hud.syllable ? 'rounded bg-[#F7D36A] px-0.5 text-[#2A1A0E] underline decoration-2 underline-offset-2' : i < hud.syllable ? 'text-[#F2D7A6]' : ''} data-current={i === hud.syllable ? '1' : undefined}>
-                      {syl}
-                      {syl.endsWith('-') ? '' : ' '}
-                    </span>
-                  ))}
-                </p>
-              ) : null}
-            </div>
-            {hud.section && (
-              <p className="pointer-events-none absolute rounded-lg bg-[#2A1A0E]/85 px-2 py-0.5 text-xs font-bold text-[#FEF3E2]" style={{ left: L.stage.x + 8, top: L.stage.y + 8 }} data-testid="lagu-section">
-                {hud.section}
-              </p>
-            )}
-            {/* the pads: one button per lane over its instrument */}
+            {/* the pads: one button per lane over its instrument (touch-action none: no scroll, zoom or delay) */}
             <div role="group" aria-label={listen ? UI.bigButton : UI.lanesLabel} data-testid="lagu-pads">
               {instruments.map((inst, i) => (
                 <button
                   key={i}
+                  ref={(el) => {
+                    padRefs.current[i] = el;
+                  }}
                   type="button"
                   onPointerDown={(e) => padDown(i, e)}
                   onPointerUp={(e) => padUp(i, e)}
@@ -656,9 +918,10 @@ export function LaguPlay({ settings, song, seed, character, reducedMotion, debug
                   aria-label={listen ? `${UI.bigButton} (${INSTRUMENT_NAMES[inst]})` : `${INSTRUMENT_NAMES[inst]}, jalur ${i + 1}, tombol ${(LANE_KEYS[lanes][i][0] ?? '').toUpperCase()}`}
                   aria-keyshortcuts={(LANE_KEYS[lanes][i] ?? []).map((k) => k.toUpperCase()).join(' ')}
                   disabled={!!result}
-                  className={`absolute flex items-end justify-center rounded-xl pb-1 transition-colors focus:outline-none focus-visible:ring-4 focus-visible:ring-inset focus-visible:ring-ring ${pressed[i] ? 'bg-[#FEF3E2]/25' : 'bg-transparent hover:bg-[#FEF3E2]/10'}`}
-                  style={{ left: L.laneX[i] + 2, top: L.hitY + 2, width: L.laneW - 4, height: L.padH - 4 }}
+                  className="absolute flex touch-none items-end justify-center rounded-xl bg-transparent pb-1 transition-colors hover:bg-[#FEF3E2]/10 focus:outline-none focus-visible:ring-4 focus-visible:ring-inset focus-visible:ring-ring data-[pressed=1]:bg-[#FEF3E2]/25"
+                  style={{ left: L.laneX[i] + 2, top: L.hitY + 2, width: L.laneW - 4, height: L.padH - 4, touchAction: 'none' }}
                   data-testid={`lagu-pad-${i}`}
+                  data-pressed="0"
                 >
                   <span className="rounded-md bg-[#2A1A0E]/90 px-1.5 text-[11px] font-bold leading-5 text-[#FEF3E2]">
                     {listen ? UI.bigButton : `${INSTRUMENT_NAMES[inst]} · ${(LANE_KEYS[lanes][i][0] ?? '').toUpperCase()}`}
@@ -666,9 +929,11 @@ export function LaguPlay({ settings, song, seed, character, reducedMotion, debug
                 </button>
               ))}
             </div>
+            <FieldTextView sink={fieldSink} L={L} song={song} lyrics={settings.lyrics} onPrompt={onPrompt} />
           </>
         )}
         {debug && <p ref={fpsRef} className="pointer-events-none absolute right-2 top-2 rounded bg-black/60 px-2 py-0.5 font-mono text-[11px] text-white" data-testid="lagu-fps" />}
+        {debug && diagnostics && <Diagnostics read={readDiag} />}
         {userPaused && !result && (
           <div className="absolute inset-0 z-10 flex items-center justify-center bg-black/45 p-4" data-testid="lagu-paused">
             <div className="rounded-2xl border border-border bg-card p-5 text-center text-card-foreground shadow-2xl">

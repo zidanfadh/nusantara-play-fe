@@ -390,7 +390,7 @@ export function JelajahHub() {
             <span className="flex w-5 items-end justify-center" aria-hidden>
               <span className="rounded-sm rounded-bl-none bg-brand-terracotta-600 px-1 text-[9px] font-bold leading-[14px] text-brand-cream">★</span>
             </span>
-            Bendera ★: desa virtual, bisa dimasuki
+            Bendera ★ dengan nama provinsi: desa virtual, bisa dimasuki
           </div>
           <div className="flex items-center gap-2">
             <LegendSlab fill={palette.pilot} edge={palette.earthBottom} tall /> Desa virtual, belum ada PROT

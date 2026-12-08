@@ -7,16 +7,17 @@
  * end screen. `?provinsi=<slug>` preselects the court's province (default: the last chosen, else Jawa Tengah),
  * `?from=` adds the allowlisted back link, `?debug=1` adds the fps overlay and the test hook `window.__nlGalasin`.
  */
-import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useState, useSyncExternalStore } from 'react';
-import { ArrowLeft, BookOpen, Info, RotateCcw, Settings2 } from 'lucide-react';
+import { BookOpen, Info, RotateCcw, Settings2 } from 'lucide-react';
+import { GameBackLink } from '@/components/games/shared/GameBackLink';
 import { SoundControls } from '@/components/audio/SoundControls';
 import { FlatCharacter } from '@/components/character/FlatCharacter';
 import { useCharacterChoice } from '@/lib/character/use-character-choice';
 import { backLinkFor } from '@/lib/games/galasin/from-link';
 import { loadSettings, markTutorialSeen, parseProvinceParam, readBest, saveSettings, tutorialSeen, type GalasinSettings } from '@/lib/games/galasin/settings';
 import { GAME_TITLE, PROVINCE_NAMES, UI } from '@/lib/games/galasin/texts';
+import { resolveGameBack } from '@/lib/games/game-back';
 import { useReducedMotion } from '@/lib/jelajah/use-reduced-motion';
 import { GalasinPlay } from './GalasinPlay';
 import { AboutSheet, RulesSheet } from './InfoSheets';
@@ -34,7 +35,7 @@ const iconButton =
 
 export function GalasinGame() {
   const params = useSearchParams();
-  const back = backLinkFor(params.get('from'));
+  const back = resolveGameBack(backLinkFor(params.get('from')));
   const debug = params.get('debug') === '1';
   const preselect = parseProvinceParam(params.get('provinsi'));
   const reducedMotion = useReducedMotion();
@@ -48,6 +49,9 @@ export function GalasinGame() {
   });
   const [running, setRunning] = useState<GalasinSettings>(settings);
   const [phase, setPhase] = useState<'start' | 'play'>('start');
+  // Phase 43: the back link's pause sheet and whether the round has ended (GameBackLink)
+  const [backOpen, setBackOpen] = useState(false);
+  const [over, setOver] = useState(false);
   const [seed, setSeed] = useState(0);
   const [rulesOpen, setRulesOpen] = useState(false);
   const [aboutOpen, setAboutOpen] = useState(false);
@@ -65,22 +69,18 @@ export function GalasinGame() {
     setRunning(s);
     setWithTutorial(!tutorialSeen());
     setSeed(newSeed());
+    setOver(false);
     setPhase('play');
   };
 
   if (!mounted) return <div className="h-[calc(100dvh-4rem-1px)]" aria-busy="true" />;
 
   const shown = phase === 'play' ? running : settings;
-  const backEl = back ? (
-    <Link
-      href={back.href}
-      prefetch={false}
-      data-testid="galasin-back"
-      className="mb-3 inline-flex min-h-[44px] items-center gap-1.5 rounded-lg px-2 text-sm font-semibold text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-    >
-      <ArrowLeft className="h-4 w-4" aria-hidden /> {back.label}
-    </Link>
-  ) : null;
+  const backEl = (
+    <div className="mb-3">
+      <GameBackLink target={back} active={false} open={false} onOpenChange={setBackOpen} onRestart={() => start()} variant="start" testId="galasin-back" />
+    </div>
+  );
 
   const sheets = (
     <>
@@ -108,19 +108,13 @@ export function GalasinGame() {
     );
   }
 
-  const title = back ? (
-    <Link
-      href={back.href}
-      prefetch={false}
-      data-testid="galasin-back"
-      className="inline-flex min-h-[44px] items-center gap-1 rounded-lg px-2 text-sm font-semibold text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-    >
-      <ArrowLeft className="h-4 w-4" aria-hidden /> <span className="short:sr-only">{back.label}</span>
-    </Link>
-  ) : (
-    <h1 className="truncate px-1 text-lg font-extrabold text-primary-text short:sr-only">
-      {GAME_TITLE} <span className="text-sm font-semibold text-muted-foreground">· {PROVINCE_NAMES[running.province]}</span>
-    </h1>
+  const title = (
+    <>
+      <GameBackLink target={back} active={!over} open={backOpen} onOpenChange={setBackOpen} onRestart={() => start(running)} testId="galasin-back" />
+      <h1 className="min-w-0 truncate px-1 text-lg font-extrabold text-primary-text short:sr-only">
+        {GAME_TITLE} <span className="text-sm font-semibold text-muted-foreground">· {PROVINCE_NAMES[running.province]}</span>
+      </h1>
+    </>
   );
   const tools = (
     <div className="ml-auto flex items-center gap-0.5">
@@ -158,7 +152,8 @@ export function GalasinGame() {
         character={character}
         reducedMotion={reducedMotion}
         debug={debug}
-        dialogOpen={rulesOpen || aboutOpen}
+        dialogOpen={rulesOpen || aboutOpen || backOpen}
+        onOver={setOver}
         showTutorial={withTutorial}
         onTutorialDone={() => {
           markTutorialSeen();

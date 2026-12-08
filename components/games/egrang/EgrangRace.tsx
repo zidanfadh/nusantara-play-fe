@@ -108,6 +108,8 @@ interface Props {
   reducedMotion: boolean;
   debug: boolean;
   dialogOpen: boolean;
+  /** Phase 43: told when the match ends (true) or a new one runs (false), for the back link. */
+  onOver?: (over: boolean) => void;
   backLink: { href: string; label: string } | null;
   sound: EgrangSound;
   /** Phase 38: the user's character (gender, skin tone) for the player's racer. */
@@ -134,7 +136,7 @@ function isDarkTheme(): boolean {
   return document.documentElement.classList.contains('dark');
 }
 
-export function EgrangRace({ settings, seed, reducedMotion, debug, dialogOpen, backLink, sound, character, costume = null, onRestart, onSettings }: Props) {
+export function EgrangRace({ settings, seed, reducedMotion, debug, dialogOpen, onOver, backLink, sound, character, costume = null, onRestart, onSettings }: Props) {
   const variant = settings.variant;
   const wrapRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -163,6 +165,9 @@ export function EgrangRace({ settings, seed, reducedMotion, debug, dialogOpen, b
   const [result, setResult] = useState<RaceResult | null>(null);
   const [playerStats, setPlayerStats] = useState({ perfect: 0, falls: 0, slips: 0 });
   const [overlay, setOverlay] = useState<'none' | 'end'>('none');
+  useEffect(() => {
+    onOver?.(overlay === 'end');
+  }, [overlay, onOver]);
   const [message, setMessage] = useState('');
   const [flash, setFlash] = useState<{ text: string; key: number; tone: 'good' | 'bad' | 'juara' } | null>(null);
   /**

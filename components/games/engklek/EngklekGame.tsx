@@ -7,16 +7,17 @@
  * end screen. `?provinsi=<slug>` preselects the court's province (default: the last chosen, else Jawa Tengah),
  * `?from=` adds the allowlisted back link, `?debug=1` adds the fps overlay and the test hook `window.__nlEngklek`.
  */
-import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useState, useSyncExternalStore } from 'react';
-import { ArrowLeft, BookOpen, Info, RotateCcw, Settings2 } from 'lucide-react';
+import { BookOpen, Info, RotateCcw, Settings2 } from 'lucide-react';
+import { GameBackLink } from '@/components/games/shared/GameBackLink';
 import { SoundControls } from '@/components/audio/SoundControls';
 import { FlatCharacter } from '@/components/character/FlatCharacter';
 import { useCharacterChoice } from '@/lib/character/use-character-choice';
 import { backLinkFor } from '@/lib/games/engklek/from-link';
-import { loadSettings, markTutorialSeen, parseProvinceParam, readBest, saveSettings, tutorialSeen, type EngklekSettings } from '@/lib/games/engklek/settings';
+import { guidedSeen, loadSettings, markGuidedSeen, markTutorialSeen, parseProvinceParam, readBest, saveSettings, tutorialSeen, type EngklekSettings } from '@/lib/games/engklek/settings';
 import { GAME_TITLE, PROVINCE_NAMES, UI } from '@/lib/games/engklek/texts';
+import { resolveGameBack } from '@/lib/games/game-back';
 import { useReducedMotion } from '@/lib/jelajah/use-reduced-motion';
 import { EngklekPlay } from './EngklekPlay';
 import { AboutSheet, RulesSheet } from './InfoSheets';
@@ -34,7 +35,7 @@ const iconButton =
 
 export function EngklekGame() {
   const params = useSearchParams();
-  const back = backLinkFor(params.get('from'));
+  const back = resolveGameBack(backLinkFor(params.get('from')));
   const debug = params.get('debug') === '1';
   const preselect = parseProvinceParam(params.get('provinsi'));
   const reducedMotion = useReducedMotion();
@@ -48,10 +49,15 @@ export function EngklekGame() {
   });
   const [running, setRunning] = useState<EngklekSettings>(settings);
   const [phase, setPhase] = useState<'start' | 'play'>('start');
+  // Phase 43: the back link's pause sheet and whether the round has ended (GameBackLink)
+  const [backOpen, setBackOpen] = useState(false);
+  const [over, setOver] = useState(false);
   const [seed, setSeed] = useState(0);
   const [rulesOpen, setRulesOpen] = useState(false);
   const [aboutOpen, setAboutOpen] = useState(false);
   const [withTutorial, setWithTutorial] = useState(false);
+  // Phase 43: the guided first turn (first game, or "Main dengan panduan" in "Cara bermain")
+  const [guided, setGuided] = useState(false);
   // re-read after every run (the end screen may have stored a new best)
   const [bestTick, setBestTick] = useState(0);
   const sound = useEngklekSound();
@@ -60,31 +66,37 @@ export function EngklekGame() {
     setSettingsState(s);
     saveSettings(s);
   };
-  const start = (s: EngklekSettings = settings) => {
+  const start = (s: EngklekSettings = settings, withGuide: boolean = !guidedSeen()) => {
     sound.api.current?.unlock();
     setRunning(s);
-    setWithTutorial(!tutorialSeen());
+    setGuided(withGuide);
+    // the guided turn replaces the three tutorial cards
+    setWithTutorial(!withGuide && !tutorialSeen());
     setSeed(newSeed());
+    setOver(false);
     setPhase('play');
   };
 
   if (!mounted) return <div className="h-[calc(100dvh-4rem-1px)]" aria-busy="true" />;
 
   const shown = phase === 'play' ? running : settings;
-  const backEl = back ? (
-    <Link
-      href={back.href}
-      prefetch={false}
-      data-testid="engklek-back"
-      className="mb-3 inline-flex min-h-[44px] items-center gap-1.5 rounded-lg px-2 text-sm font-semibold text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-    >
-      <ArrowLeft className="h-4 w-4" aria-hidden /> {back.label}
-    </Link>
-  ) : null;
+  const backEl = (
+    <div className="mb-3">
+      <GameBackLink target={back} active={false} open={false} onOpenChange={setBackOpen} onRestart={() => start()} variant="start" testId="engklek-back" />
+    </div>
+  );
 
   const sheets = (
     <>
-      <RulesSheet open={rulesOpen} onClose={() => setRulesOpen(false)} difficulty={shown.difficulty} />
+      <RulesSheet
+        open={rulesOpen}
+        onClose={() => setRulesOpen(false)}
+        difficulty={shown.difficulty}
+        onGuided={() => {
+          setRulesOpen(false);
+          start(phase === 'play' ? running : settings, true);
+        }}
+      />
       <AboutSheet open={aboutOpen} onClose={() => setAboutOpen(false)} />
     </>
   );
@@ -108,19 +120,13 @@ export function EngklekGame() {
     );
   }
 
-  const title = back ? (
-    <Link
-      href={back.href}
-      prefetch={false}
-      data-testid="engklek-back"
-      className="inline-flex min-h-[44px] items-center gap-1 rounded-lg px-2 text-sm font-semibold text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-    >
-      <ArrowLeft className="h-4 w-4" aria-hidden /> <span className="short:sr-only">{back.label}</span>
-    </Link>
-  ) : (
-    <h1 className="truncate px-1 text-lg font-extrabold text-primary-text short:sr-only">
-      {GAME_TITLE} <span className="text-sm font-semibold text-muted-foreground">· {PROVINCE_NAMES[running.province]}</span>
-    </h1>
+  const title = (
+    <>
+      <GameBackLink target={back} active={!over} open={backOpen} onOpenChange={setBackOpen} onRestart={() => start(running)} testId="engklek-back" />
+      <h1 className="min-w-0 truncate px-1 text-lg font-extrabold text-primary-text short:sr-only">
+        {GAME_TITLE} <span className="text-sm font-semibold text-muted-foreground">· {PROVINCE_NAMES[running.province]}</span>
+      </h1>
+    </>
   );
   const tools = (
     <div className="ml-auto flex items-center gap-0.5">
@@ -158,11 +164,17 @@ export function EngklekGame() {
         character={character}
         reducedMotion={reducedMotion}
         debug={debug}
-        dialogOpen={rulesOpen || aboutOpen}
+        dialogOpen={rulesOpen || aboutOpen || backOpen}
+        onOver={setOver}
         showTutorial={withTutorial}
         onTutorialDone={() => {
           markTutorialSeen();
           setWithTutorial(false);
+        }}
+        guided={guided}
+        onGuidedDone={() => {
+          markGuidedSeen();
+          markTutorialSeen();
         }}
         sound={sound.api}
         title={title}

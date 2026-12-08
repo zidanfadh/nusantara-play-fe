@@ -77,6 +77,19 @@ export const UI = {
   canvasNote: 'Panggung dan jalur nada adalah gambar hiasan; semua yang penting juga diumumkan.',
   curatorBadge: 'Menunggu tinjauan kurator',
   countdown: 'Siap…',
+  /** Phase 43: the clock waits for a running audio context (phones start it only inside a tap). */
+  tapToStart: 'Ketuk untuk mulai suara',
+  tapToStartHint: 'Ponsel menahan suara sampai layar diketuk. Lagu mulai setelah suaranya jalan.',
+  soundStalled: 'Suara terhenti — ketuk untuk lanjut',
+  soundStalledHint: 'Lagu berhenti di tempat yang sama dan lanjut setelah hitungan tiga ketukan.',
+  calSuggestTitle: 'Main di layar sentuh?',
+  calSuggestText: 'Kalibrasi sekali (sekitar 15 detik) supaya ketukanmu dinilai tepat di ponsel ini.',
+  calSuggestGo: 'Kalibrasi sekarang',
+  calSuggestLater: 'Nanti saja',
+  diagTitle: 'Info suara (debug)',
+  diagCopy: 'Salin info',
+  diagCopied: 'Info tersalin',
+  diagCopyFailed: 'Tidak bisa menyalin: pilih teksnya lalu salin manual',
 } as const;
 
 export const END_TEXT = {

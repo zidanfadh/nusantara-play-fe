@@ -97,7 +97,12 @@ export interface PlannedSound {
 }
 
 /** The backing and the guide planned for song times in [from, to). Song time 0 = the first beat. */
-export function planSounds(song: Song, chart: Chart, from: number, to: number): PlannedSound[] {
+/**
+ * The sounds of song time [from, to). `lite` (Phase 43, low device tiers and phones): the minimal layers, i.e. the
+ * count-in, the dang on each bar, the guide and the gongs (no claps, no tak on beat 3): fewer voices and fewer nodes.
+ */
+export function planSounds(song: Song, chart: Chart, from: number, to: number, opts: { lite?: boolean } = {}): PlannedSound[] {
+  const lite = !!opts.lite;
   const out: PlannedSound[] = [];
   const spb = song.spb;
   const listen = chart.mode === 'dengar';
@@ -113,8 +118,8 @@ export function planSounds(song: Song, chart: Chart, from: number, to: number): 
     }
     const inBar = b % bpb;
     if (inBar === 0) out.push({ at, kind: 'kendang', key: `k${b}`, sound: { ref: { id: 'dang' }, gain: listen ? 0.12 : 0.15, bus: 'music' } });
-    else if (bpb === 4 && inBar === 2) out.push({ at, kind: 'kendang', key: `k${b}`, sound: { ref: { id: 'tak' }, gain: 0.08, bus: 'music' } });
-    if (bpb === 4 ? inBar % 2 === 1 : inBar > 0) out.push({ at, kind: 'clap', key: `p${b}`, sound: { ref: { id: 'clap' }, gain: 0.07, bus: 'music', pan: inBar === 1 ? -0.3 : 0.3 } });
+    else if (!lite && bpb === 4 && inBar === 2) out.push({ at, kind: 'kendang', key: `k${b}`, sound: { ref: { id: 'tak' }, gain: 0.08, bus: 'music' } });
+    if (!lite && (bpb === 4 ? inBar % 2 === 1 : inBar > 0)) out.push({ at, kind: 'clap', key: `p${b}`, sound: { ref: { id: 'clap' }, gain: 0.07, bus: 'music', pan: inBar === 1 ? -0.3 : 0.3 } });
   }
   for (const n of song.notes) {
     if (n.time < from - 1e-9 || n.time >= to - 1e-9) continue;

@@ -23,7 +23,8 @@ import { ambientMode, krakatauIslet, NATURE_FULL, NATURE_LITE, placeNature } fro
 import { facetColours, type MapPalette } from '@/lib/jelajah/palette';
 import { cameraPosition, frameMap, MAP_FOV, zoomLimits } from '@/lib/jelajah/paper-camera';
 import { islandScales, lowPolyShapes, polygonAt, slabScale } from '@/lib/jelajah/paper-map';
-import { ENTERABLE_PROVINCES, markerLabel, PILOT_PROVINCE } from '@/lib/jelajah/provinces';
+import { layoutMarkers, type MarkerInput, type MarkerPlacement, type Rect } from '@/lib/jelajah/marker-layout';
+import { ENTERABLE_PROVINCES, markerAriaLabel, markerLabel } from '@/lib/jelajah/provinces';
 import {
   buildMapGeometry,
   buildRim,
@@ -400,23 +401,35 @@ function Controls({ bounds, frameTop }: { bounds: Bounds; frameTop: number }) {
  * Used to keep the marker buttons of the enterable provinces (Phase 22; before: the pilot), plain DOM elements,
  * over their provinces.
  */
-function TrackScreenPoint({
-  position,
-  onMove,
+/** Phase 43: projects every marker anchor in ONE frame callback, so the flags can be laid out together. */
+function TrackScreenPoints({
+  positions,
+  onFrame,
 }: {
-  position: () => [number, number, number];
-  onMove: (x: number, y: number, visible: boolean) => void;
+  positions: readonly (() => [number, number, number])[];
+  onFrame: (points: readonly { x: number; y: number; visible: boolean }[]) => void;
 }) {
   const camera = useThree((s) => s.camera);
   const size = useThree((s) => s.size);
   const point = useMemo(() => new Vector3(), []);
+  const out = useMemo(() => positions.map(() => ({ x: 0, y: 0, visible: false })), [positions]);
   useFrame(() => {
-    point.set(...position()).project(camera);
-    const visible = point.z < 1 && Math.abs(point.x) <= 1.05 && Math.abs(point.y) <= 1.05;
-    onMove(((point.x + 1) / 2) * size.width, ((1 - point.y) / 2) * size.height, visible);
+    positions.forEach((position, i) => {
+      point.set(...position()).project(camera);
+      out[i].visible = point.z < 1 && Math.abs(point.x) <= 1.05 && Math.abs(point.y) <= 1.05;
+      out[i].x = ((point.x + 1) / 2) * size.width;
+      out[i].y = ((1 - point.y) / 2) * size.height;
+    });
+    onFrame(out);
   });
   return null;
 }
+
+/** Flag geometry for `layoutMarkers`: the pole (h-3.5) + the dot (h-1.5) under the flag; the flag starts at the pole. */
+const MARKER_POLE_PX = 14 + 6;
+const MARKER_GAP_PX = 3;
+const FLAG_CLASS =
+  'whitespace-nowrap rounded-md rounded-bl-none border-[1.5px] border-brand-cream bg-brand-terracotta-600 px-1.5 py-px text-[10px] font-bold leading-[14px] text-brand-cream sm:px-2 sm:py-0.5 sm:text-xs sm:leading-4 shadow-md transition-transform group-hover:-translate-y-0.5 group-focus-visible:ring-2 group-focus-visible:ring-focus-ring group-focus-visible:ring-offset-1 group-aria-pressed:-translate-y-0.5';
 
 /** ?debug=1 only: `window.__nlMap.point(kode)` = the province anchor in client pixels (screenshots, recordings). */
 function DebugHook({ shapes, anchorTops }: { shapes: readonly ProvinceShape[]; anchorTops: readonly number[] }) {
@@ -491,7 +504,9 @@ export default function Map3D(props: Map3DProps) {
   const liftsRef = useRef(new Map<number, number>());
   const [stats, setStats] = useState<DebugStats | null>(null);
   const showStats = IS_DEV || props.debug;
-  // Phase 22: a marker for every enterable province ("★ Pilot" for the pilot, "★ Desa" for the others).
+  // Phase 22: a marker for every enterable province. Phase 43 (boss): the flag reads "★ <province name>"; where two
+  // flags or a flag and the HUD would overlap it reads the short form, and a pole is raised if they still do
+  // (`layoutMarkers`, run every rendered frame; a flag is never hidden).
   const markers = useMemo(
     () =>
       ENTERABLE_PROVINCES.flatMap((p) => {
@@ -501,15 +516,86 @@ export default function Map3D(props: Map3DProps) {
     [shapes],
   );
   const markerRefs = useRef(new Map<string, HTMLButtonElement>());
-  const moveMarker = (kode: string) => (x: number, y: number, visible: boolean) => {
-    const el = markerRefs.current.get(kode);
-    if (!el) return;
-    el.style.transform = `translate(-1px, -100%) translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
-    el.style.visibility = visible ? 'visible' : 'hidden';
+  const containerRef = useRef<HTMLDivElement>(null);
+  const measureRef = useRef<HTMLDivElement>(null);
+  /** Flag widths per kode (full, short), its height, and the HUD rectangles in container pixels. */
+  const flagSizes = useRef({ widths: new Map<string, [number, number]>(), height: 16, avoid: [] as Rect[], at: -1 });
+  const placed = useRef(new Map<string, MarkerPlacement>());
+  useEffect(() => {
+    const container = containerRef.current;
+    const measurer = measureRef.current;
+    if (!container || !measurer) return;
+    const measure = () => {
+      const widths = new Map<string, [number, number]>();
+      let height = 16;
+      measurer.querySelectorAll<HTMLElement>('[data-measure]').forEach((el) => {
+        const kode = el.dataset.measure!;
+        const w = el.getBoundingClientRect();
+        const pair = widths.get(kode) ?? [0, 0];
+        pair[el.dataset.form === 'short' ? 1 : 0] = w.width;
+        widths.set(kode, pair);
+        height = w.height;
+      });
+      flagSizes.current.widths = widths;
+      flagSizes.current.height = height;
+      flagSizes.current.at = -1;
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(container);
+    void document.fonts?.ready.then(measure);
+    return () => observer.disconnect();
+  }, [markers]);
+  const positions = useMemo(
+    () =>
+      markers.map(
+        ({ shape, index }) =>
+          (): [number, number, number] => [
+            shape.anchor[0],
+            anchorTops[index] + PAPER_SLAB.noise + (liftsRef.current.get(index) ?? 0),
+            -shape.anchor[1],
+          ],
+      ),
+    [markers, anchorTops, liftsRef],
+  );
+  const onMarkerFrame = (points: readonly { x: number; y: number; visible: boolean }[]) => {
+    const sizes = flagSizes.current;
+    const container = containerRef.current;
+    // The HUD and menus (`data-toast-avoid`, the same elements the toasts keep clear of), re-read at most 2x a second.
+    const now = performance.now();
+    if (container && (sizes.at < 0 || now - sizes.at > 500)) {
+      const box = container.getBoundingClientRect();
+      sizes.avoid = [...document.querySelectorAll<HTMLElement>('[data-toast-avoid]')]
+        .filter((el) => !container.contains(el))
+        .map((el) => el.getBoundingClientRect())
+        .filter((r) => r.width > 0 && r.height > 0)
+        .map((r) => ({ left: r.left - box.left, top: r.top - box.top, right: r.right - box.left, bottom: r.bottom - box.top }));
+      sizes.at = now;
+    }
+    const inputs: MarkerInput[] = markers.map(({ province }, i) => {
+      const [full, short] = sizes.widths.get(province.kode) ?? [0, 0];
+      return { kode: province.kode, ...points[i], fullWidth: full, shortWidth: short || full };
+    });
+    const layout = layoutMarkers(
+      inputs,
+      { flagHeight: sizes.height, pole: MARKER_POLE_PX, left: -1, gap: MARKER_GAP_PX },
+      sizes.avoid,
+    );
+    layout.forEach((p, i) => {
+      const el = markerRefs.current.get(p.kode);
+      if (!el) return;
+      const { x, y, visible } = points[i];
+      el.style.transform = `translate(-1px, -100%) translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
+      el.style.visibility = visible ? 'visible' : 'hidden';
+      const prev = placed.current.get(p.kode);
+      if (prev?.form !== p.form) el.dataset.form = p.form;
+      if (prev?.lift !== p.lift) el.style.setProperty('--pole-lift', `${p.lift}px`);
+      placed.current.set(p.kode, p);
+    });
   };
 
   return (
-    <div className="absolute inset-0" style={{ background: palette.paperEdge }}>
+    <div ref={containerRef} className="absolute inset-0" style={{ background: palette.paperEdge }}>
       <Canvas
         key={tier}
         dpr={settings.dpr}
@@ -542,17 +628,7 @@ export default function Map3D(props: Map3DProps) {
         {ambient.ships !== 'none' && <Ships palette={palette} moving={ambient.ships === 'sailing'} />}
         <Smoke vents={geometry.vents} liftsRef={liftsRef} palette={palette} moving={ambient.smoke === 'rising'} />
         <AmbientTicker active={ambient.animate && !showStats} />
-        {markers.map(({ province, shape, index }) => (
-          <TrackScreenPoint
-            key={province.kode}
-            position={() => [
-              shape.anchor[0],
-              anchorTops[index] + PAPER_SLAB.noise + (liftsRef.current.get(index) ?? 0),
-              -shape.anchor[1],
-            ]}
-            onMove={moveMarker(province.kode)}
-          />
-        ))}
+        <TrackScreenPoints positions={positions} onFrame={onMarkerFrame} />
         <Picker
           shapes={shapes}
           summaryByKode={props.summaryByKode}
@@ -574,18 +650,39 @@ export default function Map3D(props: Map3DProps) {
           onClick={() => props.onSelect(province.kode)}
           style={{ visibility: 'hidden' }}
           className="group absolute left-0 top-0 z-10 flex flex-col items-start focus:outline-none"
-          aria-label={`${province.nama}, ${province.kode === PILOT_PROVINCE.kode ? 'provinsi pilot' : 'desa virtual'}`}
+          aria-label={markerAriaLabel(province.kode)}
           aria-pressed={props.selectedKode === province.kode}
           data-marker={province.slug}
+          data-form="full"
         >
           {/* A terracotta flag on a pole (Phase 28): #B4500F with cream text (4.67:1), cream border on both papers. */}
-          <span className="whitespace-nowrap rounded-md rounded-bl-none border-[1.5px] border-brand-cream bg-brand-terracotta-600 px-1.5 py-px text-[10px] font-bold leading-[14px] text-brand-cream sm:px-2 sm:py-0.5 sm:text-xs sm:leading-4 shadow-md transition-transform group-hover:-translate-y-0.5 group-focus-visible:ring-2 group-focus-visible:ring-focus-ring group-focus-visible:ring-offset-1 group-aria-pressed:-translate-y-0.5">
-            {markerLabel(province.kode)}
+          <span className={FLAG_CLASS}>
+            <span className="group-data-[form=short]:hidden">{markerLabel(province.kode)}</span>
+            <span className="hidden group-data-[form=short]:inline">{markerLabel(province.kode, 'short')}</span>
           </span>
-          <span className="h-3.5 w-[2px]" style={{ background: palette.earthTop }} aria-hidden />
+          <span
+            className="w-[2px]"
+            style={{ background: palette.earthTop, height: 'calc(14px + var(--pole-lift, 0px))' }}
+            aria-hidden
+          />
           <span className="-ml-[2px] h-1.5 w-1.5 rounded-full" style={{ background: palette.earthTop }} aria-hidden />
         </button>
       ))}
+      {/* Off-screen copies of every flag in both forms, measured for the layout (same classes as the flags). */}
+      <div ref={measureRef} className="pointer-events-none invisible absolute left-0 top-0" aria-hidden>
+        {markers.flatMap(({ province }) =>
+          (['full', 'short'] as const).map((form) => (
+            <span
+              key={`${province.kode}-${form}`}
+              data-measure={province.kode}
+              data-form={form}
+              className={`${FLAG_CLASS} absolute left-0 top-0`}
+            >
+              {markerLabel(province.kode, form)}
+            </span>
+          )),
+        )}
+      </div>
       {props.debug && stats && <StatsOverlay stats={stats} tier={tier} className="right-3 top-1/2 -translate-y-1/2" />}
     </div>
   );

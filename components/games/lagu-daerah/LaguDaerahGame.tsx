@@ -8,17 +8,18 @@
  * Tengah's song), `?from=` adds the allowlisted back link, `?debug=1` adds the fps overlay and the test hook
  * `window.__nlLagu`.
  */
-import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useState, useSyncExternalStore } from 'react';
-import { ArrowLeft, BookOpen, Info, ListMusic, RotateCcw } from 'lucide-react';
+import { BookOpen, Info, ListMusic, RotateCcw } from 'lucide-react';
+import { GameBackLink } from '@/components/games/shared/GameBackLink';
 import { SoundControls } from '@/components/audio/SoundControls';
 import { FlatCharacter } from '@/components/character/FlatCharacter';
 import { useCharacterChoice } from '@/lib/character/use-character-choice';
 import { backLinkFor } from '@/lib/games/lagu-daerah/from-link';
-import { DEFAULT_SONG, loadSettings, markTutorialSeen, parseProvinceParam, playModeOf, readBest, saveSettings, tutorialSeen, type LaguSettings } from '@/lib/games/lagu-daerah/settings';
+import { DEFAULT_SONG, loadSettings, markCalibrationSuggested, markTutorialSeen, shouldSuggestCalibration, parseProvinceParam, playModeOf, readBest, saveSettings, tutorialSeen, type LaguSettings } from '@/lib/games/lagu-daerah/settings';
 import { songBySlug, songsOf } from '@/lib/games/lagu-daerah/songs';
 import { PROVINCE_NAMES, UI } from '@/lib/games/lagu-daerah/texts';
+import { resolveGameBack } from '@/lib/games/game-back';
 import { useReducedMotion } from '@/lib/jelajah/use-reduced-motion';
 import { CalibrationSheet } from './CalibrationSheet';
 import { AboutSongSheet, RulesSheet } from './InfoSheets';
@@ -46,7 +47,7 @@ function validSong(s: LaguSettings): LaguSettings {
 
 export function LaguDaerahGame() {
   const params = useSearchParams();
-  const back = backLinkFor(params.get('from'));
+  const back = resolveGameBack(backLinkFor(params.get('from')));
   const debug = params.get('debug') === '1';
   const requested = parseProvinceParam(params.get('provinsi'));
   const requestedSoon = requested && !songsOf(requested).length ? requested : null;
@@ -60,6 +61,9 @@ export function LaguDaerahGame() {
   });
   const [running, setRunning] = useState<LaguSettings>(settings);
   const [phase, setPhase] = useState<'start' | 'play'>('start');
+  // Phase 43: the back link's pause sheet and whether the round has ended (GameBackLink)
+  const [backOpen, setBackOpen] = useState(false);
+  const [over, setOver] = useState(false);
   const [seed, setSeed] = useState(0);
   const [rulesOpen, setRulesOpen] = useState(false);
   const [aboutOpen, setAboutOpen] = useState(false);
@@ -67,6 +71,14 @@ export function LaguDaerahGame() {
   const [withTutorial, setWithTutorial] = useState(false);
   const [bestTick, setBestTick] = useState(0);
   const sound = useLaguSound();
+  // Phase 43: suggest the calibration once on a touch device (read after mount: no server/client mismatch)
+  const touch = useSyncExternalStore(noopSubscribe, () => typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches, () => false);
+  const [suggestDone, setSuggestDone] = useState(false);
+  const suggestCalibration = !suggestDone && shouldSuggestCalibration(touch, settings.offsetMs);
+  const dismissSuggestion = () => {
+    markCalibrationSuggested();
+    setSuggestDone(true);
+  };
 
   const setSettings = (s: LaguSettings) => {
     const v = validSong(s);
@@ -78,6 +90,7 @@ export function LaguDaerahGame() {
     setRunning(s);
     setWithTutorial(!tutorialSeen());
     setSeed(newSeed());
+    setOver(false);
     setPhase('play');
   };
 
@@ -85,16 +98,11 @@ export function LaguDaerahGame() {
 
   const shown = phase === 'play' ? running : settings;
   const song = songBySlug(shown.song) ?? songBySlug(DEFAULT_SONG)!;
-  const backEl = back ? (
-    <Link
-      href={back.href}
-      prefetch={false}
-      data-testid="lagu-back"
-      className="mb-3 inline-flex min-h-[44px] items-center gap-1.5 rounded-lg px-2 text-sm font-semibold text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-    >
-      <ArrowLeft className="h-4 w-4" aria-hidden /> {back.label}
-    </Link>
-  ) : null;
+  const backEl = (
+    <div className="mb-3">
+      <GameBackLink target={back} active={false} open={false} onOpenChange={setBackOpen} onRestart={() => start()} variant="start" testId="lagu-back" />
+    </div>
+  );
 
   const sheets = (
     <>
@@ -121,7 +129,12 @@ export function LaguDaerahGame() {
           onStart={() => start()}
           onRules={() => setRulesOpen(true)}
           onAbout={() => setAboutOpen(true)}
-          onCalibrate={() => setCalOpen(true)}
+          onCalibrate={() => {
+            if (suggestCalibration) dismissSuggestion();
+            setCalOpen(true);
+          }}
+          suggestCalibration={suggestCalibration}
+          onDismissSuggestion={dismissSuggestion}
           best={readBest(settings.song, playModeOf(settings))}
           requestedSoon={requestedSoon}
           backLink={backEl}
@@ -132,19 +145,13 @@ export function LaguDaerahGame() {
     );
   }
 
-  const title = back ? (
-    <Link
-      href={back.href}
-      prefetch={false}
-      data-testid="lagu-back"
-      className="inline-flex min-h-[44px] items-center gap-1 rounded-lg px-2 text-sm font-semibold text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-    >
-      <ArrowLeft className="h-4 w-4" aria-hidden /> <span className="short:sr-only">{back.label}</span>
-    </Link>
-  ) : (
-    <h1 className="truncate px-1 text-lg font-extrabold text-primary-text short:sr-only">
-      {song.source.title} <span className="text-sm font-semibold text-muted-foreground">· {PROVINCE_NAMES[song.source.province]}</span>
-    </h1>
+  const title = (
+    <>
+      <GameBackLink target={back} active={!over} open={backOpen} onOpenChange={setBackOpen} onRestart={() => start(running)} testId="lagu-back" />
+      <h1 className="min-w-0 truncate px-1 text-lg font-extrabold text-primary-text short:sr-only">
+        {song.source.title} <span className="text-sm font-semibold text-muted-foreground">· {PROVINCE_NAMES[song.source.province]}</span>
+      </h1>
+    </>
   );
   const choose = () => {
     setBestTick((t) => t + 1);
@@ -178,7 +185,12 @@ export function LaguDaerahGame() {
         character={character}
         reducedMotion={reducedMotion}
         debug={debug}
-        dialogOpen={rulesOpen || aboutOpen || calOpen}
+        liteParam={params.get('lite')}
+        dprParam={params.get('dpr')}
+        stageDprParam={params.get('sdpr')}
+        diagnostics={params.get('diag') !== '0'}
+        dialogOpen={rulesOpen || aboutOpen || calOpen || backOpen}
+        onOver={setOver}
         showTutorial={withTutorial}
         onTutorialDone={() => {
           markTutorialSeen();

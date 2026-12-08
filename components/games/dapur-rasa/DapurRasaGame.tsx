@@ -7,16 +7,18 @@
  * end screen. `?provinsi=<slug>` preselects the warung (default: the last chosen, else Jawa Tengah), `?from=` adds the
  * allowlisted back link, `?debug=1` adds the fps overlay and the test hook `window.__nlDapur`.
  */
-import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useState, useSyncExternalStore } from 'react';
-import { ArrowLeft, BookOpen, RotateCcw, Settings2, Soup } from 'lucide-react';
+import { BookOpen, RotateCcw, Settings2, Soup } from 'lucide-react';
+import { GameBackLink } from '@/components/games/shared/GameBackLink';
 import { SoundControls } from '@/components/audio/SoundControls';
 import { FlatCharacter } from '@/components/character/FlatCharacter';
 import { useCharacterChoice } from '@/lib/character/use-character-choice';
 import { backLinkFor } from '@/lib/games/dapur-rasa/from-link';
+import { stationMethods } from '@/lib/games/dapur-rasa/engine';
 import { loadSettings, markTutorialSeen, parseProvinceParam, readBest, saveSettings, tutorialSeen, type DapurSettings } from '@/lib/games/dapur-rasa/settings';
 import { GAME_TITLE, MENUS, UI } from '@/lib/games/dapur-rasa/texts';
+import { resolveGameBack } from '@/lib/games/game-back';
 import { useReducedMotion } from '@/lib/jelajah/use-reduced-motion';
 import { DapurRasaPlay } from './DapurRasaPlay';
 import { MenuSheet, RulesSheet } from './InfoSheets';
@@ -34,7 +36,7 @@ const iconButton =
 
 export function DapurRasaGame() {
   const params = useSearchParams();
-  const back = backLinkFor(params.get('from'));
+  const back = resolveGameBack(backLinkFor(params.get('from')));
   const debug = params.get('debug') === '1';
   const preselect = parseProvinceParam(params.get('provinsi'));
   const reducedMotion = useReducedMotion();
@@ -48,11 +50,14 @@ export function DapurRasaGame() {
   });
   const [running, setRunning] = useState<DapurSettings>(settings);
   const [phase, setPhase] = useState<'start' | 'play'>('start');
+  // Phase 43: the back link's pause sheet and whether the round has ended (GameBackLink)
+  const [backOpen, setBackOpen] = useState(false);
+  const [over, setOver] = useState(false);
   const [seed, setSeed] = useState(0);
   const [rulesOpen, setRulesOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [withTutorial, setWithTutorial] = useState(false);
-  const sound = useDapurSound(MENUS[phase === 'play' ? running.province : settings.province].stations);
+  const sound = useDapurSound(phase === 'play' ? stationMethods(MENUS[running.province], running.difficulty) : MENUS[settings.province].stations);
 
   const setSettings = (s: DapurSettings) => {
     setSettingsState(s);
@@ -63,22 +68,18 @@ export function DapurRasaGame() {
     setRunning(s);
     setWithTutorial(!tutorialSeen());
     setSeed(newSeed());
+    setOver(false);
     setPhase('play');
   };
 
   if (!mounted) return <div className="h-[calc(100dvh-4rem-1px)]" aria-busy="true" />;
 
   const shown = phase === 'play' ? running : settings;
-  const backEl = back ? (
-    <Link
-      href={back.href}
-      prefetch={false}
-      data-testid="dapur-back"
-      className="mb-3 inline-flex min-h-[44px] items-center gap-1.5 rounded-lg px-2 text-sm font-semibold text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-    >
-      <ArrowLeft className="h-4 w-4" aria-hidden /> {back.label}
-    </Link>
-  ) : null;
+  const backEl = (
+    <div className="mb-3">
+      <GameBackLink target={back} active={false} open={false} onOpenChange={setBackOpen} onRestart={() => start()} variant="start" testId="dapur-back" />
+    </div>
+  );
 
   const sheets = (
     <>
@@ -105,19 +106,13 @@ export function DapurRasaGame() {
     );
   }
 
-  const title = back ? (
-    <Link
-      href={back.href}
-      prefetch={false}
-      data-testid="dapur-back"
-      className="inline-flex min-h-[44px] items-center gap-1 rounded-lg px-2 text-sm font-semibold text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-    >
-      <ArrowLeft className="h-4 w-4" aria-hidden /> <span className="short:sr-only">{back.label}</span>
-    </Link>
-  ) : (
-    <h1 className="truncate px-1 text-lg font-extrabold text-primary-text short:sr-only">
-      {GAME_TITLE} <span className="text-sm font-semibold text-muted-foreground">· {MENUS[running.province].provinceName}</span>
-    </h1>
+  const title = (
+    <>
+      <GameBackLink target={back} active={!over} open={backOpen} onOpenChange={setBackOpen} onRestart={() => start(running)} testId="dapur-back" />
+      <h1 className="min-w-0 truncate px-1 text-lg font-extrabold text-primary-text short:sr-only">
+        {GAME_TITLE} <span className="text-sm font-semibold text-muted-foreground">· {MENUS[running.province].provinceName}</span>
+      </h1>
+    </>
   );
   const tools = (
     <div className="ml-auto flex items-center gap-0.5">
@@ -146,7 +141,8 @@ export function DapurRasaGame() {
         character={character}
         reducedMotion={reducedMotion}
         debug={debug}
-        dialogOpen={rulesOpen || menuOpen}
+        dialogOpen={rulesOpen || menuOpen || backOpen}
+        onOver={setOver}
         showTutorial={withTutorial}
         onTutorialDone={() => {
           markTutorialSeen();

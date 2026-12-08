@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CHARACTER_PROVINCES } from '@/lib/character/provinces';
+import { stationKey } from '@/lib/games/dapur-rasa/layout';
 import { DIFFICULTY, PLATE_MAX, multiplierFor, starsFor } from '@/lib/games/dapur-rasa/rules';
 import {
   ANNOUNCE,
@@ -14,6 +15,7 @@ import {
   formatClock,
   isProvinceSlug,
   recipeText,
+  UI,
   rulesSections,
 } from '@/lib/games/dapur-rasa/texts';
 import {
@@ -159,6 +161,31 @@ describe('Dapur Rasa texts and rules (Phase 39)', () => {
   it('announcements read like sentences', () => {
     expect(ANNOUNCE.arrive(1, 'Soto Kudus', 'Nasi, Kuah soto', true, false)).toBe('Pelanggan baru di kursi 2, Pelanggan Istimewa: Soto Kudus (Nasi, Kuah soto).');
     expect(ANNOUNCE.serveWrong('Konro', 2)).toContain('Nyawa tinggal 2');
+  });
+});
+
+describe('Dapur Rasa Sulit texts and keys (Phase 43)', () => {
+  it('the stoves are keys 8, 9 and 0 after seven trays', () => {
+    expect([0, 1, 2].map((j) => stationKey(7, j))).toEqual(['8', '9', '0']);
+    for (const slug of PROVINCES) expect(MENUS[slug].trays).toHaveLength(7);
+  });
+
+  it('the Sulit rules describe two plates, three stoves and the heart that comes back; the others do not', () => {
+    const text = (d: 'mudah' | 'sedang' | 'sulit') => rulesSections(d).flatMap((x) => x.items).join(' ');
+    expect(text('sulit')).toContain('Piring 1 dan Piring 2');
+    expect(text('sulit')).toContain(`${DIFFICULTY.sulit.stoves} kompor`);
+    expect(text('sulit')).toContain(`${DIFFICULTY.sulit.lifeBack} sajian benar berturut-turut`);
+    expect(text('sulit')).toContain(`2 bintang dari ${DIFFICULTY.sulit.stars[0]} poin`);
+    for (const d of ['mudah', 'sedang'] as const) {
+      expect(text(d)).not.toContain('Piring 1');
+      expect(text(d)).not.toContain('nyawa yang hilang');
+    }
+    expect(UI.keysHintSulit).toContain('Q atau Tab');
+    expect(UI.keysHintSulit).toContain('8, 9 dan 0');
+    expect(UI.timeUp).toBe('Waktu habis!');
+    expect(ANNOUNCE.add('Nasi', 1, 1)).toBe('Nasi di Piring 2 (1).');
+    expect(ANNOUNCE.add('Nasi', 1)).toBe('Nasi di piring (1).');
+    expect(ANNOUNCE.plate(0, '')).toBe('Piring 1 dipilih: kosong.');
   });
 });
 

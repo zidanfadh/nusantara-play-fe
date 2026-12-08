@@ -21,6 +21,11 @@ export interface FlatCanvasCache {
   patterns: WeakMap<object, Map<string, CanvasPattern | null>>;
   /** Figure cache mode (see above). */
   bitmap: boolean;
+  /**
+   * Phase 43: bake the figure bitmap on the FIRST draw of a pose (for sprite banks whose cache serves exactly one pose:
+   * the pose never moves, so the vector pass of the "moving" path would be wasted work).
+   */
+  bakeFirst: boolean;
   figure: { key: string; canvas: HTMLCanvasElement | OffscreenCanvas; x0: number; y0: number; px: number; ch: FlatCharacter } | null;
   /** The pose key of the last frame (the full figure is cached only once a pose holds for two frames). */
   lastKey: string;
@@ -43,8 +48,8 @@ interface RunImage {
   h: number;
 }
 
-export function createFlatCanvasCache(opts: { bitmap?: boolean } = {}): FlatCanvasCache {
-  return { paths: new WeakMap(), patterns: new WeakMap(), bitmap: !!opts.bitmap, figure: null, lastKey: '', runs: null, rebuilds: 0, mats: {} as BoneMats };
+export function createFlatCanvasCache(opts: { bitmap?: boolean; bakeFirst?: boolean } = {}): FlatCanvasCache {
+  return { paths: new WeakMap(), patterns: new WeakMap(), bitmap: !!opts.bitmap, bakeFirst: !!opts.bakeFirst, figure: null, lastKey: '', runs: null, rebuilds: 0, mats: {} as BoneMats };
 }
 
 export interface DrawOptions {
@@ -246,7 +251,7 @@ export function drawFlatCharacter(ctx: Ctx, ch: FlatCharacter, pose: FlatPose, o
   // Device pixels per model unit (the context's own scale included, so the bitmaps are sharp).
   const px = Math.hypot(base[0], base[1]);
   const key = poseKey(pose, px);
-  const held = key === cache.lastKey;
+  const held = cache.bakeFirst || key === cache.lastKey;
   cache.lastKey = key;
   let fig = cache.figure;
   if (fig && fig.key === key && fig.ch === ch) {

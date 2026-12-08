@@ -51,17 +51,26 @@ export function CalibrationSheet({ open, onClose, sound, reducedMotion, stored, 
     setTaps(0);
     setResult(null);
     setPhase('listen');
-    // the beats, scheduled to be HEARD at those moments
-    const api = sound.api.current;
-    beatsRef.current.forEach((at, i) => {
-      const when = api?.heard(at);
-      if (when !== null && when !== undefined) api?.play({ ref: { id: i % 4 === 0 ? 'dang' : 'tak' }, gain: 0.45, bus: 'sfx' }, when);
-    });
+    // the beats, scheduled to be HEARD at those moments, each about 0.3 s ahead (Phase 43: a phone's context may only
+    // start playing after this tap, so nothing is scheduled before it really plays; a beat that cannot be heard in time
+    // is skipped, the pulsing circle still shows it)
+    const scheduled = new Set<number>();
+    const scheduleBeats = (now: number) => {
+      const api = sound.api.current;
+      beatsRef.current.forEach((at, i) => {
+        if (scheduled.has(i) || at - now > 300) return;
+        scheduled.add(i);
+        if (at < now + 15) return;
+        const when = api?.heard(at);
+        if (when !== null && when !== undefined) api?.play({ ref: { id: i % 4 === 0 ? 'dang' : 'tak' }, gain: 0.45, bus: 'sfx' }, when);
+      });
+    };
     let last = performance.now();
     let frame = 1 / 60;
     let shownBeat = -1;
     const tick = (now: number) => {
       if (runRef.current !== run) return;
+      scheduleBeats(performance.now());
       frame += (Math.min(0.05, Math.max(1 / 144, (now - last) / 1000)) - frame) * 0.1;
       last = now;
       const shown = now + frame * 1000;

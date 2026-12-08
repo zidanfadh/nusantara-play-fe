@@ -4,10 +4,11 @@
  * RIGHTS: a traditional Javanese children's song (a "dolanan" song), no living author. Cleared for the game by the
  * project (Phase 42 prompt: the ONLY song this phase may contain).
  *
- * MELODY: written from the developer's memory of the commonly sung tune, in the game's key (Do = C). No recording,
- * arrangement or songbook was fetched or copied. **Melodi perlu dicek oleh pemusik/kurator**: the contour and the rhythm
- * may differ from the version people know; the curator status stays "menunggu tinjauan" until a musician has checked it
- * (docs/lagu-daerah/FORMAT.md, checklist).
+ * MELODY (Phase 43, A4): melody and lyrics imported with `parseSubmission()` from the content team's submission
+ * docs/lagu-daerah/submissions/cublak-cublak-suweng.txt (a published pianika not angka, rewritten into the format; the
+ * source is in `meta.melodySource`). Not changed by the developers. The submission's "Dicek oleh" is empty, so
+ * **Melodi perlu dicek oleh pemusik/kurator** stays and the curator status stays "menunggu tinjauan" until a musician
+ * has checked it (docs/lagu-daerah/FORMAT.md, checklist). Phase 42's melody (written from memory) is replaced.
  *
  * Format: lib/games/lagu-daerah/notangka.ts (and docs/lagu-daerah/FORMAT.md, in Indonesian).
  */
@@ -25,13 +26,13 @@ export const CUBLAK_CUBLAK_SUWENG: SongSource = {
       id: 'bait',
       label: 'Bait',
       lines: [
-        { not: '| [3 3] [5 3] 6 5 |', lirik: 'Cu-blak cu-blak su-weng,' },
-        { not: '| [6 6] [1. 6] [5 6] 5 |', lirik: 'su-we-nge ting ge-len-ter,' },
-        { not: '| [5 5] [3 5] [6 5] 3 |', lirik: 'mam-bu ke-tun-dhung gu-del,' },
-        { not: '| [3 2] [3 5] [3 2] 1 |', lirik: 'pak em-po le-ra le-re,' },
-        { not: '| [2 2] [3 5] [3 2] 1 | 2 - - . |', lirik: 'so-po nggu-yu ndhe-li-ka-ke.' },
-        { not: '| [5 5] 6 [5 3] [5 6] |', lirik: 'Sir sir pong dhe-le ko-pong,' },
-        { not: '| [5 5] 6 [5 3] 2 | 1 - - . |', lirik: 'sir sir pong dhe-le ko-pong.' },
+        { not: '3 | 5 5 2 3 | 1 -', lirik: 'Cu-blak cu-blak su-weng,' },
+        { not: '2 3 | 2 5 3 2 | 1 -', lirik: 'su-we-nge ting ge-len-ter,' },
+        { not: '2 3 | 2 5 3 2 | 1 -', lirik: 'mam-bu ke-tun-dhung gu-dhel,' },
+        { not: '1 .5 | .6 1 2 1 | 1', lirik: 'Pak gem-pong le-ra le-re,' },
+        { not: '1 1 .5 | .6 1 2 .6 | 1', lirik: 'sa-pa nggu-yu ndhe-li-ka-ke.' },
+        { not: '5 . 5 | 3 2 1 2 | 3', lirik: 'Sir sir pong dhe-le go-song,' },
+        { not: '5 . 5 | 3 2 1 2 | 3 - -', lirik: 'sir sir pong dhe-le go-song.' },
       ],
     },
   ],
@@ -48,11 +49,12 @@ export const CUBLAK_CUBLAK_SUWENG: SongSource = {
       'Secara harfiah lagu ini bercerita tentang anting yang disembunyikan dan dicari. Tafsiran yang sering disebut: harta yang sejati tidak dicari dengan serakah, tetapi ditemukan dengan hati yang bersih dan tenang. Tafsiran ini belum ditinjau kurator.',
     pencipta: 'Tradisional / NN',
     attribution: 'Sering dikaitkan dengan Sunan Giri; hal ini belum dapat dipastikan.',
-    melodySource: 'Ditulis dari ingatan oleh tim pengembang (tanpa rekaman, aransemen, atau buku lagu), dalam nada dasar permainan (Do = C).',
+    melodySource:
+      'Not angka pianika yang dimuat Tribun Jateng ("Pianika Lagu Dolanan Jawa, Not Angka Cublak Cublak Suweng", 29 Juni 2023), dicocokkan dengan versi yang sama di Portal Pati (Pikiran Rakyat); ditulis ulang ke format ini oleh tim pengembang. Titik tahan diubah menjadi "-", 0 menjadi ".", nada rendah 5) dan 6) menjadi .5 dan .6.',
     checkedBy: null,
     curatorStatus: 'menunggu tinjauan',
     checkNote: 'Melodi perlu dicek oleh pemusik/kurator.',
     rights: 'Lagu tradisional tanpa pencipta yang masih hidup; disetujui proyek untuk dipakai di permainan (Fase 42).',
-    variants: ['"suwenge ting gelenter" juga dinyanyikan "suwenge teng gelenter"', '"pak empo lera-lere" juga dinyanyikan "pak empo lirak-lirik"', '"sopo ngguyu" juga ditulis "sapa ngguyu"'],
+    variants: ['"pak gempong lera-lere" juga dinyanyikan "pak empo lera-lere"', '"suwenge ting gelenter" juga "suwenge teng gelenter"', '"ndhelikake" juga ditulis "ndelikake"'],
   },
 };

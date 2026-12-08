@@ -6,7 +6,7 @@
  * fallback look exists for any other province. Light theme = day, dark theme = dusk.
  */
 import { METHOD_TEXTS } from '@/lib/games/dapur-rasa/texts';
-import type { SceneLayout, Rect } from '@/lib/games/dapur-rasa/layout';
+import { stationKey, type SceneLayout, type Rect } from '@/lib/games/dapur-rasa/layout';
 import type { CookMethod, MenuDef } from '@/lib/games/dapur-rasa/types';
 import { FALLBACK_PROVINCE_LOOK, PROVINCE_LOOKS, box, drawHouse, drawLandscape, dusk, ellipse, shadeOf, type ProvinceLook } from '../shared/province-backdrop';
 import { drawFood, trayArt, type Ctx } from './food-art';
@@ -153,7 +153,7 @@ function drawTray(ctx: Ctx, menu: MenuDef, i: number, r: Rect, look: WarungLook,
 }
 
 /** Everything that never moves: backdrop, awning, wall, counter, shelf, trays, appliances, the bin. */
-export function drawWarung(ctx: Ctx, menu: MenuDef | null, L: SceneLayout, dark: boolean, province?: string): void {
+export function drawWarung(ctx: Ctx, menu: MenuDef | null, L: SceneLayout, dark: boolean, province?: string, stations?: readonly CookMethod[]): void {
   const look = warungLook(province ?? menu?.province);
   ctx.save();
   // backdrop through the warung's open front (a frame of posts around it)
@@ -183,7 +183,7 @@ export function drawWarung(ctx: Ctx, menu: MenuDef | null, L: SceneLayout, dark:
   box(ctx, L.shelf, dusk(look.woodDark, dark, 0.3));
   if (menu) {
     menu.trays.forEach((_, i) => L.trays[i] && drawTray(ctx, menu, i, L.trays[i], look, dark));
-    menu.stations.forEach((m, j) => {
+    (stations ?? menu.stations).forEach((m, j) => {
       const r = L.stations[j];
       if (!r) return;
       drawAppliance(ctx, m, r, dark);
@@ -194,7 +194,7 @@ export function drawWarung(ctx: Ctx, menu: MenuDef | null, L: SceneLayout, dark:
       ctx.textBaseline = 'middle';
       box(ctx, { x: r.x + 2, y: r.y + r.h - fs * 1.4, w: r.w - 4, h: fs * 1.4 }, 'rgba(42,26,14,0.82)');
       ctx.fillStyle = '#FEF3E2';
-      ctx.fillText(`${menu.trays.length + j + 1} · ${METHOD_TEXTS[m].verb}`, r.x + r.w / 2, r.y + r.h - fs * 0.7, r.w - 8);
+      ctx.fillText(`${stationKey(menu.trays.length, j)} · ${METHOD_TEXTS[m].verb}`, r.x + r.w / 2, r.y + r.h - fs * 0.7, r.w - 8);
     });
   }
   ctx.restore();

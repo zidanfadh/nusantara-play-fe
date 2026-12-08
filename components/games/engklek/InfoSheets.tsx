@@ -6,12 +6,26 @@
  */
 import { DemoDialog } from '@/components/jelajah/DemoDialog';
 import { RULES_NAME } from '@/lib/games/engklek/rules';
-import { ABOUT, CURATOR_NOTE, DIFFICULTY_TEXTS, SIMPLIFICATIONS, UI, rulesSections } from '@/lib/games/engklek/texts';
+import { ABOUT, CURATOR_NOTE, DIFFICULTY_TEXTS, GUIDE, SIMPLIFICATIONS, UI, rulesSections } from '@/lib/games/engklek/texts';
 import type { Difficulty } from '@/lib/games/engklek/types';
 
-export function RulesSheet({ open, onClose, difficulty }: { open: boolean; onClose: () => void; difficulty: Difficulty }) {
+export function RulesSheet({ open, onClose, difficulty, onGuided }: { open: boolean; onClose: () => void; difficulty: Difficulty; onGuided?: () => void }) {
   return (
     <DemoDialog open={open} onClose={onClose} title={UI.rules} subtitle={`${RULES_NAME} · ${DIFFICULTY_TEXTS.find((d) => d.value === difficulty)?.label ?? ''}`}>
+      {onGuided && (
+        // Phase 43: replay the guided first turn
+        <div className="mb-3 rounded-xl border border-border p-3">
+          <p className="text-xs leading-relaxed text-muted-foreground">{GUIDE.replayText}</p>
+          <button
+            type="button"
+            onClick={onGuided}
+            className="mt-2 inline-flex min-h-[44px] w-full items-center justify-center rounded-xl bg-primary px-4 text-sm font-bold text-primary-foreground hover:bg-primary/90 focus:outline-none focus-visible:ring-4 focus-visible:ring-ring"
+            data-testid="engklek-guided-replay"
+          >
+            {GUIDE.replay}
+          </button>
+        </div>
+      )}
       <div className="space-y-3 text-sm leading-relaxed" data-testid="engklek-rules">
         {rulesSections(difficulty).map((s) => (
           <section key={s.title}>

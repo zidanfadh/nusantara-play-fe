@@ -19,6 +19,7 @@ import {
   enterableByKode,
   findEnterableProvince,
   KNOWN_PROVINCES,
+  markerAriaLabel,
   markerLabel,
   PILOT_PROVINCE,
   provinceSlug,
@@ -65,9 +66,23 @@ describe('enterable provinces (Phase 22)', () => {
     expect(provinceFill(palette, 0, 5, false)).toBe(palette.muted);
   });
 
-  it('marker labels: "Pilot" for the pilot, "Desa" for the others', () => {
-    expect(markerLabel(PILOT_PROVINCE.kode)).toBe('★ Pilot');
-    for (const slug of NEW) expect(markerLabel(findEnterableProvince(slug)!.kode)).toBe('★ Desa');
+  it('marker labels (Phase 43): the province display name from the data, short forms from the data', () => {
+    for (const p of ENTERABLE_PROVINCES) {
+      expect(markerLabel(p.kode)).toBe(`★ ${p.nama}`);
+      expect(markerLabel(p.kode, 'short')).toBe(`★ ${p.short ?? p.nama}`);
+      expect(markerAriaLabel(p.kode)).toBe(`Desa ${p.nama}, bisa dimasuki`);
+      // The display name is the production province list's name.
+      expect(KNOWN_PROVINCES.find((k) => k.kode === p.kode)?.nama).toBe(p.nama);
+    }
+    expect(markerLabel(PILOT_PROVINCE.kode)).toBe('★ Sumatera Selatan');
+    expect(Object.fromEntries(ENTERABLE_PROVINCES.map((p) => [p.slug, p.short ?? null]))).toEqual({
+      'sumatera-selatan': 'Sumsel',
+      aceh: null,
+      'kepulauan-riau': 'Kepri',
+      'jawa-tengah': 'Jateng',
+      'sulawesi-selatan': 'Sulsel',
+    });
+    for (const slug of NEW) expect(markerLabel(findEnterableProvince(slug)!.kode)).not.toContain('Desa');
   });
 
   it('the province card offers "Masuk" to the village of every enterable province', () => {

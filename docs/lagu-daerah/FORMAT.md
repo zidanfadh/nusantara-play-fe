@@ -8,6 +8,10 @@ pemeriksaan menyebut nomor baris dan apa yang perlu diperbaiki.
 > "Cublak-Cublak Suweng" (Jawa Tengah). Jangan mengirim lagu lain, juga tidak sebagai contoh atau melodi sementara,
 > sebelum hak pakainya jelas (lihat daftar periksa di akhir).
 
+> **Catatan (Fase 43).** Contoh di bawah hanya menunjukkan bentuk kiriman. Melodi Cublak-Cublak Suweng di permainan
+> sekarang diambil dari kiriman tim konten, `docs/lagu-daerah/submissions/cublak-cublak-suweng.txt`, dan masih menunggu
+> pengecekan pemusik/kurator ("Dicek oleh" masih kosong).
+
 ## 1. Bentuk kiriman
 
 ```
