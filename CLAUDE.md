@@ -880,6 +880,30 @@ capture (the other surprised) and "Main lagi!" on an extra turn (bubbles, 1.4 s)
 (the live message says it). The result card covers the board only, so the reactions stay in view. Everything still fits
 360x740 without scrolling. Phase 41: opened from a village, player 1 wears that village's costume (player 2 another province's). Measured: (Phase 40, A/B, CPU 4×, 2 rounds) frame rate while sowing +2.3 % frame time portrait, +5.5 % landscape, −6.9 % desktop; idle unchanged (60 fps). JS +17.8 KB gzip (the flat-character library 14.1 KB; budget +15 KB, see the report).
 
+### Back link and pause sheet in every game (Phase 43)
+
+Boss's playtest: "there is no way back out of a game". Every game (Congklak, Gasing, Egrang, Dapur Rasa, Galasin,
+Engklek, Lagu Daerah) has ONE shared back control, `components/games/shared/GameBackLink.tsx` with the pure rules in
+`lib/games/game-back.ts` (tests `tests/games/game-back.test.tsx`).
+
+- **Target**: `resolveGameBack(backLinkFor(...))`: "← Semua game" (`/main`) by default; with an allowlisted `from=`
+  (each game's existing `backLinkFor`) "Kembali ke desa" (`/jelajah/<slug>`) or "Kembali ke peta" (`/jelajah`).
+  Top left of the start screen (`variant="start"`, a link) and of the play toolbar (`variant="bar"`: on phones and short
+  screens the label is `sr-only`, the arrow stays); at least 44 × 44 px, labelled, keyboard reachable,
+  `prefetch={false}`. The toolbar title truncates (`min-w-0 truncate`).
+- **During a round** the control is a button (`aria-haspopup="dialog"`): it pauses the game through the existing
+  `dialogOpen` prop and opens a native `<dialog>` (`PauseSheet`, a bottom sheet on phones): "Permainan dijeda", "Mau
+  keluar dari permainan? Skor ronde ini tidak disimpan.", **Lanjut** (focused; also Esc and a backdrop click), **Main
+  ulang**, **Keluar ke daftar game** / "Kembali ke desa" / "Kembali ke peta". Outside a round (start screen, end screen)
+  it is a plain link. Each play component reports the end of a round with `onOver(over)` (Congklak: `game.over`).
+- **Browser back / Android back gesture** open the same sheet: while a round runs ONE guard history entry
+  (`{...history.state, nlGameGuard: true}`, `GUARD_KEY`) sits on top; `popstate` re-pushes it and opens the sheet;
+  leaving replaces it (`router.replace`); when the round ends the guard is popped (`history.back()`, deferred, and only
+  when no other instance owns it: the module-level `guardOwners` count survives the remount of "Main ulang"). Never one
+  history entry per round. `guardAction(event, state)` is the pure decision table.
+- Play components that size a canvas from a ResizeObserver ignore sizes under 64 px (the wrapper collapses for a frame
+  while the page leaves; Dapur Rasa threw a negative-radius error there).
+
 ## Gasing (Phase 20)
 
 The second hosted game, built like congklak: public, no login, records nothing (shared section item 11), 2D canvas
@@ -1175,7 +1199,8 @@ rules are "Aturan dasar, menunggu tinjauan kurator".
 - **Tuning** (`sim-player.ts`, `tests/games/dapur-rasa-engine.test.ts` keeps the medians in range): the typical player
   taps every 0.55 ± 0.12 s (≥ 0.3), thinks 0.6 s per new order, works the most impatient order the plate still fits,
   cooks first, slips on 3 % of items (notices 60 %), pre-cooks for the next order half the time, looks away 2 % of taps.
-  Targets: served 12 to 18 / 20 to 28 / 28 to 40 (Mudah / Sedang / Sulit), all lives lost rarely on Mudah. Measured
+  Targets: served 12 to 18 / 20 to 28 / 28 to 40 (Mudah / Sedang / Sulit; Phase 43: Sulit 34 to 40 with the two-plate
+  player, see below), all lives lost rarely on Mudah. Measured
   numbers: Phase 39 report (300 rounds per province and difficulty).
 - **Menus** (`texts.ts` `MENUS`, tests `tests/games/dapur-rasa-texts.test.ts`): per province ≤ 7 trays (keys 1..7),
   ≤ 2 stations (the next keys), exactly 4 dishes; components with a role (base, main, side, sauce, garnish) and a
@@ -1258,6 +1283,43 @@ rules are "Aturan dasar, menunggu tinjauan kurator".
   HiDPI laptops and large screens. Why the desktop is slower here: a bare page with two canvases of the same CSS size and no app code shows the same gap (29 to 30 fps at 1120x731 CSS dpr 1 against 43 at 374x675 dpr 2, CPU 4×): in headless Chrome + SwiftShader a canvas's on-screen size costs more than its backing pixels; capping the backing to 1.0 / 0.6 / 0.4 MP gave desktop +0 to +3 % only (10.4 fps either way, Phase 40 report).
 - The sky, landscape and rumah adat silhouettes moved to `components/games/shared/province-backdrop.ts` (shared with
   Galasin; `WARUNG_LOOKS` = `PROVINCE_LOOKS` + the warung's own colours; the drawing is unchanged).
+
+### Dapur Rasa Sulit and the time-up moment (Phase 43)
+
+Boss's playtest: Sulit felt like Sedang; the round ends without a moment. Mudah and Sedang are unchanged.
+
+- **Rules** (`rules.ts` `DifficultyRules`): `plates` (Sulit 2), `stoves` (Sulit 3), `lifeBack` (Sulit 5: five correct
+  serves in a row, no wrong dish between, give a lost heart back, never above 3; event `lifeBack`). Sulit's arrivals
+  5.5 → 3.8 s (were 6 → 4.2), stars 8,000 / 12,000 (were 8,500 / 12,000). Each menu names its third stove,
+  `MenuDef.extraStation` (the method its cooked items need most: Aceh goreng, Sumatera Selatan rebus, Kepulauan Riau
+  bakar, Jawa Tengah goreng, Sulawesi Selatan bakar); `stationMethods(menu, difficulty)` gives a round's stoves.
+- **Engine**: `GameState.plates: string[][]` + `active` (was `plate`); `activePlate(s)`. Trays and stoves fill the active
+  plate; input `{ type: 'plate', index }` chooses one (event `plate`); `serve` and `trash` take an optional `plate`
+  (default: the active one). `add`, `trash`, `serveOk`, `serveWrong` events carry their plate.
+- **UI**: "Piring 1" / "Piring 2" side by side (a DOM label chip on each plate, "▸" and a gold mat on the chosen one:
+  never colour alone; `aria-pressed`). Tap a plate (or Q / Tab) to choose; trays and stoves fill it; a tap on a customer
+  (or Enter) serves the chosen plate, a drag serves the dragged one; the bin empties the chosen one. Stoves on keys 8, 9
+  and **0** (`stationKey`). **Tab** switches plates only without Shift: Shift+Tab always moves focus, so the keyboard can
+  leave the kitchen (and Esc pauses). Layout (`computeLayout(w, h, trays, stoves, plates)`): portrait = two stoves left of
+  the plates, one right; landscape / desktop = three stoves left (shrunk when short, never under 44 px), the bin right;
+  every target ≥ 44 px and nothing overlaps at 390x680, 360x600, 844x300 and 1440x760 (tested for 1 and 2 plates).
+- **Two-plate player** (`sim-player.ts` `createTwoPlatePlayer`, `createSimPlayer(seed, model, plates)`,
+  `createRoundPlayer` for `?debug=1` autoplay): the same hands and eyes; each plate works on its own order; cooking is
+  started for both; a switch is one tap; a finished plate on the other side is dragged (+0.25 s); 1.5 % of needed
+  switches are forgotten (the item lands on the wrong plate; noticed like a slip, 60 %). Measured (4,500 rounds, 3 seed
+  sets): served median 36 (p10 30, p90 39; was 32 with one plate and two stoves), all lives lost 1.7 to 2.7 % (was
+  3.7 %), Jam Sibuk median 10 served (was 8), 2+ stars 61 to 63 %, 3 stars 11 to 12 %. The test keeps the median at 34
+  to 40 and lives lost under 3 % (300 rounds).
+- **Time up**: when the clock reaches 0:00, "Waktu habis!" (`dapur-timeup`, `role="status"`) shows for `TIME_UP_SECONDS`
+  1.2 s with a pop-in (reduced motion: a fade only) over the frozen kitchen, with a kentongan (three bamboo knocks, the
+  last higher) and the gong (`timeUpSounds()`); then the end screen and the end phrase without a second gong
+  (`endPhrase(stars, false)`). A round lost on lives ends at once as before.
+- **The other games' end moments** (Phase 43 inventory; only Dapur Rasa has a round clock): Congklak = the result card
+  over the board, the players cheer / are disappointed (no sound); Gasing = the end overlay with cheer / disappointment
+  (no sound yet); Egrang = the "JUARA" banner, the finish gong for the player, the end phrase 1.3 s later (a 180 s safety
+  limit, never reached by play); Galasin = "Mati!" (long whistle + thud), then the end phrase; Engklek = the gong and a
+  phrase (last Meleset, or the sawah after box 9); Lagu Daerah = the song's last gong, then a cheer or two falling bonang
+  notes ("Coba lagi").
 
 ## Galasin (Phase 40)
 
@@ -1455,6 +1517,29 @@ ALL rules and texts are "Aturan dasar, menunggu tinjauan kurator".
   `input(i)`, `throwAt(box, offset)`, `setTarget(box)`, `toSawah()`, `fps()`, `layout()`, `renderWav()`).
 - **Measured** (Phase 41, production builds, headless Chrome + SwiftShader, CPU 4×, overlays hidden): a trip by the typical player on Sedang, 29.0 fps portrait 390x844 dpr 2, 24.9 landscape 844x390, 13.7 desktop 1440x900 (Galasin in the same session 24.6 / 24.4 / 12.9). JS: `/main/engklek` 313.6 KB gzip, 67.6 KB beyond `/main` (+ the shared audio runtime while sound is on). Offline game WAV (Sedang, 198.4 s, 656 cues): peak −5.2 dBFS, no clipping, ≤ 8 voices. Villages with the court (A/B against `main`, CPU 4×, 2 rounds): first views −3.4 % to +3.3 % frame time, looking at the court −5.1 % to +11.2 % (`main` sees empty ground there), +1 draw call (the sign), triangles within ± 0.3k; `/jelajah/<slug>` JS −1.0 to −3.0 KB (the light character entries). Real phones not measured yet: use `?debug=1`.
 
+### Engklek onboarding and retune (Phase 43)
+
+Boss's playtest: first-time players did not understand the throw and which button to press; Mudah was too hard.
+
+- **Guided first turn** (`NewGame.guided`, `GameState.practice`): the first game in a browser starts with a coach
+  (`Coach` in `EngklekPlay.tsx`): an animated hand pulls back from the gacuk ("Tarik ke belakang, lalu lepas"; static with
+  reduced motion), then "Tekan tombol yang menyala" during the trip (in portrait a narrow card in the top-left grass so
+  boxes 7 to 9 stay visible). A "Latihan" badge; a Meleset in practice is explained ("Latihan: tidak dihitung. Coba
+  lagi!"), not counted, and the same box is retried; clearing box 1 ends practice (event `practiceDone`). "Lewati panduan"
+  (44 px) skips it. Remembered in `localStorage['games.engklek.guidedSeen.v1']` (the reset clears it); "Main dengan
+  panduan" in "Cara bermain" replays it. The three tutorial cards show only when the guided turn does not.
+- **Hints**: a line above the buttons always says what comes next (`HINT`: where to throw, "Berikutnya: 1 KAKI ke kotak
+  …", the sawah, the flight); the needed button glows (a static gold ring and shadow, `data-glow`) at once on Mudah,
+  after 2 s on Sedang, never on Sulit (`DifficultyRules.hint` 0 / 2 / null).
+- **Easier Mudah and Sedang** (`rules.ts`): Meleset 5 / 4 / 3 (`meleset`, `melesetLimit(d)`; the HUD shows that many
+  marks, the end title "Lima / Empat / Tiga kali meleset"); Mudah picks the gacuk up by itself (`autoAmbil`, event
+  `ambil` with `auto`); balance window Mudah 1.92 s (+20 %), Sedang 1.21 s (+10 %); aim guide Mudah full (was 0.7), Sedang 0.6 (was 0.3);
+  Sedang tightens more towards box 9 (`tighten` 0.3 → 0.55) so its median stays 8 boxes. Sulit unchanged. The rules sheet follows each difficulty.
+- **Tuning** (300 games per difficulty and province): Mudah all nine boxes in 94 % of games (was 52 %; the spec's ~75 %
+  is not reachable with all the requested helps: Meleset 5 alone gives 84 %, see the Phase 43 report), Sedang median 8
+  boxes (p10 to p90: 5 to 9; all nine 38.5 %, 3.2 min), Sulit identical (median 5, all nine 2.9 %). Star thresholds
+  unchanged (Mudah stars now 0 / 3 / 42 / 55 %, Sedang 2 / 16 / 43 / 38 %).
+
 ### Costume loading and the visited village (Phase 41)
 
 - **Per-province costumes** (`lib/character/flat/costumes/index.ts`): only `plain` is in the core (the avatars' outfit,
@@ -1517,11 +1602,14 @@ files, no new dependency). Rules and texts are "Aturan dasar, menunggu tinjauan 
   (static: backdrop, pendopo, gong stand, highway, the instruments), `render.ts` (the stage layer, redrawn only when a
   pose changes; the highway layer every frame), `figures.ts`, `CalibrationSheet.tsx`, `InfoSheets.tsx`, `Tutorial.tsx`,
   `use-lagu-sound.ts`. `app/main/lagu-daerah/page.tsx`.
-- **Song "Cublak-Cublak Suweng"**: 4/4, 96 bpm, Do = C, one 9-bar verse (7 lines, 49 sung notes) played three times
-  (Bait, Ulang 1, Ulang 2): 108 beats, 67.5 s after a 4-beat count-in.
+- **Song "Cublak-Cublak Suweng"**: 4/4, 96 bpm, Do = C, one verse (7 lines, 49 sung notes) played three times (Bait,
+  Ulang 1, Ulang 2). Phase 42: 9 bars, 108 beats, 67.5 s; **since Phase 43 the content team's submission** (A4, see
+  "Lagu Daerah on phones (Phase 43)"): one note per beat, each line's pickup completing the previous line's last bar,
+  14 bars, 168 beats, 105 s after a 4-beat count-in.
 - **Charts** (`chart.ts`, deterministic): Mudah 2 lanes, notes on strong beats (1 and 3) or of 2 beats and more, ≥ 0.55 s
-  apart (48 hits); Sedang 3 lanes, every note except an off-beat note repeating the previous pitch (129); Sulit 4 lanes,
-  all notes, notes of ≥ 1.5 beats are holds (147, 6 holds); Mode dengar 1 lane, every strong beat (54). Lanes follow the
+  apart (48 hits; Phase 43 melody 75); Sedang 3 lanes, every note except an off-beat note repeating the previous pitch
+  (129; Phase 43: 147, the new melody has no off-beat notes); Sulit 4 lanes, all notes, notes of ≥ 1.5 beats are holds
+  (147, 6 holds; Phase 43: 147, 12 holds); Mode dengar 1 lane, every strong beat (54; Phase 43: 84). Lanes follow the
   contour: the pitch's place in the charted range picks the lane (higher → right), a step up / down moves at least one
   lane when it would stay, a repeat stays, a hold keeps its lane free; `laneOverrides[mode][note index]` places notes by
   hand.
@@ -1531,7 +1619,8 @@ files, no new dependency). Rules and texts are "Aturan dasar, menunggu tinjauan 
   +10 % per 10, at most +50 %. Accuracy: Pas 1, Bagus 0.7, Meleset 0 (a hold's end is one more item). "Semangat" (the
   audience) starts at 0.7, rises on good taps, falls on misses (Sedang and Sulit −0.085, an early let-go −0.05); on Sedang
   and Sulit an empty meter ends the song ("Coba lagi"), Mudah and Mode dengar never go below 0.08. Stars by accuracy:
-  Mudah / Mode dengar 50 / 75 / 94 %, Sedang 60 / 82 / 91 %, Sulit 55 / 72 / 83 %.
+  Mudah / Mode dengar 50 / 75 / 94 %, Sedang 60 / 83 / 92 %, Sulit 58 / 74 / 85 % (Phase 43, for the submitted melody;
+  Phase 42: 60 / 82 / 91, 55 / 72 / 83).
 - **Timing** (`clock.ts`, `use-lagu-sound.ts`, `LaguPlay.tsx`): ONE song clock. Its source is the AudioContext's time AS
   HEARD (`getOutputTimestamp`, smoothed; else `currentTime` − output latency) while sound is on, performance.now() while
   it is off (`rebaseClock` keeps the song position when that changes). Backing and guide are scheduled 0.25 s ahead at
@@ -1549,7 +1638,8 @@ files, no new dependency). Rules and texts are "Aturan dasar, menunggu tinjauan 
   × 1.1 / 1.4 with three / four lanes, 2 % single lapses, 0.6 % per note a lapse streak of 4 to 12 notes, a wrong lane 0.6
   / 1.4 / 4.5 % with 2 / 3 / 4 lanes, 10 % of holds let go early). Measured (300 songs, touch): Sedang accuracy median
   87.4 % (p10 to p90: 76 to 92), 87 % of songs finished; Sulit median 78.8 %; Mudah 92.1 %. The tests keep Sedang at 85
-  to 92 % and 75 to 95 % finished, Sulit at 70 to 80 %.
+  to 92 % and 75 to 95 % finished, Sulit at 70 to 80 %. Phase 43 (the submitted melody, 300 songs): Sedang 88.6 % (76.5
+  to 92.6), 82 % finished; Sulit 80.6 %; Mudah 92.0 %; the Sulit band is 72 to 82 % (owner question, Phase 43 report).
 - **Look**: the province's shared backdrop (sky, landscape, rumah adat) and a pendopo in code (raised floor, four posts, a
   stepped roof), a gong on its stand that swings and shimmers at every section's end; the player (the user's flat
   character in the province's costume) sings and nods on the beat, strikes with the hand on the hit lane's side, is
@@ -1598,6 +1688,65 @@ files, no new dependency). Rules and texts are "Aturan dasar, menunggu tinjauan 
   round's 147 hit onsets all found, mean +8.5 ms and at most +19.8 ms after the chart times (the onset detector's own
   bias on single notes is +0.3 to +8.5 ms; the cues sit exactly on the chart times). The bumper's game scene settles in
   377 to 577 ms (`main`: about 1,030 ms). Real phones not measured yet: use `?debug=1`.
+
+### Lagu Daerah on phones (Phase 43)
+
+Boss's playtest on a phone: "Lagu selesai!" right after "Mulai main" without the song playing, "Main lagi" did nothing,
+no sound on Sedang and Sulit, and the timing felt off. Reproduced in mobile emulation with a phone-audio shim (a context
+that starts suspended, says "running" while its time stands still, stale or zero output timestamps; Phase 43 report).
+Root cause: the Phase 42 clock anchored a new song on audio time while it believed it ran on performance time, and the
+next rebase moved the song forward by the time the page had been open, so it ended at once; the song's sounds were
+requested only when the engine was already live (never on a phone, whose context starts inside the first tap), so the
+first song was silent (`prepare()` now always requests them); a stale output timestamp read seconds ahead.
+
+- **Audio timeline guard** (`lib/games/lagu-daerah/audio-clock.ts`, pure): fed samples of the context (state,
+  currentTime, output timestamp, latencies) with their performance.now() moment. `ready()` = "running" AND the time
+  advanced over `AUDIO_GUARD.READY_MS` 100 ms at ≥ half the wall rate; `healthy()` = it moved within 250 ms; the heard
+  time comes from the output timestamp only when it agrees with currentTime − latency within 0.15 s and is younger than
+  400 ms (`stampUsable`), else currentTime − base − output latency; smoothed (snap above 30 ms).
+- **Conductor** (`conductor.ts`, pure; tests `tests/games/lagu-daerah-audio-clock.test.ts`, `lagu-daerah-phone.test.ts`):
+  owns the song clock. Phases `waiting` → `running` → (`stalled`) → `over`. Audio time while the player wants sound (on,
+  starting or blocked), performance time when muted or unsupported. Starts on audio only when `ready()`; after
+  `PROMPT_AFTER_MS` 350 ms of waiting the page shows **"Ketuk untuk mulai suara"** (`data-testid=lagu-sound-prompt`,
+  `data-prompt="start"`, the whole play area; a tap calls `session.wake()`). A source that jumps forward (more than
+  0.25 s faster than real time) or back is absorbed, so the song never jumps; the engine is never stepped past the real
+  progress. No progress for 500 ms while playing → `stalled`: **"Suara terhenti — ketuk untuk lanjut"**; it goes on after
+  a tap AND a ready context, with the three-beat resume countdown. The end needs real progress. "Main lagi", "Main
+  ulang" and "Pilih lagu" build a new conductor (a full reset).
+- **Audio** (`lib/audio/`): `session.wake()` inside a tap (pointerdown) turns a blocked or starting session on, resumes
+  a suspended or iOS "interrupted" context, replaces a closed one (`getEngine` recreates it); visibilitychange and
+  pageshow re-resume. `MAX_VOICES_TOUCH` 12 on `(pointer: coarse)` devices (`voiceCapForDevice`, 24 elsewhere, the
+  oldest stolen first); every node of a finished voice is disconnected (panner, reverb send, the bend connection), so
+  the graph does not grow over a song; on low-end devices (`isLowTier`: `deviceMemory` ≤ 4 or ≤ 4 cores; `?lite=1` / `0`
+  forces it) the backing plays only its minimal layers (count-in, the dang on each bar, the guide, the gongs; no claps,
+  no tak on beat 3: `planSounds(..., { lite })`).
+- **Input**: pointerdown only (no click, no touchstart double count), `touch-action: none`, the event's timeStamp mapped
+  to the audio clock. **Calibration suggestion**: on a touch device that never calibrated, the select screen offers it
+  once ("Main di layar sentuh?", "Kalibrasi sekarang" / "Nanti saja";
+  `localStorage['games.lagu-daerah.touchCalSuggested.v1']`, `shouldSuggestCalibration`).
+- **Fewer long tasks**: a spark pool (no allocation per hit), memoised poses, the figure sprites prewarmed at idle, and
+  `bakeFirst` in the flat-character canvas cache (the first draw of a pose is baked at once).
+- **Diagnostics** (`?debug=1` only; `diagnostics.ts` pure, `components/games/lagu-daerah/Diagnostics.tsx`): "Info suara
+  (debug)" = context state, sample rate, base / output latency, the timestamp in use, active voices and the cap, long
+  tasks, tap → sound, the clock phase and the last 20 audio and clock events. **"Salin info"** copies it all as plain
+  text (no personal data: the user agent's platform part and the numbers); where the clipboard is refused the text is
+  shown selected for a manual copy. For a tester on a real phone: open `/main/lagu-daerah?debug=1`, play, tap "Salin
+  info", paste it into a message.
+- **Melody (A4)**: the content team's submission `docs/lagu-daerah/submissions/cublak-cublak-suweng.txt` (a published
+  pianika not angka, Tribun Jateng 2023, checked against Portal Pati; rewritten into the format by the team) was imported
+  with `parseSubmission()`: melody, lyrics, `melodySource` and the variants (they name the new lyrics) from the file; the
+  other metadata kept. A test parses the file and requires the song to equal it (never "corrected" by the developers).
+  "Dicek oleh" is empty, so "Melodi perlu dicek oleh pemusik/kurator" and "menunggu tinjauan" stay. Charts regenerated;
+  Sedang and Sulit stars moved to keep the Phase 42 star shares (Sedang 60 / 83 / 92, Sulit 58 / 74 / 85). The new
+  melody has no off-beat notes, so Sedang and Sulit chart the same 147 notes (Sulit: 4 lanes and 12 holds).
+- **Measured** (Phase 43, production builds, `main` and the branch interleaved, headless Chrome, 390x844 dpr 3, touch,
+  CPU 6×, the phone-audio shim, 20 s per scenario, no taps): with a context suspended until the first tap, `main`
+  started 1 buffer source (the silent unlock) in every scenario, the branch 70 to 92 (Mudah; also with stalled, zero or
+  missing output timestamps, an iOS interruption, a hidden tab); 75 s on the select screen then "Main ulang": `main`
+  jumped 70.3 s and ended "Lagu selesai!" at once, the branch played on from 0; "Main lagi" after "Coba lagi" starts a
+  full new song on both. Long tasks while the typical player plays (4 rounds each, the same session): Sedang 15.7 →
+  16.8 per 5 s, Mudah 12.3 → 13.1 (the branch plays every sound, `main` too in this run: no gain from the long-task
+  work in emulation; the target was not met). Real phones not measured yet: use `?debug=1` and "Salin info".
 
 ## Brand, navbar and the Jelajah login gate (Phase 18)
 
@@ -2331,6 +2480,18 @@ NP_PROXY_SECRET                # Phase 31, SERVER-ONLY (never NEXT_PUBLIC), read
      melody). No village spot; the Jawa Tengah village lists "Lagu Daerah" as a link on its 2d tier and in its
      screen-reader list. The intro bumper shows seven game buttons. Engklek's keyboard power also steps with ↑ / ↓ (Enter
      throws). Records nothing (item 11). Details in the frontend CLAUDE.md "Lagu Daerah (Phase 42)".
+   - Playtest fixes (Phase 43, the boss's notes): every game has one back control ("← Semua game", or "Kembali ke desa" /
+     "Kembali ke peta" when opened from Jelajah); during a round it pauses the game and asks first ("Permainan dijeda":
+     Lanjut, Main ulang, Keluar), and the browser's or Android's back gesture opens the same sheet (one guard history
+     entry, never one per round). Engklek: a guided first turn (an animated hand for the throw, "Tekan tombol yang
+     menyala"; a practice Meleset is not counted), a hint line and a glowing button (Mudah at once, Sedang after 2 s,
+     Sulit never), Meleset 5 / 4 / 3 and an easier Mudah and Sedang. Dapur Rasa Sulit: two plates, three stoves, faster
+     arrivals and a heart back after five correct dishes in a row; every round that runs out of time ends with
+     "Waktu habis!", a kentongan and the gong. Lagu Daerah on phones: the song clock starts only once the phone's audio
+     really plays ("Ketuk untuk mulai suara"; "Suara terhenti — ketuk untuk lanjut" if it stops), never ends at once,
+     "Main lagi" resets fully, fewer voices on touch screens, a one-time calibration suggestion, and a `?debug=1` panel
+     with "Salin info" for testers; Cublak-Cublak Suweng's melody and lyrics now come from the content team's submission
+     (a published not angka; still "melodi perlu dicek"). Details in the frontend CLAUDE.md sections marked Phase 43.
 10. Real rewards, part 1 (Phase 15, backend only): `nusantara-play-be/src/modules/rewards/`. `RewardsService` is the
     ONLY code that changes XP and Points. Every change is one transaction: `pg_advisory_xact_lock` per user, server-built
     idempotency keys (`PROVINCE_ENTER:{userId}:{provinsiKode}`, `PROT_VIEW:{userId}:{protId}`,
@@ -2374,6 +2535,8 @@ NP_PROXY_SECRET                # Phase 31, SERVER-ONLY (never NEXT_PUBLIC), read
     Lagu Daerah (Phase 42): `localStorage['games.lagu-daerah.settings.v1']` (province, song, difficulty, lyrics on / off,
     Mode dengar, this device's calibration offset), `['games.lagu-daerah.tutorialSeen.v1']` and
     `['games.lagu-daerah.best.v1']` (best per song and mode, never for a song that ended early).
+    Phase 43: `localStorage['games.engklek.guidedSeen.v1']` (the guided first turn was seen) and
+    `['games.lagu-daerah.touchCalSuggested.v1']` (the calibration was suggested once on this touch device).
     A later phase may add rewards for games, but only through server-verified results
     (item 10: browser-reported results never give Points, and a game result reported by the browser is not proof).
 
@@ -2769,6 +2932,9 @@ Phases must not add lint errors in the files they touch. Counts below are the wh
 - Frontend after Phase 42: unchanged, 32 errors, 61 warnings (none of the new and touched source and test files has a
   problem; the same 50 files as on `main` have problems).
 - Backend after Phase 42: unchanged (only CLAUDE.md and the phase report changed).
+- Frontend after Phase 43: unchanged, 32 errors, 61 warnings (none of the new and touched source and test files has a
+  problem; the same files as on `main` have problems, compared by file name).
+- Backend after Phase 43: unchanged (only CLAUDE.md and the phase report changed).
 - Frontend `pnpm lint`: 44 errors, 87 warnings. Per rule: @typescript-eslint/no-unused-vars 47 (warn), @typescript-eslint/no-explicit-any 39, @next/next/no-img-element 26 (warn), react-hooks/exhaustive-deps 14 (warn), @typescript-eslint/no-empty-object-type 4, react-hooks/set-state-in-effect 1.
 
 ## Decisions log
@@ -3369,6 +3535,23 @@ Phases must not add lint errors in the files they touch. Counts below are the wh
   games show two provinces' costumes). The intro bumper's game scene settles within about 0.45 s (seven buttons), so an
   accessibility check 600 ms in reads the final colours. Engklek's keyboard power also steps with ArrowUp / ArrowDown
   and Enter throws (the hold-Space cycle stays).
+- 2026-12-08: One back control in every game (Phase 43, boss's playtest): a link outside a round, a pause sheet during
+  one (Lanjut focused, Main ulang, Keluar); the browser / Android back gesture opens the same sheet through ONE guard
+  history entry while a round runs (popped when it ends, never one per round). Leaving never saves anything.
+- 2026-12-08: Engklek onboarding (Phase 43): a guided first turn per browser (a practice Meleset is not counted), a hint
+  line, a glowing button (Mudah at once, Sedang after 2 s, Sulit never), Meleset 5 / 4 / 3, Mudah picks the gacuk up by
+  itself; Sulit unchanged. Mudah now finishes all nine boxes in 94 % of simulated games, above the requested ~75 %:
+  every requested help together overshoots (owner to decide; Phase 43 report).
+- 2026-12-08: Dapur Rasa Sulit (Phase 43): two plates (switch with a tap, Q or Tab), three stoves (keys 8, 9, 0),
+  arrivals 5.5 → 3.8 s, stars 8,000 / 12,000, and a heart back after five correct serves in a row (`lifeBack`, an
+  addition to keep lives lost under 3 %: owner to confirm). Mudah and Sedang unchanged. A round that runs out of time
+  shows "Waktu habis!" for 1.2 s with a kentongan and the gong before the end screen.
+- 2026-12-08: Lagu Daerah on phones (Phase 43): the song clock runs on the heard audio time only once the context runs
+  AND advances; until then the page asks for a tap; a stalled context pauses the song; the song never jumps and never
+  ends without real progress; the output timestamp is used only when it agrees with currentTime. Touch devices get a
+  12-voice cap (24 elsewhere). Cublak-Cublak Suweng's melody and lyrics now come from the content team's submission
+  (`docs/lagu-daerah/submissions/`, a published not angka), imported unchanged with the Phase 42 parser; it still waits
+  for a musician / curator ("Dicek oleh" empty).
 
 ## Phase workflow
 
