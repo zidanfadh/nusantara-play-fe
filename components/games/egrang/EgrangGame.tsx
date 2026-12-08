@@ -7,17 +7,18 @@
  * EgrangRace) → end screen. `?varian=bambu|batok` preselects the variant, `?from=` adds the allowlisted back
  * link, `?debug=1` adds the fps overlay and the test hook. Sound: the Phase 21 engine (use-egrang-sound.ts).
  */
-import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { villageProvince } from '@/lib/games/links';
 import { useState, useSyncExternalStore } from 'react';
-import { ArrowLeft, BookOpen, Info, RotateCcw, Settings2 } from 'lucide-react';
+import { BookOpen, Info, RotateCcw, Settings2 } from 'lucide-react';
 import { SoundControls } from '@/components/audio/SoundControls';
 import { backLinkFor } from '@/lib/games/egrang/from-link';
 import { loadSettings, parseVariantParam, saveSettings, type EgrangSettings } from '@/lib/games/egrang/settings';
 import { GAME_TITLE, UI, VARIANT_TEXTS } from '@/lib/games/egrang/texts';
+import { resolveGameBack } from '@/lib/games/game-back';
 import { useReducedMotion } from '@/lib/jelajah/use-reduced-motion';
 import { EgrangRace } from './EgrangRace';
+import { GameBackLink } from '@/components/games/shared/GameBackLink';
 import { useCharacterChoice } from '@/lib/character/use-character-choice';
 import { AboutSheet, RulesSheet } from './InfoSheets';
 import { CalibrationSheet } from './CalibrationSheet';
@@ -36,7 +37,7 @@ const iconButton =
 
 export function EgrangGame() {
   const params = useSearchParams();
-  const back = backLinkFor(params.get('from'));
+  const back = resolveGameBack(backLinkFor(params.get('from')));
   // Phase 41: opened from a village, the player's racer wears its costume (from /main: the variant's, as before)
   const costume = villageProvince(params.get('provinsi'), params.get('from'));
   const debug = params.get('debug') === '1';
@@ -53,6 +54,9 @@ export function EgrangGame() {
   });
   const [running, setRunning] = useState<EgrangSettings>(settings);
   const [phase, setPhase] = useState<'start' | 'play'>('start');
+  // Phase 43: the back link's pause sheet and whether the round has ended (GameBackLink)
+  const [backOpen, setBackOpen] = useState(false);
+  const [over, setOver] = useState(false);
   const [seed, setSeed] = useState(0);
   const [rulesOpen, setRulesOpen] = useState(false);
   const [aboutOpen, setAboutOpen] = useState(false);
@@ -69,22 +73,18 @@ export function EgrangGame() {
     sound.unlockIfBlocked();
     setRunning(s);
     setSeed(newSeed());
+    setOver(false);
     setPhase('play');
   };
 
   if (!mounted) return <div className="h-[calc(100dvh-4rem-1px)]" aria-busy="true" />;
 
   const shownVariant = phase === 'play' ? running.variant : settings.variant;
-  const backEl = back ? (
-    <Link
-      href={back.href}
-      prefetch={false}
-      data-testid="egrang-back"
-      className="mb-3 inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-sm font-semibold text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-    >
-      <ArrowLeft className="h-4 w-4" aria-hidden /> {back.label}
-    </Link>
-  ) : null;
+  const backEl = (
+    <div className="mb-3">
+      <GameBackLink target={back} active={false} open={false} onOpenChange={setBackOpen} onRestart={() => start()} variant="start" testId="egrang-back" />
+    </div>
+  );
 
   const sheets = (
     <>
@@ -115,20 +115,10 @@ export function EgrangGame() {
   return (
     <div className="relative mx-auto flex h-[calc(100dvh-4rem-1px)] w-full max-w-6xl flex-col px-2 pb-1 pt-1 sm:px-4" data-testid="egrang-game" data-reduced-motion={reducedMotion ? '1' : '0'}>
       <div className="flex items-center gap-1">
-        {back ? (
-          <Link
-            href={back.href}
-            prefetch={false}
-            data-testid="egrang-back"
-            className="inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-sm font-semibold text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            <ArrowLeft className="h-4 w-4" aria-hidden /> {back.label}
-          </Link>
-        ) : (
-          <h1 className="truncate px-1 text-lg font-extrabold text-primary-text">
-            {GAME_TITLE} <span className="text-sm font-semibold text-muted-foreground">· {VARIANT_TEXTS[running.variant].label}</span>
-          </h1>
-        )}
+        <GameBackLink target={back} active={!over} open={backOpen} onOpenChange={setBackOpen} onRestart={() => start(running)} testId="egrang-back" />
+        <h1 className="min-w-0 truncate px-1 text-lg font-extrabold text-primary-text">
+          {GAME_TITLE} <span className="text-sm font-semibold text-muted-foreground">· {VARIANT_TEXTS[running.variant].label}</span>
+        </h1>
         <div className="ml-auto flex items-center gap-0.5">
           <SoundControls status={sound.status} onToggle={sound.toggle} onEnable={sound.enable} variant="site" />
           <button type="button" onClick={() => setRulesOpen(true)} className={iconButton} aria-label={UI.rules} title={UI.rules}>
@@ -153,7 +143,8 @@ export function EgrangGame() {
         seed={seed}
         reducedMotion={reducedMotion}
         debug={debug}
-        dialogOpen={rulesOpen || aboutOpen}
+        dialogOpen={rulesOpen || aboutOpen || backOpen}
+        onOver={setOver}
         backLink={back}
         sound={sound}
         onRestart={() => start(running)}

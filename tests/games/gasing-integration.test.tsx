@@ -31,7 +31,7 @@ describe('gasing integration (Phase 20)', () => {
   });
 
   it('every link to another route from the game is not prefetched', () => {
-    for (const f of ['components/games/gasing/GasingGame.tsx', 'components/games/gasing/GasingArena.tsx', 'components/games/gasing/InfoSheets.tsx']) {
+    for (const f of ['components/games/shared/GameBackLink.tsx', 'components/games/gasing/GasingArena.tsx', 'components/games/gasing/InfoSheets.tsx']) {
       const src = readFileSync(`${root}${f}`, 'utf8');
       const links = src.match(/<Link\b[^>]*>/g) ?? [];
       expect(links.length, f).toBeGreaterThan(0);

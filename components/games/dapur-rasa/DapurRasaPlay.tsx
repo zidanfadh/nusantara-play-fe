@@ -80,6 +80,8 @@ interface Props {
   reducedMotion: boolean;
   debug: boolean;
   dialogOpen: boolean;
+  /** Phase 43: told when the round ends (true) or a new one runs (false), for the back link. */
+  onOver?: (over: boolean) => void;
   showTutorial: boolean;
   onTutorialDone: () => void;
   sound: { current: DapurSoundApi | null };
@@ -108,7 +110,7 @@ interface SeatInfo {
 
 const btnReset = 'absolute rounded-xl bg-transparent focus:outline-none focus-visible:ring-4 focus-visible:ring-ring active:bg-black/10';
 
-export function DapurRasaPlay({ settings, seed, character, reducedMotion, debug, dialogOpen, showTutorial, onTutorialDone, sound, title, tools, onRestart, onChangeProvince }: Props) {
+export function DapurRasaPlay({ settings, seed, character, reducedMotion, debug, dialogOpen, onOver, showTutorial, onTutorialDone, sound, title, tools, onRestart, onChangeProvince }: Props) {
   const menu = MENUS[settings.province];
   const wrapRef = useRef<HTMLDivElement>(null);
   const bgRef = useRef<HTMLCanvasElement>(null);
@@ -131,6 +133,9 @@ export function DapurRasaPlay({ settings, seed, character, reducedMotion, debug,
   const [announcement, setAnnouncement] = useState('');
   const [banner, setBanner] = useState<string | null>(null);
   const [result, setResult] = useState<RoundResult | null>(null);
+  useEffect(() => {
+    onOver?.(!!result);
+  }, [result, onOver]);
 
   const paused = userPaused || tutorialOpen || dialogOpen || !!result;
   const pausedRef = useRef(paused);
@@ -196,7 +201,11 @@ export function DapurRasaPlay({ settings, seed, character, reducedMotion, debug,
       setLayout(L);
     };
     resize();
-    const ro = new ResizeObserver(resize);
+    // Phase 43: while the page leaves, the wrapper collapses for a moment; a layout that small would draw negative sizes
+    const ro = new ResizeObserver(() => {
+      const r = wrap.getBoundingClientRect();
+      if (r.width >= 64 && r.height >= 64) resize();
+    });
     ro.observe(wrap);
     const mo = new MutationObserver(() => {
       const d = isDarkTheme();

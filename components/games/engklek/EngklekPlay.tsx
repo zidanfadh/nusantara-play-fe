@@ -73,6 +73,8 @@ interface Props {
   reducedMotion: boolean;
   debug: boolean;
   dialogOpen: boolean;
+  /** Phase 43: told when the round ends (true) or a new one runs (false), for the back link. */
+  onOver?: (over: boolean) => void;
   showTutorial: boolean;
   onTutorialDone: () => void;
   sound: { current: EngklekSoundApi | null };
@@ -90,7 +92,7 @@ interface Hud {
   need: Feet | 'ambil' | null;
 }
 
-export function EngklekPlay({ settings, seed, character, reducedMotion, debug, dialogOpen, showTutorial, onTutorialDone, sound, title, tools, onRestart, onChangeProvince }: Props) {
+export function EngklekPlay({ settings, seed, character, reducedMotion, debug, dialogOpen, onOver, showTutorial, onTutorialDone, sound, title, tools, onRestart, onChangeProvince }: Props) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const layerRef = useRef<HTMLDivElement>(null);
   const bgRef = useRef<HTMLCanvasElement>(null);
@@ -117,6 +119,9 @@ export function EngklekPlay({ settings, seed, character, reducedMotion, debug, d
   const [announcement, setAnnouncement] = useState('');
   const [banner, setBanner] = useState<{ text: string; sub?: string; key: number; tone: 'good' | 'bad' | 'info' } | null>(null);
   const [result, setResult] = useState<GameResult | null>(null);
+  useEffect(() => {
+    onOver?.(!!result);
+  }, [result, onOver]);
 
   const paused = userPaused || tutorialOpen || dialogOpen || !!result;
   const pausedRef = useRef(paused);
@@ -201,7 +206,11 @@ export function EngklekPlay({ settings, seed, character, reducedMotion, debug, d
       drawStatic();
     };
     resize();
-    const ro = new ResizeObserver(resize);
+    // Phase 43: while the page leaves, the wrapper collapses for a moment; a layout that small would draw negative sizes
+    const ro = new ResizeObserver(() => {
+      const r = wrap.getBoundingClientRect();
+      if (r.width >= 64 && r.height >= 64) resize();
+    });
     ro.observe(wrap);
     const mo = new MutationObserver(() => {
       const d = isDarkTheme();

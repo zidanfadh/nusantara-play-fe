@@ -9,13 +9,14 @@
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { ArrowLeft, BookOpen, FastForward, RotateCcw, Settings2 } from 'lucide-react';
+import { BookOpen, FastForward, RotateCcw, Settings2 } from 'lucide-react';
 import { useCharacterChoice } from '@/lib/character/use-character-choice';
 import type { AiClient } from '@/lib/games/congklak/ai-client';
 import { createAiClient } from '@/lib/games/congklak/ai-client';
 import { describeMove, playerNames, resultHeading, turnText } from '@/lib/games/congklak/announce';
 import { applyMove, type MoveEvent } from '@/lib/games/congklak/engine';
 import { backLinkFor } from '@/lib/games/congklak/from-link';
+import { GameBackLink } from '@/components/games/shared/GameBackLink';
 import { boardGeometry } from '@/lib/games/congklak/layout';
 import { eventDelayMs } from '@/lib/games/congklak/playback';
 import { replayEvent, handAfter } from '@/lib/games/congklak/replay';
@@ -30,6 +31,7 @@ import {
   type CongklakState,
   type Player,
 } from '@/lib/games/congklak/state';
+import { resolveGameBack } from '@/lib/games/game-back';
 import { useReducedMotion } from '@/lib/jelajah/use-reduced-motion';
 import { BoardPlayer, PLAYER_PROVINCE, boardPlayerLooks, type BoardReaction } from './BoardPlayers';
 import { villageProvince } from '@/lib/games/links';
@@ -89,22 +91,10 @@ function changedPits(a: readonly number[], b: readonly number[]): number[] {
   return out;
 }
 
-function BackLink({ href, label }: { href: string; label: string }) {
-  return (
-    <Link
-      href={href}
-      data-testid="congklak-back"
-      className="mb-3 inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-sm font-semibold text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-    >
-      <ArrowLeft className="h-4 w-4" aria-hidden /> {label}
-    </Link>
-  );
-}
-
 export function CongklakGame() {
   const params = useSearchParams();
   const from = params.get('from');
-  const back = backLinkFor(from);
+  const back = resolveGameBack(backLinkFor(from));
   // Phase 41: opened from a village, player 1 wears its costume (from /main: Sumatera Selatan, as before)
   const costume = villageProvince(params.get('provinsi'), from) ?? PLAYER_PROVINCE;
   const reducedMotion = useReducedMotion();
@@ -115,6 +105,8 @@ export function CongklakGame() {
   const [settings, setSettingsState] = useState<CongklakSettings>(() => loadSettings());
   const [starter, setStarter] = useState<Starter>('pertama');
   const [phase, setPhase] = useState<Phase>('start');
+  // Phase 43: the back link's pause sheet (GameBackLink)
+  const [backOpen, setBackOpen] = useState(false);
   const [rulesOpen, setRulesOpen] = useState(false);
   const [game, setGame] = useState<CongklakState>(() => createInitialState(0));
   const [view, setView] = useState<BoardView>(() => ({ pits: [...createInitialState(0).pits], hand: null, flash: [], flashKey: 0, captureFlash: [] }));
@@ -318,7 +310,11 @@ export function CongklakGame() {
   const [s0, s1] = scores({ ...game, pits: view.pits });
   const total = view.pits.reduce((a, b) => a + b, 0);
 
-  const backLink = back ? <BackLink href={back.href} label={back.label} /> : null;
+  const backLink = (
+    <div className="mb-3">
+      <GameBackLink target={back} active={false} open={false} onOpenChange={setBackOpen} onRestart={() => startGame()} variant="start" testId="congklak-back" />
+    </div>
+  );
 
   if (!mounted) {
     return <div className="h-[calc(100dvh-4rem-1px)]" aria-busy="true" />;
@@ -388,17 +384,8 @@ export function CongklakGame() {
       data-over={game.over ? '1' : '0'}
     >
       <div className="flex items-center gap-1">
-        {back ? (
-          <Link
-            href={back.href}
-            data-testid="congklak-back"
-            className="inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-sm font-semibold text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            <ArrowLeft className="h-4 w-4" aria-hidden /> {back.label}
-          </Link>
-        ) : (
-          <h1 className="px-1 text-lg font-extrabold text-primary-text">Congklak</h1>
-        )}
+        <GameBackLink target={back} active={phase === 'play' && !game.over} open={backOpen} onOpenChange={setBackOpen} onRestart={() => startGame(running)} testId="congklak-back" />
+        <h1 className="min-w-0 truncate px-1 text-lg font-extrabold text-primary-text">Congklak</h1>
         <div className="ml-auto flex items-center gap-1">
           <button type="button" onClick={() => setRulesOpen(true)} className="rounded-lg p-2 text-muted-foreground hover:bg-muted hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring" aria-label="Cara bermain" title="Cara bermain">
             <BookOpen className="h-5 w-5" aria-hidden />
@@ -478,7 +465,7 @@ export function CongklakGame() {
                     Ubah pengaturan
                   </button>
                   {back && (
-                    <Link href={back.href} className="rounded-xl px-5 py-2 text-sm font-semibold text-muted-foreground hover:bg-muted hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                    <Link href={back.href} prefetch={false} className="rounded-xl px-5 py-2 text-sm font-semibold text-muted-foreground hover:bg-muted hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring">
                       {back.label}
                     </Link>
                   )}

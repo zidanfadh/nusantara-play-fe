@@ -142,12 +142,14 @@ interface Props {
   reducedMotion: boolean;
   debug: boolean;
   dialogOpen: boolean;
+  /** Phase 43: told when the match ends (true) or a new one runs (false), for the back link. */
+  onOver?: (over: boolean) => void;
   backLink: { href: string; label: string } | null;
   onRestart: () => void;
   onSettings: () => void;
 }
 
-export function GasingArena({ settings, seed, character, costume = PLAYER_PROVINCE, reducedMotion, debug, dialogOpen, backLink, onRestart, onSettings }: Props) {
+export function GasingArena({ settings, seed, character, costume = PLAYER_PROVINCE, reducedMotion, debug, dialogOpen, onOver, backLink, onRestart, onSettings }: Props) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   /** The static arena (drawn on resize only) and the layer both canvases sit in (shaken with CSS). */
@@ -169,6 +171,9 @@ export function GasingArena({ settings, seed, character, costume = PLAYER_PROVIN
 
   const [ui, setUi] = useState<UiSnapshot | null>(null);
   const [overlay, setOverlay] = useState<'none' | 'round' | 'end'>('none');
+  useEffect(() => {
+    onOver?.(overlay === 'end');
+  }, [overlay, onOver]);
   const [message, setMessage] = useState('');
   const [flash, setFlash] = useState<{ text: string; key: number } | null>(null);
   const [tutorialOpen, setTutorialOpen] = useState(() => !tutorialSeen());

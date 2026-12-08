@@ -134,6 +134,8 @@ interface Props {
   /** The ?debug=1 diagnostics panel (`&diag=0` hides it, e.g. for measurements). */
   diagnostics?: boolean;
   dialogOpen: boolean;
+  /** Phase 43: told when the round ends (true) or a new one runs (false), for the back link. */
+  onOver?: (over: boolean) => void;
   showTutorial: boolean;
   onTutorialDone: () => void;
   sound: { current: LaguSoundApi | null };
@@ -256,7 +258,7 @@ function FieldTextView({ sink, L, song, lyrics, onPrompt }: { sink: Sink<FieldTe
   );
 }
 
-export function LaguPlay({ settings, song, seed, character, reducedMotion, debug, liteParam = null, dprParam = null, stageDprParam = null, diagnostics = true, dialogOpen, showTutorial, onTutorialDone, sound, title, tools, onRestart, onChoose, onAbout }: Props) {
+export function LaguPlay({ settings, song, seed, character, reducedMotion, debug, liteParam = null, dprParam = null, stageDprParam = null, diagnostics = true, dialogOpen, onOver, showTutorial, onTutorialDone, sound, title, tools, onRestart, onChoose, onAbout }: Props) {
   const mode = playModeOf(settings);
   const listen = mode === 'dengar';
   const lanes = MODES[mode].lanes;
@@ -275,6 +277,9 @@ export function LaguPlay({ settings, song, seed, character, reducedMotion, debug
   const [tutorialOpen, setTutorialOpen] = useState(showTutorial);
   const [announcement, setAnnouncement] = useState('');
   const [result, setResult] = useState<SongResult | null>(null);
+  useEffect(() => {
+    onOver?.(!!result);
+  }, [result, onOver]);
   const hudInitial = useRef<HudStats>({ score: 0, combo: 0, accuracy: 100, meter: MODES[mode].meter.start }).current;
 
   const paused = userPaused || tutorialOpen || dialogOpen || !!result;
@@ -408,7 +413,11 @@ export function LaguPlay({ settings, song, seed, character, reducedMotion, debug
       if (!prewarmHandle && prewarmQueue.length) prewarmHandle = idle(prewarmStep);
     }
     resize();
-    const ro = new ResizeObserver(resize);
+    // Phase 43: while the page leaves, the wrapper collapses for a moment; a layout that small would draw negative sizes
+    const ro = new ResizeObserver(() => {
+      const r = wrap.getBoundingClientRect();
+      if (r.width >= 64 && r.height >= 64) resize();
+    });
     ro.observe(wrap);
     const mo = new MutationObserver(() => {
       const d = isDarkTheme();
