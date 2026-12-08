@@ -61,6 +61,8 @@ export interface EnterableProvince {
   kode: string;
   nama: string;
   slug: string;
+  /** Phase 43: the short form of `nama` for a map flag that would collide with another one at full length. */
+  short?: string;
 }
 
 /**
@@ -69,11 +71,11 @@ export interface EnterableProvince {
  * out on purpose: its only published record is a test record).
  */
 export const ENTERABLE_PROVINCES: readonly EnterableProvince[] = [
-  PILOT_PROVINCE,
+  { ...PILOT_PROVINCE, short: 'Sumsel' },
   { kode: '11', nama: 'Aceh', slug: 'aceh' },
-  { kode: '21', nama: 'Kepulauan Riau', slug: 'kepulauan-riau' },
-  { kode: '33', nama: 'Jawa Tengah', slug: 'jawa-tengah' },
-  { kode: '73', nama: 'Sulawesi Selatan', slug: 'sulawesi-selatan' },
+  { kode: '21', nama: 'Kepulauan Riau', slug: 'kepulauan-riau', short: 'Kepri' },
+  { kode: '33', nama: 'Jawa Tengah', slug: 'jawa-tengah', short: 'Jateng' },
+  { kode: '73', nama: 'Sulawesi Selatan', slug: 'sulawesi-selatan', short: 'Sulsel' },
 ];
 
 export function findEnterableProvince(slug: string): EnterableProvince | null {
@@ -85,9 +87,20 @@ export function enterableByKode(kode: string | null | undefined): EnterableProvi
   return ENTERABLE_PROVINCES.find((p) => p.kode === kode) ?? null;
 }
 
-/** Phase 22: the map marker text of an enterable province ("★ Pilot" for the pilot, "★ Desa" for the others). */
-export function markerLabel(kode: string): string {
-  return kode === PILOT_PROVINCE.kode ? '★ Pilot' : '★ Desa';
+/**
+ * The map flag text of an enterable province: "★ " + its display name (Phase 43, boss; was "★ Pilot" / "★ Desa"), or
+ * its short form (`short`, the name itself when it has none) where full names would collide.
+ */
+export function markerLabel(kode: string, form: 'full' | 'short' = 'full'): string {
+  const p = enterableByKode(kode);
+  if (!p) return '★';
+  return `★ ${form === 'short' ? (p.short ?? p.nama) : p.nama}`;
+}
+
+/** The flag's accessible name (Phase 43): the full name whatever the visible form. */
+export function markerAriaLabel(kode: string): string {
+  const p = enterableByKode(kode);
+  return p ? `Desa ${p.nama}, bisa dimasuki` : 'Desa virtual, bisa dimasuki';
 }
 
 /** "Daerah Istimewa Yogyakarta" → "daerah-istimewa-yogyakarta". */

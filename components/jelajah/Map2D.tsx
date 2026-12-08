@@ -19,9 +19,19 @@ import { maxProtCount, provinceCues, shapeFill, type MapViewProps } from '@/lib/
 import { krakatauIslet, NATURE_LITE, placeNature, type PlacedMountain } from '@/lib/jelajah/map-nature';
 import { mixHex, rgba, type MapPalette } from '@/lib/jelajah/palette';
 import { islandScales, lowPolyShapes, slabScale } from '@/lib/jelajah/paper-map';
+import { layoutMarkers } from '@/lib/jelajah/marker-layout';
 import { ENTERABLE_PROVINCES, markerLabel } from '@/lib/jelajah/provinces';
 
 const MAX_ZOOM = 8;
+/**
+ * Phase 43: the 2D flag (local units before the marker's scale): its bottom above the anchor, height, font, side
+ * padding and the average glyph advance of the bold label (the text is fitted to the flag with `textLength`, so an
+ * estimate never overflows the flag).
+ */
+const FLAG_2D = { bottom: 1.6, height: 1.05, font: 0.66, pad: 0.3, advance: 0.4 };
+function flagWidth2d(label: string): number {
+  return 2 * FLAG_2D.pad + [...label].length * FLAG_2D.advance;
+}
 const PAD = 1;
 /**
  * Slab edge (drop) in map units: like the 3D slab heights seen at the 3D map's tilt. Phase 30: 1.5x (Phase 28: 0.28 /
@@ -219,6 +229,23 @@ export default function Map2D({
     const fill = shapeFill(shape, summaryByKode, maxCount, palette, hoveredKode, selectedKode);
     return { shape, i, cues, fill, edge: cues.raised ? EDGE_RAISED : EDGE_MUTED, lift: cues.lift * LIFT_SCALE };
   });
+  // Phase 43: flags read "★ <province name>"; colliding flags take the short form or a raised pole (`layoutMarkers`,
+  // in map units: the flags keep their size on screen, so the result depends only on the zoom).
+  const flagScale = zoom * 0.8;
+  const flagLayout = layoutMarkers(
+    markers.map(({ kode, shape }) => {
+      const lift = items.find((it) => it.shape === shape)?.lift ?? 0;
+      return {
+        kode,
+        x: shape.anchor[0],
+        y: -shape.anchor[1] - lift,
+        visible: true,
+        fullWidth: flagWidth2d(markerLabel(kode)) * flagScale,
+        shortWidth: flagWidth2d(markerLabel(kode, 'short')) * flagScale,
+      };
+    }),
+    { flagHeight: FLAG_2D.height * flagScale, pole: FLAG_2D.bottom * flagScale, left: 0, gap: 0.12 * flagScale },
+  );
   const edgeColour = mixHex(palette.earthBottom, palette.earthTop, 0.35);
 
   /** One slab top (with its mountains); a lifted one also shows more of its edge. */
@@ -335,22 +362,45 @@ export default function Map2D({
               {slab(item, true)}
             </g>
           ))}
-        {markers.map(({ kode, shape }) => {
+        {markers.map(({ kode, shape }, m) => {
           const lift = items.find((it) => it.shape === shape)?.lift ?? 0;
+          const { form, lift: raise } = flagLayout[m];
+          const label = markerLabel(kode, form);
+          const width = flagWidth2d(label);
+          const up = raise / flagScale;
           // A terracotta flag on a pole (as on the 3D map): #B4500F with cream text, cream border.
           return (
             <g
               key={kode}
-              transform={`translate(${shape.anchor[0]} ${-shape.anchor[1] - lift}) scale(${zoom * 0.8})`}
+              transform={`translate(${shape.anchor[0]} ${-shape.anchor[1] - lift}) scale(${flagScale})`}
               className="pointer-events-none"
               aria-hidden
               data-marker2d={kode}
+              data-form={form}
             >
-              <rect x={-0.04} y={-1.75} width={0.08} height={1.75} fill={palette.earthTop} />
+              <rect x={-0.04} y={-1.75 - up} width={0.08} height={1.75 + up} fill={palette.earthTop} />
               <circle r={0.14} fill={palette.earthTop} />
-              <rect x={0} y={-2.65} width={3.7} height={1.05} rx={0.22} fill="#B4500F" stroke="#FEF3E2" strokeWidth={0.1} />
-              <text x={1.85} y={-1.84} textAnchor="middle" fontSize={0.66} fontWeight={700} fill="#FEF3E2">
-                {markerLabel(kode)}
+              <rect
+                x={0}
+                y={-FLAG_2D.bottom - FLAG_2D.height - up}
+                width={width}
+                height={FLAG_2D.height}
+                rx={0.22}
+                fill="#B4500F"
+                stroke="#FEF3E2"
+                strokeWidth={0.1}
+              />
+              <text
+                x={width / 2}
+                y={-1.84 - up}
+                textAnchor="middle"
+                fontSize={FLAG_2D.font}
+                fontWeight={700}
+                fill="#FEF3E2"
+                textLength={width - 2 * FLAG_2D.pad}
+                lengthAdjust="spacingAndGlyphs"
+              >
+                {label}
               </text>
             </g>
           );

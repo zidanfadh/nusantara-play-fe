@@ -74,8 +74,13 @@ describe('Map2D paper look (Phase 28)', () => {
     const html = render(null, null);
     for (const p of ENTERABLE_PROVINCES) expect(html).toContain(`data-marker2d="${p.kode}"`);
     expect(html).toContain('fill="#B4500F"');
-    expect(html).toContain('★ Pilot');
-    expect(html).toContain('★ Desa');
+    // Phase 43: the province's name (or its short form where two flags would collide), never "Pilot" / "Desa".
+    for (const p of ENTERABLE_PROVINCES) {
+      const shown = html.includes(`★ ${p.nama}<`) || (!!p.short && html.includes(`★ ${p.short}<`));
+      expect(shown, p.nama).toBe(true);
+    }
+    expect(html).not.toContain('★ Pilot');
+    expect(html).not.toContain('★ Desa');
   });
 
   it.each(['light', 'dark'] as const)('%s: paper background, earth edges and mountains', (mode) => {
