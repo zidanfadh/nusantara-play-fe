@@ -127,8 +127,8 @@ Feature code lives only in `app/jelajah/`, `components/jelajah/`, `lib/jelajah/`
 - Views: `Map3D.tsx` (tiers full/lite; since Phase 28 the low-poly "paper" map, see "Paper map (Phase 28)": 4 to 6 draw
   calls, ~12k triangles; picking on the ground plane against the low-poly outline, not raycasting; drei `MapControls`
   without rotation; renders on demand in production) and `Map2D.tsx` (tier 2d, SVG in the same look, never imports three).
-  Both take `MapViewProps` (`lib/jelajah/map-model.ts`). The "★ Pilot" / "★ Desa" markers are DOM buttons positioned from
-  the 3D scene each frame (drei `<Html>` rendered empty in the production build).
+  Both take `MapViewProps` (`lib/jelajah/map-model.ts`). The province-name flags ("★ Jawa Tengah", Phase 43) are DOM buttons positioned
+  from the 3D scene each frame (drei `<Html>` rendered empty in the production build).
 - **three.js isolation**: only `components/jelajah/Map3D.tsx`, `components/jelajah/three/*` and `lib/jelajah/three/*` may
   import `three` or `@react-three/*`; `Map3D` is only loaded via `next/dynamic(..., { ssr: false })` from `JelajahHub`, and
   `three/VillageScene3D` only the same way from `ProvinceExperience` (`tests/jelajah/three-isolation.test.ts`). three.js loads on
@@ -486,8 +486,8 @@ serves them to every province after the first).
   `GAME_LINK_PROVINCES.egrang` = Jawa Tengah (Bambu) and Sulawesi Selatan (Batok); Aceh keeps its sign.
 - **Map**: `ENTERABLE_PROVINCES` (`lib/jelajah/provinces.ts`, kept equal to the scene registry by a test) drives the
   routes (`generateStaticParams`), clickability (`isClickable`: PROT > 0 or enterable), the soft colour while a province
-  has no PROT, the markers on both maps (`markerLabel`: "★ Pilot" / "★ Desa", 3D markers are DOM buttons with
-  `data-marker=<slug>`), the card's "Masuk" ("Desa virtual" badge), the hub list badge and the Misi list.
+  has no PROT, the markers on both maps (`markerLabel`: "★ " + the province name since Phase 43, was "★ Pilot" /
+  "★ Desa"; 3D markers are DOM buttons with `data-marker=<slug>`), the card's "Masuk" ("Desa virtual" badge), the hub list badge and the Misi list.
 - **Paspor stamps**: `lib/jelajah/stamps.ts` `STAMP_DESIGNS` (one colour and motif per enterable province, all
   distinct, tested) drawn by `components/jelajah/ProvinceStamp.tsx` (SVG, aria-hidden); the Paspor shows it for stamped
   provinces and the simulated stamp toast uses it as its icon.
@@ -904,6 +904,20 @@ Engklek, Lagu Daerah) has ONE shared back control, `components/games/shared/Game
 - Play components that size a canvas from a ResizeObserver ignore sizes under 64 px (the wrapper collapses for a frame
   while the page leaves; Dapur Rasa threw a negative-radius error there).
 
+### Match end sound (Phase 43 addendum)
+
+Gasing and Congklak end a match like the other games: the gong and the end phrase, synthesized on the Phase 21 engine
+(`lib/games/end-sound.ts` `matchEndSounds(result)`: the gong at once; win = three rising saron notes (bem 5, 7, 9) from
+0.25 s; lose = two falling bonang notes (bem 4, 2) from 0.3 s; draw = one saron then one bonang note on bem 5). The hook
+`components/games/shared/use-match-end-sound.ts` `useMatchEndSound(group)` loads `import('@/lib/audio/runtime')`, uses
+the shared mute choice (`np_sound_muted_v1`: muted = no AudioContext at all) and has NO toggle (no visual change): every
+pointerdown / keydown on the page wakes the session, and `end(result)` plays on the music bus only while the session is
+on. Gasing calls it at "match-over" (`GasingArena`, group `gasing-end`), Congklak when the end screen opens
+(`CongklakGame`, `congklak-end`; against a friend the phrase is always the win phrase). Tests
+`tests/games/end-sound.test.ts`. Measured (Phase 43, production build, headless Chrome, 3 viewports × 2 themes): the gong
++ 3 notes start at the end of every match (Congklak 0.7 to 0.8 s after `data-over`), 0 sources and 0 contexts when
+muted, axe 0 on both end screens.
+
 ## Gasing (Phase 20)
 
 The second hosted game, built like congklak: public, no login, records nothing (shared section item 11), 2D canvas
@@ -919,7 +933,8 @@ it; roles swap each round). Best of 3; a drawn round is replayed (at most `maxRo
   `maxRounds` 5, `arenaRadius` 1, `outIsLoss`), `texts.ts` (EVERY Indonesian string: UI, modes, tutorial, rules generated
   from `rules.ts`, curator note, archive credit), `types.ts`, `random.ts` (mulberry32), `physics.ts`, `throw.ts`,
   `outcome.ts`, `ai.ts`, `match.ts`, `settings.ts`, `from-link.ts` (re-exports congklak's allowlisted `backLinkFor`),
-  `sound.ts` (no audio yet: `cueSound()` hook, `GASING_SOUNDS` all null). `components/games/gasing/`: `GasingGame.tsx`
+  `sound.ts` (no in-match audio: `cueSound()` hook, `GASING_SOUNDS` all null; the end-of-match sound since Phase 43, see
+  "Match end sound (Phase 43)"). `components/games/gasing/`: `GasingGame.tsx`
   (start and play, toolbar, sheets, `?from=`, `?debug=1`), `GasingArena.tsx` (canvas loop, input, HUD, overlays),
   `render.ts` (all drawing), `StartScreen.tsx`, `InfoSheets.tsx` (rules + about, `DemoDialog`), `Tutorial.tsx`.
   `app/main/gasing/page.tsx` (static, metadata `Gasing · ${SITE_NAME}`).
@@ -1315,8 +1330,8 @@ Boss's playtest: Sulit felt like Sedang; the round ends without a moment. Mudah 
   last higher) and the gong (`timeUpSounds()`); then the end screen and the end phrase without a second gong
   (`endPhrase(stars, false)`). A round lost on lives ends at once as before.
 - **The other games' end moments** (Phase 43 inventory; only Dapur Rasa has a round clock): Congklak = the result card
-  over the board, the players cheer / are disappointed (no sound); Gasing = the end overlay with cheer / disappointment
-  (no sound yet); Egrang = the "JUARA" banner, the finish gong for the player, the end phrase 1.3 s later (a 180 s safety
+  over the board, the players cheer / are disappointed (since the Phase 43 addendum the gong + end phrase); Gasing = the
+  end overlay with cheer / disappointment (the same sound since the addendum); Egrang = the "JUARA" banner, the finish gong for the player, the end phrase 1.3 s later (a 180 s safety
   limit, never reached by play); Galasin = "Mati!" (long whistle + thud), then the end phrase; Engklek = the gong and a
   phrase (last Meleset, or the sawah after box 9); Lagu Daerah = the song's last gong, then a cheer or two falling bonang
   notes ("Coba lagi").
@@ -1608,7 +1623,8 @@ files, no new dependency). Rules and texts are "Aturan dasar, menunggu tinjauan 
   14 bars, 168 beats, 105 s after a 4-beat count-in.
 - **Charts** (`chart.ts`, deterministic): Mudah 2 lanes, notes on strong beats (1 and 3) or of 2 beats and more, ≥ 0.55 s
   apart (48 hits; Phase 43 melody 75); Sedang 3 lanes, every note except an off-beat note repeating the previous pitch
-  (129; Phase 43: 147, the new melody has no off-beat notes); Sulit 4 lanes, all notes, notes of ≥ 1.5 beats are holds
+  and (Phase 43 addendum, `ModeRules.weakDrop` 0.5) half of the weak-beat notes (beats 2 and 4), deterministic, never two
+  dropped notes in a row and never a lyric line's first note (129; Phase 43: 117 = 79.6 % of Sulit, `mostNotes`); Sulit 4 lanes, all notes, notes of ≥ 1.5 beats are holds
   (147, 6 holds; Phase 43: 147, 12 holds); Mode dengar 1 lane, every strong beat (54; Phase 43: 84). Lanes follow the
   contour: the pitch's place in the charted range picks the lane (higher → right), a step up / down moves at least one
   lane when it would stay, a repeat stays, a hold keeps its lane free; `laneOverrides[mode][note index]` places notes by
@@ -1619,8 +1635,8 @@ files, no new dependency). Rules and texts are "Aturan dasar, menunggu tinjauan 
   +10 % per 10, at most +50 %. Accuracy: Pas 1, Bagus 0.7, Meleset 0 (a hold's end is one more item). "Semangat" (the
   audience) starts at 0.7, rises on good taps, falls on misses (Sedang and Sulit −0.085, an early let-go −0.05); on Sedang
   and Sulit an empty meter ends the song ("Coba lagi"), Mudah and Mode dengar never go below 0.08. Stars by accuracy:
-  Mudah / Mode dengar 50 / 75 / 94 %, Sedang 60 / 83 / 92 %, Sulit 58 / 74 / 85 % (Phase 43, for the submitted melody;
-  Phase 42: 60 / 82 / 91, 55 / 72 / 83).
+  Mudah / Mode dengar 50 / 75 / 94 %, Sedang 64 / 83 / 93 %, Sulit 58 / 74 / 85 % (Phase 43 addendum, for the submitted
+  melody and Sedang's 117 notes; Phase 42: 60 / 82 / 91, 55 / 72 / 83).
 - **Timing** (`clock.ts`, `use-lagu-sound.ts`, `LaguPlay.tsx`): ONE song clock. Its source is the AudioContext's time AS
   HEARD (`getOutputTimestamp`, smoothed; else `currentTime` − output latency) while sound is on, performance.now() while
   it is off (`rebaseClock` keeps the song position when that changes). Backing and guide are scheduled 0.25 s ahead at
@@ -1640,6 +1656,8 @@ files, no new dependency). Rules and texts are "Aturan dasar, menunggu tinjauan 
   87.4 % (p10 to p90: 76 to 92), 87 % of songs finished; Sulit median 78.8 %; Mudah 92.1 %. The tests keep Sedang at 85
   to 92 % and 75 to 95 % finished, Sulit at 70 to 80 %. Phase 43 (the submitted melody, 300 songs): Sedang 88.6 % (76.5
   to 92.6), 82 % finished; Sulit 80.6 %; Mudah 92.0 %; the Sulit band is 72 to 82 % (owner question, Phase 43 report).
+  Phase 43 addendum (Sedang 117 notes): Sedang 88.3 % (78.1 to 93.1), 87 % finished, stars 0 / 1 / 2 / 3 = 2 / 21 / 56 /
+  21 %; Sulit unchanged.
 - **Look**: the province's shared backdrop (sky, landscape, rumah adat) and a pendopo in code (raised floor, four posts, a
   stepped roof), a gong on its stand that swings and shimmers at every section's end; the player (the user's flat
   character in the province's costume) sings and nods on the beat, strikes with the hand on the hit lane's side, is
@@ -1738,7 +1756,8 @@ first song was silent (`prepare()` now always requests them); a stale output tim
   other metadata kept. A test parses the file and requires the song to equal it (never "corrected" by the developers).
   "Dicek oleh" is empty, so "Melodi perlu dicek oleh pemusik/kurator" and "menunggu tinjauan" stay. Charts regenerated;
   Sedang and Sulit stars moved to keep the Phase 42 star shares (Sedang 60 / 83 / 92, Sulit 58 / 74 / 85). The new
-  melody has no off-beat notes, so Sedang and Sulit chart the same 147 notes (Sulit: 4 lanes and 12 holds).
+  melody has no off-beat notes, so Sedang and Sulit charted the same 147 notes; the addendum (owner) drops half of
+  Sedang's weak-beat notes: 117 notes, stars 64 / 83 / 93 (Sulit: 147 notes, 4 lanes and 12 holds).
 - **Measured** (Phase 43, production builds, `main` and the branch interleaved, headless Chrome, 390x844 dpr 3, touch,
   CPU 6×, the phone-audio shim, 20 s per scenario, no taps): with a context suspended until the first tap, `main`
   started 1 buffer source (the silent unlock) in every scenario, the branch 70 to 92 (Mudah; also with stalled, zero or
@@ -1984,7 +2003,19 @@ are unclear). Everything is procedural: no new dependency, no new binary asset.
 - **States (both maps, `provinceCues`; each pair of situations differs in a cue that is not colour, tested)**: provinces
   that open a card (PROT or enterable) stand taller (0.63 vs 0.39 since Phase 30; Phase 28: 0.42 / 0.26); hover = lift
   0.15 + amber (#F4AE52) rim; selected = lift 0.27 + rim + terracotta (#D4621A) tint; more PROT = deeper green; enterable = a terracotta flag pin (#B4500F,
-  cream text 4.67:1) with "★ Pilot" / "★ Desa" on a pole (DOM buttons on the 3D map, `data-marker`, `aria-pressed`).
+  cream text 4.67:1) with "★ <province name>" on a pole (Phase 43; was "★ Pilot" / "★ Desa"; DOM buttons on the 3D map,
+  `data-marker`, `aria-pressed`).
+- **Flag labels (Phase 43 addendum, boss)**: `markerLabel(kode, form)` = "★ " + the province's display name from
+  `ENTERABLE_PROVINCES` (`short` forms in the same data: Sumsel, Kepri, Jateng, Sulsel; Aceh has none);
+  `markerAriaLabel(kode)` = "Desa <name>, bisa dimasuki". `lib/jelajah/marker-layout.ts` `layoutMarkers` (pure, tests
+  `tests/jelajah/marker-layout.test.ts`) keeps every flag clear of the other flags, the other poles and the HUD
+  (`[data-toast-avoid]` rects on the 3D map): first the short form only for a flag that collides, then a pole lift for
+  what still overlaps; a label is never hidden. Map3D measures both forms once (an invisible measurer, re-measured on
+  resize and font load) and lays out every frame (`TrackScreenPoints`, `data-form`, `--pole-lift`); Map2D runs the same
+  resolver in map units. Measured (390x844, 844x390, 1440x900, light and dark, full, lite and 2d): only the phone's 3D
+  map (full and lite) shows "★ Jateng" (it covered Sulawesi Selatan's pole), no lifts, no overlaps, axe 0. The legend
+  reads "Bendera ★ dengan nama provinsi: desa virtual, bisa dimasuki". "Pilot" stays only in the hub's province list
+  badge and the card's "Provinsi pilot".
   The legend documents every state with its cue. `?debug=1` also exposes `window.__nlMap.point(kode)` (client pixels
   of a province anchor) for screenshots and recordings.
 - **Map2D**: low-poly outline, paper + grain as a static CSS background (never re-rasterised while panning), layers =
@@ -2285,7 +2316,8 @@ NP_PROXY_SECRET                # Phase 31, SERVER-ONLY (never NEXT_PUBLIC), read
      arena that opens `/main/gasing`), Jawa Tengah (a stepped-roof pendopo, rice terraces, a volcano in the haze, bamboo)
      and Sulawesi Selatan (a pinisi-like boat on the beach, raised houses with tiered gables). Buildings are loose hints
      ("terinspirasi"), never named in the UI. Provinces without a playable game show a "Game segera hadir" sign (no
-     button). Sumatera Selatan stays the unchanged pilot. Every enterable province is marked on the map ("★ Desa") and has
+     button). Sumatera Selatan stays the unchanged pilot. Every enterable province is marked on the map ("★ Desa"; since
+     Phase 43 "★" + its province name) and has
      its own simulated Paspor stamp design. Jawa Barat has no scene (its only published record is a test record).
      Details in the frontend CLAUDE.md "More provinces (Phase 22)".
    - Sound (Phase 21): the concept film and the intro bumper have a gamelan-inspired score and synced sound effects,
@@ -2491,7 +2523,10 @@ NP_PROXY_SECRET                # Phase 31, SERVER-ONLY (never NEXT_PUBLIC), read
      really plays ("Ketuk untuk mulai suara"; "Suara terhenti — ketuk untuk lanjut" if it stops), never ends at once,
      "Main lagi" resets fully, fewer voices on touch screens, a one-time calibration suggestion, and a `?debug=1` panel
      with "Salin info" for testers; Cublak-Cublak Suweng's melody and lyrics now come from the content team's submission
-     (a published not angka; still "melodi perlu dicek"). Details in the frontend CLAUDE.md sections marked Phase 43.
+     (a published not angka; still "melodi perlu dicek"). Addendum: the map's flags read the province name ("★ Jawa
+     Tengah"; a short form such as "★ Jateng" only where flags would collide; never hidden); Lagu Daerah Sedang charts
+     about 80 % of Sulit's notes again (half of the weak-beat notes dropped, stars 64 / 83 / 93); Gasing and Congklak
+     play the gong and the end phrase at the end of a match. Details in the frontend CLAUDE.md sections marked Phase 43.
 10. Real rewards, part 1 (Phase 15, backend only): `nusantara-play-be/src/modules/rewards/`. `RewardsService` is the
     ONLY code that changes XP and Points. Every change is one transaction: `pg_advisory_xact_lock` per user, server-built
     idempotency keys (`PROVINCE_ENTER:{userId}:{provinsiKode}`, `PROT_VIEW:{userId}:{protId}`,
@@ -3552,6 +3587,16 @@ Phases must not add lint errors in the files they touch. Counts below are the wh
   12-voice cap (24 elsewhere). Cublak-Cublak Suweng's melody and lyrics now come from the content team's submission
   (`docs/lagu-daerah/submissions/`, a published not angka), imported unchanged with the Phase 42 parser; it still waits
   for a musician / curator ("Dicek oleh" empty).
+- 2026-12-08: Map flags show the province name (Phase 43 addendum, boss): "★ Aceh", "★ Sumatera Selatan", … from the
+  data; a short form from the data only on the tier and viewport where flags collide (measured: phone 3D "★ Jateng"),
+  then a pole lift; never hidden. Accessible names "Desa <provinsi>, bisa dimasuki". "Pilot" left the map labels.
+- 2026-12-08: Lagu Daerah Sedang vs Sulit (Phase 43 addendum, owner): Sulit keeps every note; Sedang drops every
+  second weak-beat note (accumulator, share 0.5), never two in a row, never a line's first note: 117 of 147 (79.6 %);
+  Sedang stars 64 / 83 / 93 keep the Phase 42 shares.
+- 2026-12-08: Gasing and Congklak end-of-match sound (Phase 43 addendum): the gong + the end phrase (win rising saron,
+  lose two falling bonang notes, draw one saron + one bonang note on the same pitch), the shared engine and mute key,
+  no toggle in those games (they never had one): the sound starts only if the audio context runs after a gesture on the
+  page, and a muted choice creates no AudioContext. No visual change.
 
 ## Phase workflow
 
