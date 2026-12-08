@@ -24,6 +24,8 @@ export interface ModeRules {
   holdMinBeats: number;
   /** The shortest gap between two hits (s); a closer note is left out (Mudah). */
   minGap: number;
+  /** Density 'most' (Sedang, Phase 43): the share of weak-beat notes left out (chart.ts `mostNotes`); 0 = none. */
+  weakDrop: number;
   /** Semangat: the start, the gain per Pas / Bagus, the loss per Meleset and per early let-go. */
   meter: { start: number; pas: number; bagus: number; meleset: number; lepas: number };
   /** True: an empty meter ends the song ("Coba lagi"); false: the meter never goes below `floor`. */
@@ -39,6 +41,7 @@ export const MODES: Readonly<Record<PlayMode, ModeRules>> = {
     density: 'strong',
     holdMinBeats: Infinity,
     minGap: 0.55,
+    weakDrop: 0,
     meter: { start: 0.7, pas: 0.04, bagus: 0.025, meleset: 0.08, lepas: 0 },
     canFail: false,
     floor: 0.08,
@@ -49,16 +52,20 @@ export const MODES: Readonly<Record<PlayMode, ModeRules>> = {
     density: 'most',
     holdMinBeats: Infinity,
     minGap: 0,
+    weakDrop: 0.5,
     meter: { start: 0.7, pas: 0.03, bagus: 0.018, meleset: 0.085, lepas: 0 },
     canFail: true,
     floor: 0,
-    stars: [60, 83, 92], // Phase 43 (A4 melody): 82 / 91 → 83 / 92 keep the Phase 42 star shares
+    // Phase 43: A4 melody 60 / 83 / 92; with the weak-beat drop (117 of Sulit's 147 notes) 64 / 83 / 93 keep the
+    // Phase 42 star shares (typical player, 300 songs).
+    stars: [64, 83, 93],
   },
   sulit: {
     lanes: 4,
     density: 'all',
     holdMinBeats: 1.5,
     minGap: 0,
+    weakDrop: 0,
     meter: { start: 0.7, pas: 0.022, bagus: 0.012, meleset: 0.085, lepas: 0.05 },
     canFail: true,
     floor: 0,
@@ -69,6 +76,7 @@ export const MODES: Readonly<Record<PlayMode, ModeRules>> = {
     density: 'beats',
     holdMinBeats: Infinity,
     minGap: 0,
+    weakDrop: 0,
     meter: { start: 0.7, pas: 0.04, bagus: 0.03, meleset: 0.06, lepas: 0 },
     canFail: false,
     floor: 0.08,

@@ -40,8 +40,18 @@ describe('Lagu Daerah: charts (Phase 42)', () => {
       expect(new Set(a.notes.map((n) => n.lane)).size).toBe(a.lanes);
     }
     const [m, s, h, d] = (['mudah', 'sedang', 'sulit', 'dengar'] as const).map((x) => buildChart(song, x));
-    // Phase 43 (A4 melody, one note per beat): Sedang keeps every note (it drops only off-beat repeats, and there are none)
-    expect([m.notes.length, s.notes.length, h.notes.length, d.notes.length]).toEqual([75, 147, 147, 84]);
+    // Phase 43 (owner): Sedang leaves out half of the weak-beat notes (117 of Sulit's 147, 79.6 %); Sulit keeps every note
+    expect([m.notes.length, s.notes.length, h.notes.length, d.notes.length]).toEqual([75, 117, 147, 84]);
+    expect(s.notes.length / h.notes.length).toBeGreaterThanOrEqual(0.75);
+    expect(s.notes.length / h.notes.length).toBeLessThanOrEqual(0.85);
+    // what Sedang leaves out: weak-beat notes only, never two in a row, never a lyric line's first note
+    const kept = new Set(chartedNotes(song, 'sedang').map((n) => n.index));
+    song.notes.forEach((n, i) => {
+      if (kept.has(n.index)) return;
+      expect([1, 3]).toContain(n.inBar);
+      expect(i === 0 || song.notes[i - 1].line !== n.line).toBe(false);
+      expect(kept.has(song.notes[i - 1].index)).toBe(true);
+    });
     expect(h.notes.length).toBe(song.notes.length); // Sulit: all notes
     expect(m.notes.length).toBeLessThan(s.notes.length);
     expect(h.notes.filter((n) => n.hold > 0).length).toBe(12); // the long notes (2 and 3 beats), four per section
