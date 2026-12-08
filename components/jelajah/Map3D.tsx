@@ -556,7 +556,7 @@ export default function Map3D(props: Map3DProps) {
             -shape.anchor[1],
           ],
       ),
-    [markers, anchorTops],
+    [markers, anchorTops, liftsRef],
   );
   const onMarkerFrame = (points: readonly { x: number; y: number; visible: boolean }[]) => {
     const sizes = flagSizes.current;
