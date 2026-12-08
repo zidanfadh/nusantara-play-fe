@@ -88,6 +88,8 @@ export interface MenuDef {
   trays: readonly TrayDef[];
   /** At most 2 stations (keys after the trays). */
   stations: readonly CookMethod[];
+  /** Phase 43: the third stove on Sulit (key 0): the method the menu's cooked items need most. */
+  extraStation: CookMethod;
   /** Exactly 4 dishes. */
   dishes: readonly DishDef[];
 }
@@ -132,8 +134,10 @@ export interface Station {
 export type Input =
   | { type: 'tray'; index: number }
   | { type: 'station'; index: number }
-  | { type: 'serve'; seat: number }
-  | { type: 'trash' };
+  | { type: 'serve'; seat: number; plate?: number }
+  | { type: 'trash'; plate?: number }
+  /** Phase 43: choose the active plate (Sulit has two; trays and stoves fill the active one). */
+  | { type: 'plate'; index: number };
 
 export type OverReason = 'time' | 'lives';
 
@@ -148,15 +152,18 @@ export interface ServeScore {
 /** What happened during one step; the UI plays sounds, particles and announcements from these. */
 export type GameEvent =
   | { type: 'arrive'; seat: number; customer: Customer }
-  | { type: 'add'; component: string; from: 'tray' | 'station'; index: number }
+  | { type: 'add'; component: string; from: 'tray' | 'station'; index: number; plate: number }
   | { type: 'refused'; reason: 'full' | 'baseFirst' | 'stationBusy' | 'notReady' | 'empty'; index: number }
   | { type: 'cookStart'; station: number; component: string }
   | { type: 'cooked'; station: number; component: string }
   | { type: 'burnt'; station: number; component: string }
   | { type: 'binned'; station: number; component: string }
-  | { type: 'trash'; count: number }
-  | { type: 'serveOk'; seat: number; dish: string; score: ServeScore; combo: number; special: boolean }
-  | { type: 'serveWrong'; seat: number; dish: string; lives: number }
+  | { type: 'trash'; count: number; plate: number }
+  | { type: 'plate'; plate: number }
+  /** Phase 43: a clean streak gave a lost heart back. */
+  | { type: 'lifeBack'; lives: number }
+  | { type: 'serveOk'; seat: number; dish: string; score: ServeScore; combo: number; special: boolean; plate: number }
+  | { type: 'serveWrong'; seat: number; dish: string; lives: number; plate: number }
   | { type: 'leave'; seat: number; dish: string }
   | { type: 'vacated'; seat: number }
   | { type: 'jamSibuk' }
@@ -179,7 +186,11 @@ export interface GameState {
   served: string[];
   wrong: number;
   missed: number;
-  plate: string[];
+  /** Correct serves since the last wrong one (Phase 43, `lifeBack`). */
+  clean: number;
+  /** Phase 43: one plate (Mudah, Sedang) or two (Sulit, "Piring 1" / "Piring 2"); `active` is the one trays fill. */
+  plates: string[][];
+  active: number;
   stations: Station[];
   seats: (Customer | null)[];
   /** Time (s) from which each seat may take the next customer (a short pause after one leaves). */

@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
+  activePlate,
   arrivalGap,
+  stationMethods,
   cloneGame,
   complexity,
   createGame,
@@ -65,7 +67,7 @@ describe('Dapur Rasa engine (Phase 39)', () => {
     const s = createGame({ province: 'aceh', difficulty: 'sedang', seed: 1 });
     expect(s.lives).toBe(LIVES);
     expect(s.score).toBe(0);
-    expect(s.plate).toEqual([]);
+    expect(activePlate(s)).toEqual([]);
     expect(s.stations.map((x) => x.method)).toEqual(['goreng', 'kukus']);
     expect(s.seats).toEqual([null, null, null]);
     expect(timeLeft(s)).toBe(ROUND_SECONDS);
@@ -141,7 +143,7 @@ describe('Dapur Rasa engine (Phase 39)', () => {
     expect(ok.score.bonus).toBeLessThanOrEqual(SCORING.speedBonus);
     expect(ok.score.total).toBe(Math.round((ok.score.base + ok.score.bonus) * ok.score.multiplier) + ok.score.tip);
     expect(s.score).toBe(ok.score.total);
-    expect(s.plate).toEqual([]);
+    expect(activePlate(s)).toEqual([]);
     expect(s.served).toEqual([dish.id]);
     expect(moodOf(s.seats[0]!)).toBe('happy');
     idle(s, steps(CUSTOMERS.leaveSeconds) + 2);
@@ -162,7 +164,7 @@ describe('Dapur Rasa engine (Phase 39)', () => {
       const w = evs.find((e) => e.type === 'serveWrong');
       expect(w?.type).toBe('serveWrong');
       if (w?.type === 'serveWrong') lifeEvents.push(w.lives);
-      expect(s.plate).toEqual([]);
+      expect(activePlate(s)).toEqual([]);
       if (k < 2) {
         expect(s.seats[0]!.state).toBe('waiting');
         expect(moodOf(s.seats[0]!)).toBe('surprised');
@@ -192,12 +194,12 @@ describe('Dapur Rasa engine (Phase 39)', () => {
     stepGame(s, [{ type: 'tray', index: 5 }]); // Gimbal
     expect(stepGame(s, [{ type: 'tray', index: 0 }]).find((e) => e.type === 'refused')).toMatchObject({ reason: 'baseFirst' });
     for (let i = 0; i < 5; i += 1) stepGame(s, [{ type: 'tray', index: 6 }]);
-    expect(s.plate).toHaveLength(PLATE_MAX);
+    expect(activePlate(s)).toHaveLength(PLATE_MAX);
     expect(stepGame(s, [{ type: 'tray', index: 6 }]).find((e) => e.type === 'refused')).toMatchObject({ reason: 'full' });
     const lives = s.lives;
     const score = s.score;
     expect(stepGame(s, [{ type: 'trash' }]).find((e) => e.type === 'trash')).toMatchObject({ count: PLATE_MAX });
-    expect(s.plate).toEqual([]);
+    expect(activePlate(s)).toEqual([]);
     expect(s.lives).toBe(lives);
     expect(s.score).toBe(score);
   });
@@ -215,13 +217,13 @@ describe('Dapur Rasa engine (Phase 39)', () => {
     expect(burnt.some((e) => e.type === 'burnt')).toBe(true);
     expect(s.stations[0].phase).toBe('burnt');
     stepGame(s, [{ type: 'station', index: 0 }]);
-    expect(s.plate).toEqual([]);
+    expect(activePlate(s)).toEqual([]);
     expect(s.stations[0]).toMatchObject({ phase: 'idle', item: null });
     // a ready item goes onto the plate
     stepGame(s, [{ type: 'tray', index: 3 }]);
     idle(s, steps(d.cookSeconds) + 1);
     stepGame(s, [{ type: 'station', index: 1 }]);
-    expect(s.plate).toEqual(['tekwan']);
+    expect(activePlate(s)).toEqual(['tekwan']);
     expect(s.stations[1].phase).toBe('idle');
   });
 
@@ -317,7 +319,7 @@ describe('Dapur Rasa tuning with the documented typical player (Phase 39)', () =
     let lostAll = 0;
     for (const province of PROVINCES) {
       for (let i = 0; i < ROUNDS; i += 1) {
-        const r = simulate(createGame({ province, difficulty, seed: 500 + i }), createSimPlayer(900 + i)).state;
+        const r = simulate(createGame({ province, difficulty, seed: 500 + i }), createSimPlayer(900 + i, TYPICAL_PLAYER, DIFFICULTY[difficulty].plates)).state;
         served.push(r.served.length);
         if (r.over === 'lives') lostAll += 1;
       }
@@ -330,7 +332,7 @@ describe('Dapur Rasa tuning with the documented typical player (Phase 39)', () =
     expect(TYPICAL_PLAYER).toMatchObject({ tapMean: 0.55, slip: 0.03, notice: 0.6 });
   });
 
-  it('serves about 12 to 18 (Mudah), 20 to 28 (Sedang), 28 to 40 (Sulit) dishes; rarely loses every life on Mudah', () => {
+  it('serves about 12 to 18 (Mudah), 20 to 28 (Sedang), 34 to 40 (Sulit, two plates) dishes; rarely loses every life on Mudah', () => {
     const m = run('mudah');
     const s = run('sedang');
     const h = run('sulit');
@@ -339,7 +341,111 @@ describe('Dapur Rasa tuning with the documented typical player (Phase 39)', () =
     expect(m.lostAll).toBeLessThan(0.05);
     expect(s.median).toBeGreaterThanOrEqual(20);
     expect(s.median).toBeLessThanOrEqual(28);
-    expect(h.median).toBeGreaterThanOrEqual(28);
+    expect(h.median).toBeGreaterThanOrEqual(34);
     expect(h.median).toBeLessThanOrEqual(40);
+  });
+});
+
+describe('Dapur Rasa Sulit: two plates, three stoves, life back (Phase 43)', () => {
+  const press = (s: GameState, ...inputs: Input[]) => {
+    const evs: GameEvent[] = [];
+    for (const i of inputs) evs.push(...stepGame(s, [i]));
+    return evs;
+  };
+  const trayOf = (province: keyof typeof MENUS, component: string) => MENUS[province].trays.findIndex((t) => t.component === component);
+
+  it('Sulit has two plates and a third stove of the menu\'s extra method; Mudah and Sedang keep one plate and two stoves', () => {
+    for (const province of PROVINCES) {
+      const m = MENUS[province];
+      expect(stationMethods(m, 'sulit')).toEqual([...m.stations, m.extraStation]);
+      expect(createGame({ province, difficulty: 'sulit', seed: 1 }).plates).toEqual([[], []]);
+      expect(createGame({ province, difficulty: 'sulit', seed: 1 }).stations).toHaveLength(3);
+      // the extra stove cooks something on the menu
+      expect(m.trays.some((t) => t.cook === m.extraStation)).toBe(true);
+      for (const d of ['mudah', 'sedang'] as const) {
+        const g = createGame({ province, difficulty: d, seed: 1 });
+        expect(g.plates).toEqual([[]]);
+        expect(g.stations.map((st) => st.method)).toEqual([...m.stations]);
+      }
+    }
+  });
+
+  it('trays fill the active plate; a switch is an input; serve and trash name a plate or use the active one', () => {
+    const s = createGame({ province: 'kepulauan-riau', difficulty: 'sulit', seed: 3 });
+    const mi = trayOf('kepulauan-riau', 'mi-kuning');
+    const sambal = trayOf('kepulauan-riau', 'sambal');
+    const gonggong = trayOf('kepulauan-riau', 'gonggong');
+    let evs = press(s, { type: 'tray', index: gonggong }, { type: 'tray', index: sambal });
+    expect(evs.filter((e) => e.type === 'add').every((e) => e.type === 'add' && e.plate === 0)).toBe(true);
+    evs = press(s, { type: 'plate', index: 1 }, { type: 'plate', index: 1 }, { type: 'tray', index: mi });
+    expect(evs.filter((e) => e.type === 'plate')).toHaveLength(1); // choosing the active plate again does nothing
+    expect(s.active).toBe(1);
+    expect(s.plates).toEqual([['gonggong', 'sambal'], ['mi-kuning']]);
+    expect(activePlate(s)).toEqual(['mi-kuning']);
+    press(s, { type: 'plate', index: 5 }); // no such plate
+    expect(s.active).toBe(1);
+    evs = press(s, { type: 'trash', plate: 0 });
+    expect(evs).toContainEqual({ type: 'trash', count: 2, plate: 0 });
+    expect(s.plates).toEqual([[], ['mi-kuning']]);
+    evs = press(s, { type: 'trash' });
+    expect(evs).toContainEqual({ type: 'trash', count: 1, plate: 1 });
+  });
+
+  it('serving the other plate by name serves exactly that plate', () => {
+    const s = createGame({ province: 'kepulauan-riau', difficulty: 'sulit', seed: 3 });
+    while (!s.seats.some((c) => c && c.state === 'waiting')) stepGame(s);
+    const seat = s.seats.findIndex((c) => c && c.state === 'waiting');
+    const dish = dishOf(MENUS['kepulauan-riau'], s.seats[seat]!.dish);
+    // build the order on plate 1 by hand (cooked items straight from a fake ready stove)
+    s.plates[1] = [...dish.components];
+    press(s, { type: 'tray', index: trayOf('kepulauan-riau', 'sambal') }); // plate 0 gets a sambal
+    const evs = press(s, { type: 'serve', seat, plate: 1 });
+    expect(evs.find((e) => e.type === 'serveOk')).toMatchObject({ seat, plate: 1 });
+    expect(s.plates).toEqual([['sambal'], []]);
+  });
+
+  it('five correct serves in a row give a lost heart back on Sulit only (never above 3)', () => {
+    expect(DIFFICULTY.sulit.lifeBack).toBe(5);
+    expect(DIFFICULTY.mudah.lifeBack).toBeNull();
+    expect(DIFFICULTY.sedang.lifeBack).toBeNull();
+    const serveRight = (s: GameState) => {
+      while (!s.seats.some((c) => c && c.state === 'waiting')) stepGame(s);
+      const seat = s.seats.findIndex((c) => c && c.state === 'waiting');
+      s.plates[s.active] = [...dishOf(MENUS[s.province], s.seats[seat]!.dish).components];
+      return press(s, { type: 'serve', seat });
+    };
+    const s = createGame({ province: 'jawa-tengah', difficulty: 'sulit', seed: 9 });
+    while (!s.seats.some((c) => c && c.state === 'waiting')) stepGame(s);
+    s.plates[0] = ['bumbu-kacang'];
+    press(s, { type: 'serve', seat: s.seats.findIndex((c) => c && c.state === 'waiting') });
+    expect(s.lives).toBe(LIVES - 1);
+    const got: GameEvent[] = [];
+    for (let k = 0; k < 5; k += 1) got.push(...serveRight(s));
+    expect(got.filter((e) => e.type === 'lifeBack')).toEqual([{ type: 'lifeBack', lives: LIVES }]);
+    expect(s.lives).toBe(LIVES);
+    for (let k = 0; k < 6; k += 1) got.push(...serveRight(s));
+    expect(s.lives).toBe(LIVES);
+    expect(got.filter((e) => e.type === 'lifeBack')).toHaveLength(1);
+    const m = createGame({ province: 'jawa-tengah', difficulty: 'sedang', seed: 9 });
+    while (!m.seats.some((c) => c && c.state === 'waiting')) stepGame(m);
+    m.plates[0] = ['bumbu-kacang'];
+    press(m, { type: 'serve', seat: m.seats.findIndex((c) => c && c.state === 'waiting') });
+    for (let k = 0; k < 6; k += 1) expect(serveRight(m).some((e) => e.type === 'lifeBack')).toBe(false);
+  });
+
+  it('the two-plate player loses every life in under 3 % of Sulit rounds, and Jam Sibuk stays busy', () => {
+    let lost = 0;
+    let rounds = 0;
+    let jam = 0;
+    for (const province of PROVINCES) {
+      for (let i = 0; i < 60; i += 1) {
+        const { state, events } = simulate(createGame({ province, difficulty: 'sulit', seed: 700 + i }), createSimPlayer(1100 + i, TYPICAL_PLAYER, 2), undefined, true);
+        rounds += 1;
+        if (state.over === 'lives') lost += 1;
+        jam += events.filter((e) => e.event.type === 'serveOk' && isJamSibuk(e.t)).length;
+      }
+    }
+    expect(lost / rounds).toBeLessThan(0.03); // 300 rounds here; 4,500 rounds in the Phase 43 report: 1.7 to 2.7 %
+    expect(jam / rounds).toBeGreaterThanOrEqual(8);
   });
 });

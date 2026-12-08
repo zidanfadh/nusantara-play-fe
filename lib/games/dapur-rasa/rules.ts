@@ -45,6 +45,11 @@ export interface DifficultyRules {
   firstArrival: number;
   /** Score for 2 and 3 stars (1 star = at least one dish served). */
   stars: readonly [number, number];
+  /** Phase 43: plates on the counter (Sulit 2: two orders built side by side) and stoves (Sulit 3: the menu's extra). */
+  plates: 1 | 2;
+  stoves: 2 | 3;
+  /** Phase 43: this many correct serves in a row (no wrong dish between) give a lost heart back; null = never. */
+  lifeBack: number | null;
 }
 
 export const DIFFICULTY: Readonly<Record<Difficulty, DifficultyRules>> = {
@@ -60,6 +65,9 @@ export const DIFFICULTY: Readonly<Record<Difficulty, DifficultyRules>> = {
     readyWindow: 4,
     firstArrival: 1,
     stars: [4800, 5800],
+    plates: 1,
+    stoves: 2,
+    lifeBack: null,
   },
   sedang: {
     patienceBase: 30,
@@ -73,19 +81,25 @@ export const DIFFICULTY: Readonly<Record<Difficulty, DifficultyRules>> = {
     readyWindow: 3,
     firstArrival: 1,
     stars: [8000, 10000],
+    plates: 1,
+    stoves: 2,
+    lifeBack: null,
   },
   sulit: {
     patienceBase: 24,
     patiencePerItem: 3,
     patienceEnd: 0.75,
-    arrivalStart: 6,
-    arrivalEnd: 4.2,
+    arrivalStart: 5.5,
+    arrivalEnd: 3.8,
     jamSibukArrival: 0.7,
     threeSeatsFrom: 10,
     cookSeconds: 3.5,
     readyWindow: 2.5,
     firstArrival: 1,
-    stars: [8500, 12000],
+    stars: [8000, 12000],
+    plates: 2,
+    stoves: 3,
+    lifeBack: 5,
   },
 };
 

@@ -23,7 +23,7 @@ import {
   multiplierFor,
 } from './rules';
 import { MENUS, PROVINCES } from './texts';
-import type { Customer, Difficulty, DishDef, GameEvent, GameState, Input, MenuDef, Mood, ProvinceSlug, ServeScore } from './types';
+import type { CookMethod, Customer, Difficulty, DishDef, GameEvent, GameState, Input, MenuDef, Mood, ProvinceSlug, ServeScore } from './types';
 
 export interface NewGame {
   province: ProvinceSlug;
@@ -46,8 +46,10 @@ export function createGame({ province, difficulty, seed }: NewGame): GameState {
     served: [],
     wrong: 0,
     missed: 0,
-    plate: [],
-    stations: menu.stations.map((method) => ({ method, phase: 'idle', item: null, t: 0 })),
+    clean: 0,
+    plates: Array.from({ length: DIFFICULTY[difficulty].plates }, () => []),
+    active: 0,
+    stations: stationMethods(menu, difficulty).map((method) => ({ method, phase: 'idle', item: null, t: 0 })),
     seats: Array.from({ length: SEATS }, () => null),
     seatFreeAt: Array.from({ length: SEATS }, () => 0),
     lastDish: null,
@@ -62,7 +64,7 @@ export function cloneGame(s: GameState): GameState {
   return {
     ...s,
     served: [...s.served],
-    plate: [...s.plate],
+    plates: s.plates.map((p) => [...p]),
     stations: s.stations.map((st) => ({ ...st })),
     seats: s.seats.map((c) => (c ? { ...c } : null)),
     seatFreeAt: [...s.seatFreeAt],
@@ -70,6 +72,21 @@ export function cloneGame(s: GameState): GameState {
 }
 
 // ---- menu helpers ---------------------------------------------------------------------------------------------------
+
+/** The stoves of a round: the menu's two, plus its `extraStation` when the difficulty has three (Sulit, Phase 43). */
+export function stationMethods(menu: MenuDef, difficulty: Difficulty): CookMethod[] {
+  return DIFFICULTY[difficulty].stoves === 3 ? [...menu.stations, menu.extraStation] : [...menu.stations];
+}
+
+/** The plate trays and stoves fill (Phase 43: Sulit has two plates). */
+export function activePlate(s: Pick<GameState, 'plates' | 'active'>): string[] {
+  return s.plates[s.active];
+}
+
+/** A plate index of an input, or the active plate when it names none (or one that does not exist). */
+function plateIndex(s: GameState, i: number | undefined): number {
+  return i !== undefined && i >= 0 && i < s.plates.length ? i : s.active;
+}
 
 export function menuOf(s: Pick<GameState, 'province'>): MenuDef {
   return MENUS[s.province];
@@ -213,28 +230,30 @@ function spawnCustomer(s: GameState, menu: MenuDef, seat: number): Customer {
 // ---- inputs ---------------------------------------------------------------------------------------------------------
 
 function addToPlate(s: GameState, menu: MenuDef, component: string, from: 'tray' | 'station', index: number, out: GameEvent[]): boolean {
-  if (s.plate.length >= PLATE_MAX) {
+  const plate = activePlate(s);
+  if (plate.length >= PLATE_MAX) {
     out.push({ type: 'refused', reason: 'full', index });
     return false;
   }
-  if (s.plate.length > 0 && isBase(menu, component)) {
+  if (plate.length > 0 && isBase(menu, component)) {
     out.push({ type: 'refused', reason: 'baseFirst', index });
     return false;
   }
-  s.plate.push(component);
-  out.push({ type: 'add', component, from, index });
+  plate.push(component);
+  out.push({ type: 'add', component, from, index, plate: s.active });
   return true;
 }
 
-function serve(s: GameState, menu: MenuDef, seat: number, out: GameEvent[]): void {
+function serve(s: GameState, menu: MenuDef, seat: number, pi: number, out: GameEvent[]): void {
   const c = s.seats[seat];
   if (!c || c.state !== 'waiting') return;
-  if (s.plate.length === 0) {
+  const plate = s.plates[pi];
+  if (plate.length === 0) {
     out.push({ type: 'refused', reason: 'empty', index: seat });
     return;
   }
   const dish = dishOf(menu, c.dish);
-  if (plateMatches(s.plate, dish)) {
+  if (plateMatches(plate, dish)) {
     const cooked = cookedCount(menu, dish);
     const base = SCORING.perComponent * dish.components.length + SCORING.perCooked * cooked;
     const share = Math.max(0, c.left / c.patience);
@@ -251,16 +270,24 @@ function serve(s: GameState, menu: MenuDef, seat: number, out: GameEvent[]): voi
     c.state = 'leaving';
     c.outcome = 'served';
     c.leaveAge = 0;
-    s.plate = [];
-    out.push({ type: 'serveOk', seat, dish: dish.id, score, combo: s.combo, special: c.special });
+    s.plates[pi] = [];
+    out.push({ type: 'serveOk', seat, dish: dish.id, score, combo: s.combo, special: c.special, plate: pi });
+    s.clean += 1;
+    const back = DIFFICULTY[s.difficulty].lifeBack;
+    if (back !== null && s.clean >= back && s.lives < LIVES) {
+      s.lives += 1;
+      s.clean = 0;
+      out.push({ type: 'lifeBack', lives: s.lives });
+    }
     return;
   }
   s.lives -= 1;
   s.wrong += 1;
+  s.clean = 0;
   s.combo = 0;
-  s.plate = [];
+  s.plates[pi] = [];
   c.reaction = CUSTOMERS.surprisedSeconds;
-  out.push({ type: 'serveWrong', seat, dish: dish.id, lives: s.lives });
+  out.push({ type: 'serveWrong', seat, dish: dish.id, lives: s.lives, plate: pi });
   if (s.lives <= 0) {
     s.lives = 0;
     s.over = 'lives';
@@ -309,12 +336,20 @@ function applyInput(s: GameState, menu: MenuDef, input: Input, out: GameEvent[])
       return;
     }
     case 'serve':
-      serve(s, menu, input.seat, out);
+      serve(s, menu, input.seat, plateIndex(s, input.plate), out);
       return;
-    case 'trash':
-      if (s.plate.length > 0) {
-        out.push({ type: 'trash', count: s.plate.length });
-        s.plate = [];
+    case 'trash': {
+      const pi = plateIndex(s, input.plate);
+      if (s.plates[pi].length > 0) {
+        out.push({ type: 'trash', count: s.plates[pi].length, plate: pi });
+        s.plates[pi] = [];
+      }
+      return;
+    }
+    case 'plate':
+      if (input.index >= 0 && input.index < s.plates.length && input.index !== s.active) {
+        s.active = input.index;
+        out.push({ type: 'plate', plate: input.index });
       }
       return;
   }

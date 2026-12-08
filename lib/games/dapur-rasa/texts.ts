@@ -59,6 +59,12 @@ export const UI = {
   guest: 'Tamu dari daerah lain',
   jamSibuk: 'Jam Sibuk!',
   keysHint: 'Tombol 1 sampai 9 memilih bahan dan kompor, panah memilih pelanggan, Enter menyajikan, Backspace membuang, Spasi menjeda.',
+  /** Phase 43: Sulit (two plates, a third stove on key 0). */
+  keysHintSulit:
+    'Tombol 1 sampai 7 memilih bahan, 8, 9 dan 0 memilih kompor, Q atau Tab mengganti piring, panah memilih pelanggan, Enter menyajikan piring yang dipilih, Backspace membuang, Spasi menjeda.',
+  plateN: (i: number) => `Piring ${i + 1}`,
+  plateActive: 'dipilih',
+  timeUp: 'Waktu habis!',
   dragHint: 'Ketuk pelanggan (atau seret piring ke pelanggan) untuk menyajikan.',
 } as const;
 
@@ -75,6 +81,7 @@ export const FEEDBACK = {
   left: 'Pelanggan pergi',
   trash: 'Piring dikosongkan',
   binned: 'Dibuang',
+  lifeBack: '+1 nyawa',
 } as const;
 
 /** Station state words (shown and announced with the progress ring: never colour alone). */
@@ -136,6 +143,7 @@ export function rulesSections(difficulty: Difficulty): RulesSection[] {
       items: [
         `Sajikan pesanan sebanyak-banyaknya dalam ${ROUND_SECONDS / 60} menit. Selama waktu masih ada, pesanan terus datang.`,
         `Kamu punya ${LIVES} nyawa. Menyajikan hidangan yang salah mengurangi satu nyawa. Permainan selesai saat waktu habis atau nyawa habis.`,
+        ...(d.lifeBack !== null ? [`${d.lifeBack} sajian benar berturut-turut (tanpa salah di antaranya) mengembalikan satu nyawa yang hilang, paling banyak ${LIVES}.`] : []),
       ],
     },
     {
@@ -144,6 +152,11 @@ export function rulesSections(difficulty: Difficulty): RulesSection[] {
         `Setiap hidangan terdiri dari 2 sampai 4 bahan; urutannya bebas, kecuali alas (nasi, mangkuk kuah, mi) yang harus ditaruh paling dulu. Piring memuat paling banyak ${PLATE_MAX} bahan.`,
         `Bahan bertanda api dimasak dulu di kompor: kira-kira ${d.cookSeconds} detik sampai matang, lalu ada ${d.readyWindow} detik untuk mengambilnya sebelum gosong. Bahan gosong hanya bisa dibuang.`,
         'Tombol buang mengosongkan piring tanpa hukuman.',
+        ...(d.plates > 1
+          ? [
+              `Ada ${d.plates} piring (Piring 1 dan Piring 2) dan ${d.stoves} kompor. Bahan masuk ke piring yang dipilih: ketuk piringnya, atau tekan Q atau Tab, untuk berganti. Ketuk pelanggan untuk menyajikan piring yang dipilih, atau seret piring mana pun ke pelanggan.`,
+            ]
+          : []),
       ],
     },
     {
@@ -199,6 +212,7 @@ export const MENUS: Readonly<Record<ProvinceSlug, MenuDef>> = {
       { label: 'Adonan timphan', component: 'timphan', cook: 'kukus', rawArt: { kind: 'parcel', leaf: '#7DBA5E', filling: '#F3E3B0' } },
     ],
     stations: ['goreng', 'kukus'],
+    extraStation: 'goreng',
     dishes: [
       { id: 'mie-aceh', name: 'Mie Aceh', components: ['mi-aceh', 'emping', 'acar-bawang'], fact: 'Mi kuning tebal dimasak dengan bumbu kari yang kaya rempah, sering disajikan dengan emping dan acar bawang.' },
       { id: 'ayam-tangkap', name: 'Ayam Tangkap', components: ['nasi', 'ayam-tangkap'], fact: 'Potongan ayam goreng ini disajikan bersama daun kari dan daun pandan yang ikut digoreng sampai renyah.' },
@@ -229,6 +243,7 @@ export const MENUS: Readonly<Record<ProvinceSlug, MenuDef>> = {
       { label: 'Kuah pindang', component: 'kuah-pindang' },
     ],
     stations: ['goreng', 'rebus'],
+    extraStation: 'rebus',
     dishes: [
       { id: 'pempek', name: 'Pempek', components: ['pempek', 'pempek', 'cuko'], fact: 'Dibuat dari ikan dan sagu, disantap dengan cuko: kuah cuka dan gula aren yang asam, manis, dan pedas.' },
       { id: 'tekwan', name: 'Tekwan', components: ['kuah-udang', 'tekwan', 'soun'], fact: 'Bola-bola kecil adonan ikan dalam kuah kaldu udang, biasanya dengan soun, bengkuang, dan jamur.' },
@@ -259,6 +274,7 @@ export const MENUS: Readonly<Record<ProvinceSlug, MenuDef>> = {
       { label: 'Adonan luti', component: 'luti-gendang', cook: 'goreng', rawArt: { kind: 'piece', shape: 'bun', color: '#F2E2C2', dark: '#D9C49C' } },
     ],
     stations: ['bakar', 'goreng'],
+    extraStation: 'bakar',
     dishes: [
       { id: 'otak-otak', name: 'Otak-otak', components: ['otak-otak', 'otak-otak', 'sambal'], fact: 'Adonan ikan dibungkus daun lalu dibakar, biasanya dimakan dengan sambal.' },
       { id: 'gonggong', name: 'Gonggong', components: ['gonggong', 'sambal'], fact: 'Siput laut yang direbus lalu dicungkil dari cangkangnya, dimakan dengan sambal.' },
@@ -289,6 +305,7 @@ export const MENUS: Readonly<Record<ProvinceSlug, MenuDef>> = {
       { label: 'Bumbu kacang', component: 'bumbu-kacang' },
     ],
     stations: ['goreng', 'goreng'],
+    extraStation: 'goreng',
     dishes: [
       { id: 'soto-kudus', name: 'Soto Kudus', components: ['nasi', 'kuah-soto'], fact: 'Soto berkuah bening yang disajikan dalam mangkuk kecil; di Kudus banyak yang memakai daging kerbau.' },
       { id: 'lumpia-semarang', name: 'Lumpia Semarang', components: ['lumpia', 'lumpia'], fact: 'Lumpia berisi rebung, telur, dan udang, bisa digoreng atau disajikan basah.' },
@@ -319,6 +336,7 @@ export const MENUS: Readonly<Record<ProvinceSlug, MenuDef>> = {
       { label: 'Pisang', component: 'pisang-epe', cook: 'bakar', rawArt: { kind: 'piece', shape: 'banana', color: '#F2D45A', dark: '#C9A030' } },
     ],
     stations: ['bakar', 'bakar'],
+    extraStation: 'bakar',
     dishes: [
       { id: 'coto-makassar', name: 'Coto Makassar', components: ['kuah-coto', 'ketupat', 'bawang-goreng'], fact: 'Sup daging dengan bumbu kacang yang disangrai, biasa disantap dengan ketupat.' },
       { id: 'konro', name: 'Konro', components: ['kuah-konro', 'iga-bakar', 'ketupat'], fact: 'Iga sapi dengan kuah gelap berbumbu kluwek; ada yang disajikan berkuah, ada yang dibakar.' },
@@ -362,7 +380,10 @@ export function recipeText(province: ProvinceSlug, dishId: string): string {
 export const ANNOUNCE = {
   arrive: (seat: number, dish: string, recipe: string, special: boolean, guest: boolean) =>
     `Pelanggan baru di kursi ${seat + 1}${special ? ', Pelanggan Istimewa' : ''}${guest ? ', tamu dari daerah lain' : ''}: ${dish} (${recipe}).`,
-  add: (component: string, plateCount: number) => `${component} di piring (${plateCount}).`,
+  add: (component: string, plateCount: number, plate?: number) => `${component} di ${plate === undefined ? 'piring' : `Piring ${plate + 1}`} (${plateCount}).`,
+  /** Phase 43: Sulit's plate switch and the heart that comes back. */
+  plate: (plate: number, items: string) => `Piring ${plate + 1} dipilih: ${items || 'kosong'}.`,
+  lifeBack: (streak: number, lives: number) => `${streak} sajian benar berturut-turut: satu nyawa kembali. Nyawa ${lives}.`,
   cookStart: (component: string) => `${component} mulai dimasak.`,
   cooked: (component: string) => `${component} matang! Ambil dari kompor.`,
   burnt: (component: string) => `${component} gosong. Buang dari kompor.`,

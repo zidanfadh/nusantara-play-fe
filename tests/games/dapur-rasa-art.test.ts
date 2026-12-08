@@ -139,21 +139,24 @@ describe('Dapur Rasa layout (Phase 39)', () => {
   ] as const)('%s: targets at least 44 px, nothing overlaps, everything on screen', (_, w, h) => {
     for (const slug of PROVINCES) {
       const m = MENUS[slug];
-      const L = computeLayout(w, h, m.trays.length, m.stations.length);
-      const targets = [...L.trays, ...L.stations, L.trash, L.plate];
-      expect(L.trays).toHaveLength(m.trays.length);
-      expect(L.stations).toHaveLength(m.stations.length);
-      for (const r of targets) {
-        expect(inside(r, w, h), `${slug} ${JSON.stringify(r)}`).toBe(true);
-        expect(Math.min(r.w, r.h), `${slug} ${JSON.stringify(r)}`).toBeGreaterThanOrEqual(MIN_TAP);
+      for (const [stoves, plates] of [[m.stations.length, 1], [m.stations.length + 1, 2]]) {
+        const L = computeLayout(w, h, m.trays.length, stoves, plates);
+        const targets = [...L.trays, ...L.stations, L.trash, ...L.plates];
+        expect(L.trays).toHaveLength(m.trays.length);
+        expect(L.stations).toHaveLength(stoves);
+        expect(L.plates).toHaveLength(plates);
+        for (const r of targets) {
+          expect(inside(r, w, h), `${slug} ${plates} ${JSON.stringify(r)}`).toBe(true);
+          expect(Math.min(r.w, r.h), `${slug} ${plates} ${JSON.stringify(r)}`).toBeGreaterThanOrEqual(MIN_TAP);
+        }
+        for (let i = 0; i < targets.length; i += 1) for (let j = i + 1; j < targets.length; j += 1) expect(overlaps(targets[i], targets[j]), `${slug} ${plates} ${i} ${j}`).toBe(false);
+        for (const s of L.seats) {
+          expect(inside(s.bubble, w, h)).toBe(true);
+          expect(s.bubble.y + s.bubble.h).toBeLessThan(L.counter.y);
+          for (const t of targets) expect(overlaps(s.hit, t)).toBe(false);
+        }
+        expect(L.portrait).toBe(w / h < 0.85);
       }
-      for (let i = 0; i < targets.length; i += 1) for (let j = i + 1; j < targets.length; j += 1) expect(overlaps(targets[i], targets[j]), `${slug} ${i} ${j}`).toBe(false);
-      for (const s of L.seats) {
-        expect(inside(s.bubble, w, h)).toBe(true);
-        expect(s.bubble.y + s.bubble.h).toBeLessThan(L.counter.y);
-        for (const t of targets) expect(overlaps(s.hit, t)).toBe(false);
-      }
-      expect(L.portrait).toBe(w / h < 0.85);
     }
   });
 

@@ -15,6 +15,7 @@ import { SoundControls } from '@/components/audio/SoundControls';
 import { FlatCharacter } from '@/components/character/FlatCharacter';
 import { useCharacterChoice } from '@/lib/character/use-character-choice';
 import { backLinkFor } from '@/lib/games/dapur-rasa/from-link';
+import { stationMethods } from '@/lib/games/dapur-rasa/engine';
 import { loadSettings, markTutorialSeen, parseProvinceParam, readBest, saveSettings, tutorialSeen, type DapurSettings } from '@/lib/games/dapur-rasa/settings';
 import { GAME_TITLE, MENUS, UI } from '@/lib/games/dapur-rasa/texts';
 import { resolveGameBack } from '@/lib/games/game-back';
@@ -56,7 +57,7 @@ export function DapurRasaGame() {
   const [rulesOpen, setRulesOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [withTutorial, setWithTutorial] = useState(false);
-  const sound = useDapurSound(MENUS[phase === 'play' ? running.province : settings.province].stations);
+  const sound = useDapurSound(phase === 'play' ? stationMethods(MENUS[running.province], running.difficulty) : MENUS[settings.province].stations);
 
   const setSettings = (s: DapurSettings) => {
     setSettingsState(s);

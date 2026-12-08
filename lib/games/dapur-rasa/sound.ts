@@ -10,6 +10,8 @@
  *   wrong one. Burnt: a puff. Ready: a small ding. A new customer: a soft door chime.
  * - Music: an upbeat loop of kendang (dang / tak) and saron in pelog bem, faster in Jam Sibuk (and a gong when it
  *   starts); the warung murmur underneath. The round ends with the gong and a short phrase (rising for 2+ stars).
+ * - Time up (Phase 43): a kentongan (three quick bamboo knocks, the last one higher) and the gong with the "Waktu
+ *   habis!" banner; the end phrase follows when the end screen shows, `TIME_UP_SECONDS` later.
  */
 import type { SoundRef } from '@/lib/audio/core';
 import { bemStep, GONG_HZ } from '@/lib/audio/pitch';
@@ -88,11 +90,28 @@ export function eventSounds(e: GameEvent): GameSound[] {
   }
 }
 
-/** The end of the round: the gong and a short phrase (rising when the round earned 2 or 3 stars). */
-export function endPhrase(stars: number): GameSound[] {
-  const gong: GameSound = { ref: { id: 'gong', hz: GONG_HZ }, gain: 0.55, wet: 0.3, bus: 'music' };
-  if (stars >= 2) return [gong, ...WIN_NOTES.map((hz, i) => ({ ref: { id: 'saron' as const, hz }, gain: 0.3, delay: 0.25 + i * 0.16, wet: 0.3, bus: 'music' as const }))];
-  return [gong, ...LOSE_NOTES.map((hz, i) => ({ ref: { id: 'bonang' as const, hz }, gain: 0.24, delay: 0.3 + i * 0.28, wet: 0.3, bus: 'music' as const }))];
+/** Phase 43: how long the "Waktu habis!" banner shows before the end screen (s). */
+export const TIME_UP_SECONDS = 1.2;
+const KENTONGAN: readonly SoundRef[] = [
+  { id: 'bamboo', v: 0 },
+  { id: 'bamboo', v: 0 },
+  { id: 'bamboo', v: 1 },
+];
+
+/** Time is up: the kentongan (tok-tok-TOK) and the gong under the banner. */
+export function timeUpSounds(): GameSound[] {
+  return [...KENTONGAN.map((ref, i) => ({ ref, gain: 0.5, delay: i * 0.15, wet: 0.2 })), { ref: { id: 'gong', hz: GONG_HZ }, gain: 0.55, wet: 0.3, bus: 'music', delay: 0.42 }];
+}
+
+/** The end of the round: the gong and a short phrase (rising when the round earned 2 or 3 stars); `gong` false after the time-up sounds. */
+export function endPhrase(stars: number, gong = true): GameSound[] {
+  const out = endNotes(stars);
+  return gong ? [{ ref: { id: 'gong', hz: GONG_HZ }, gain: 0.55, wet: 0.3, bus: 'music' }, ...out] : out;
+}
+
+function endNotes(stars: number): GameSound[] {
+  if (stars >= 2) return [...WIN_NOTES.map((hz, i) => ({ ref: { id: 'saron' as const, hz }, gain: 0.3, delay: 0.25 + i * 0.16, wet: 0.3, bus: 'music' as const }))];
+  return [...LOSE_NOTES.map((hz, i) => ({ ref: { id: 'bonang' as const, hz }, gain: 0.24, delay: 0.3 + i * 0.28, wet: 0.3, bus: 'music' as const }))];
 }
 
 // ---- music ---------------------------------------------------------------------------------------------------------
@@ -152,6 +171,7 @@ export function dapurSoundList(stations: readonly CookMethod[]): SoundRef[] {
     ...notes.map((n) => ({ id: 'bonang' as const, hz: bemStep(n, 1) })),
     ...WIN_NOTES.map((hz) => ({ id: 'saron' as const, hz })),
     ...LOSE_NOTES.map((hz) => ({ id: 'bonang' as const, hz })),
+    ...KENTONGAN.slice(1),
   ];
 }
 
@@ -189,7 +209,10 @@ export function roundCueSheet(events: readonly TimedEvent[], stations: readonly 
     if (event.type === 'add' && event.from === 'station') stoveEnded(event.index);
     if (event.type === 'burnt') stoveEnded(event.station);
     for (const s of eventSounds(event)) add(t, s, event.type);
-    if (event.type === 'over') for (const s of endPhrase(stars)) add(t, s, 'end');
+    if (event.type === 'over' && event.reason === 'time') {
+      for (const s of timeUpSounds()) add(t, s, 'timeUp');
+      for (const s of endPhrase(stars, false)) add(t + TIME_UP_SECONDS, s, 'end');
+    } else if (event.type === 'over') for (const s of endPhrase(stars)) add(t, s, 'end');
   }
   cues.sort((a, b) => a.at - b.at);
   return cues;

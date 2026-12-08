@@ -33,11 +33,12 @@ interface Look {
 
 export interface LiveArt {
   looks: Map<number, Look>;
-  plate: { key: string; canvas: HTMLCanvasElement | OffscreenCanvas } | null;
+  /** One cached image per plate (Sulit has two). */
+  plates: ({ key: string; canvas: HTMLCanvasElement | OffscreenCanvas } | null)[];
 }
 
 export function createLiveArt(): LiveArt {
-  return { looks: new Map(), plate: null };
+  return { looks: new Map(), plates: [] };
 }
 
 function lookOf(art: LiveArt, c: Customer): Look {
@@ -222,8 +223,9 @@ export interface Effects {
   particles: Particle[];
   floaters: Floater[];
   coins: Coin[];
-  /** Plate pop scale (1 = rest). */
+  /** Plate pop scale (1 = rest) and the plate it pops (Phase 43: two plates on Sulit). */
   platePop: number;
+  popPlate: number;
   shake: number;
   reduced: boolean;
   /** A deterministic jitter source (no Math.random needed for looks). */
@@ -231,7 +233,7 @@ export interface Effects {
 }
 
 export function createEffects(reduced: boolean): Effects {
-  return { particles: [], floaters: [], coins: [], platePop: 0, shake: 0, reduced, seed: 1 };
+  return { particles: [], floaters: [], coins: [], platePop: 0, popPlate: 0, shake: 0, reduced, seed: 1 };
 }
 
 function jitter(fx: Effects): number {
@@ -246,8 +248,9 @@ function emit(fx: Effects, p: Omit<Particle, 'life'>): void {
   fx.particles.push({ ...p, life: p.max });
 }
 
-export function popAt(fx: Effects, x: number, y: number, color = '#FEF3E2'): void {
+export function popAt(fx: Effects, x: number, y: number, color = '#FEF3E2', plate = 0): void {
   fx.platePop = 1;
+  fx.popPlate = plate;
   const n = fx.reduced ? 3 : 8;
   for (let i = 0; i < n; i += 1) {
     const a = (i / n) * Math.PI * 2;
@@ -320,8 +323,8 @@ export interface LiveOptions {
   /** Device pixels per CSS pixel (ticket and plate caches). */
   px: number;
   selectedSeat: number | null;
-  /** The plate is being dragged: drawn at this point instead. */
-  drag: { x: number; y: number } | null;
+  /** A plate is being dragged: drawn at this point instead. */
+  drag: { x: number; y: number; plate: number } | null;
   time: number;
 }
 
@@ -451,38 +454,58 @@ export function drawLive(ctx: Ctx, s: GameState, menu: MenuDef, L: SceneLayout, 
   const d = DIFFICULTY[s.difficulty];
   s.stations.forEach((st, j) => L.stations[j] && drawStation(ctx, menu, st, L.stations[j], d.cookSeconds, d.readyWindow));
 
-  // the plate (cached image of its items; drawn at the pointer while dragging)
-  const p = L.plate;
-  const pkey = `${s.plate.join(',')}:${p.w}x${p.h}:${o.px}`;
-  if (!art.plate || art.plate.key !== pkey) {
-    const size = Math.min(p.w, p.h * 1.35);
-    const cv = offscreen(p.w * o.px, p.h * o.px);
-    const pc = cv.getContext('2d') as Ctx | null;
-    if (pc) {
-      pc.scale(o.px, o.px);
-      drawPlate(pc, menu, s.plate, p.w / 2, p.h / 2, size);
+  // the plates (cached image of their items; drawn at the pointer while dragged). Phase 43: with two plates the
+  // active one stands on a gold mat (its DOM label says "▸ Piring n", so colour is not the only cue).
+  const two = s.plates.length > 1;
+  let dragged: { img: CanvasImageSource; p: Rect } | null = null;
+  s.plates.forEach((items, i) => {
+    const p = L.plates[i];
+    if (!p) return;
+    const pkey = `${items.join(',')}:${p.w}x${p.h}:${o.px}`;
+    let cached = art.plates[i];
+    if (!cached || cached.key !== pkey) {
+      const size = Math.min(p.w, p.h * 1.35);
+      const cv = offscreen(p.w * o.px, p.h * o.px);
+      const pc = cv.getContext('2d') as Ctx | null;
+      if (pc) {
+        pc.scale(o.px, o.px);
+        drawPlate(pc, menu, items, p.w / 2, p.h / 2, size);
+      }
+      cached = { key: pkey, canvas: cv };
+      art.plates[i] = cached;
     }
-    art.plate = { key: pkey, canvas: cv };
-  }
-  const pop = 1 + fx.platePop * 0.08;
-  const px = o.drag ? o.drag.x - p.w / 2 : p.x;
-  const py = o.drag ? o.drag.y - p.h / 2 : p.y;
-  if (o.drag) {
-    ctx.globalAlpha = 0.35;
-    ctx.drawImage(art.plate.canvas as CanvasImageSource, p.x, p.y, p.w, p.h);
-    ctx.globalAlpha = 1;
-  }
-  ctx.drawImage(art.plate.canvas as CanvasImageSource, px + (p.w * (1 - pop)) / 2, py + (p.h * (1 - pop)) / 2, p.w * pop, p.h * pop);
-  if (s.plate.length === 0 && !o.drag) {
-    ctx.fillStyle = o.dark ? 'rgba(254,243,226,0.8)' : 'rgba(42,26,14,0.55)';
-    ctx.font = `600 ${Math.max(10, Math.min(13, p.h * 0.12))}px ${FONT}`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(UI.plateEmpty, p.x + p.w / 2, p.y + p.h * 0.5, p.w * 0.8);
-  }
+    if (two && i === s.active) {
+      roundRect(ctx, p.x - 4, p.y - 4, p.w + 8, p.h + 8, 12, o.dark ? 'rgba(247,211,106,0.55)' : 'rgba(211,175,55,0.6)');
+      roundRect(ctx, p.x - 1, p.y - 1, p.w + 2, p.h + 2, 10, o.dark ? 'rgba(42,26,14,0.55)' : 'rgba(254,243,226,0.7)');
+    }
+    const img = cached.canvas as CanvasImageSource;
+    const dragging = o.drag && o.drag.plate === i;
+    if (dragging) {
+      ctx.globalAlpha = 0.35;
+      ctx.drawImage(img, p.x, p.y, p.w, p.h);
+      ctx.globalAlpha = 1;
+      dragged = { img, p };
+      return;
+    }
+    const pop = 1 + (fx.popPlate === i ? fx.platePop : 0) * 0.08;
+    ctx.drawImage(img, p.x + (p.w * (1 - pop)) / 2, p.y + (p.h * (1 - pop)) / 2, p.w * pop, p.h * pop);
+    if (items.length === 0) {
+      ctx.fillStyle = o.dark ? 'rgba(254,243,226,0.8)' : 'rgba(42,26,14,0.55)';
+      ctx.font = `600 ${Math.max(10, Math.min(13, p.h * 0.12))}px ${FONT}`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(UI.plateEmpty, p.x + p.w / 2, p.y + p.h * (two ? 0.6 : 0.5), p.w * 0.8);
+    }
+  });
 
   // the bin
   drawBin(ctx, L.trash, o.dark);
+
+  // the dragged plate on top of everything but the effects
+  if (dragged && o.drag) {
+    const { img, p } = dragged as { img: CanvasImageSource; p: Rect };
+    ctx.drawImage(img, o.drag.x - p.w / 2, o.drag.y - p.h / 2, p.w, p.h);
+  }
 
   // particles, coins, floating points
   for (const q of fx.particles) {

@@ -6,6 +6,8 @@
  * - Portrait phones: the awning, customers in the upper part, the counter in the middle (stations | plate | bin), the
  *   trays in TWO rows at the bottom.
  * - Landscape phones and desktop: the same, wider, with ONE row of trays.
+ * - Sulit (Phase 43): TWO plates side by side ("Piring 1", "Piring 2") and THREE stoves. Portrait: two stoves left of
+ *   the plates, one right; landscape: the three stoves left, the bin right. Every target stays at least 44 px.
  */
 export interface Rect {
   x: number;
@@ -39,6 +41,9 @@ export interface SceneLayout {
   back: Rect;
   counter: Rect;
   seats: SeatPlace[];
+  /** The plates (one, or two on Sulit), left to right. */
+  plates: Rect[];
+  /** The area of all plates (the single plate when there is one). */
   plate: Rect;
   stations: Rect[];
   trash: Rect;
@@ -53,7 +58,7 @@ function rect(x: number, y: number, w: number, h: number): Rect {
   return { x: Math.round(x), y: Math.round(y), w: Math.round(w), h: Math.round(h) };
 }
 
-export function computeLayout(w: number, h: number, trayCount: number, stationCount: number): SceneLayout {
+export function computeLayout(w: number, h: number, trayCount: number, stationCount: number, plateCount = 1): SceneLayout {
   const portrait = w / h < 0.85;
   const awningH = Math.max(18, Math.min(46, h * (portrait ? 0.055 : 0.07)));
   const shelfH = portrait ? Math.max(2 * (MIN_TAP + 30), h * 0.3) : Math.max(MIN_TAP + 30, Math.min(h * 0.24, 140));
@@ -98,12 +103,43 @@ export function computeLayout(w: number, h: number, trayCount: number, stationCo
   const ch = counter.h;
   const plateW = Math.min(portrait ? w * 0.38 : w * 0.22, ch * 1.5, 260);
   const plateH = Math.min(ch - 16, plateW * 0.78);
-  const plate = rect(w / 2 - plateW / 2, counter.y + (ch - plateH) / 2, plateW, plateH);
-  const stSize = Math.max(MIN_TAP + 16, Math.min(ch - 16, portrait ? w * 0.27 : w * 0.16, 170));
+  let plate = rect(w / 2 - plateW / 2, counter.y + (ch - plateH) / 2, plateW, plateH);
+  let stSize = Math.max(MIN_TAP + 16, Math.min(ch - 16, portrait ? w * 0.27 : w * 0.16, 170));
   const trashSize = Math.max(MIN_TAP, Math.min(ch * 0.46, 64));
   const stations: Rect[] = [];
   const gap = portrait ? 6 : Math.max(10, w * 0.02);
-  if (stationCount === 1) {
+  let plates = [plate];
+  if (plateCount >= 2 || stationCount >= 3) {
+    // Sulit: two plates and three stoves share the counter.
+    const two = plateCount >= 2;
+    const pGap = portrait ? 6 : Math.max(8, gap * 0.6);
+    let pw: number;
+    if (portrait) {
+      const avail = w - 8 - 5 * gap;
+      stSize = Math.max(MIN_TAP, Math.min(stSize, ch - 16, avail * 0.19));
+      pw = Math.min((avail - 3 * stSize) / (two ? 2 : 1), two ? 150 : 260);
+    } else {
+      pw = two ? Math.max(MIN_TAP + 20, Math.min(plateW * 0.78, 200)) : plateW;
+    }
+    const ph = Math.max(MIN_TAP, Math.min(ch - 16, pw * 0.78));
+    const groupW = two ? 2 * pw + pGap : pw;
+    // portrait: [st st] [plates] [st], the row centred; landscape: the plates centred, the stoves to their left
+    const rowW = 3 * stSize + 3 * gap + groupW;
+    const left = portrait ? Math.max(4, (w - rowW) / 2) + 2 * (stSize + gap) : w / 2 - groupW / 2;
+    // landscape: the stoves shrink (never under 44 px) when the space left of the plates is short
+    if (!portrait) stSize = Math.max(MIN_TAP, Math.min(stSize, (left - 4 - stationCount * gap) / stationCount));
+    const py = counter.y + (ch - ph) / 2;
+    plates = two ? [rect(left, py, pw, ph), rect(left + pw + pGap, py, pw, ph)] : [rect(left, py, pw, ph)];
+    plate = rect(left, py, groupW, ph);
+    const sy = counter.y + (ch - stSize) / 2;
+    if (portrait) {
+      stations.push(rect(plate.x - 2 * gap - 2 * stSize, sy, stSize, stSize));
+      stations.push(rect(plate.x - gap - stSize, sy, stSize, stSize));
+      if (stationCount >= 3) stations.push(rect(Math.min(w - 4 - stSize, plate.x + plate.w + gap), sy, stSize, stSize));
+    } else {
+      for (let j = 0; j < stationCount; j += 1) stations.push(rect(plate.x - (stationCount - j) * (gap + stSize), sy, stSize, stSize));
+    }
+  } else if (stationCount === 1) {
     stations.push(rect(plate.x - gap - stSize, counter.y + (ch - stSize) / 2, stSize, stSize));
   } else if (stationCount >= 2) {
     if (portrait) {
@@ -139,7 +175,12 @@ export function computeLayout(w: number, h: number, trayCount: number, stationCo
     trash = rect(slot.x + (slot.w - size) / 2, slot.y + (slot.h - size) / 2, size, size);
   }
 
-  return { w, h, portrait, awning: rect(0, 0, w, awningH), back, counter, seats, plate, stations, trash, trays, shelf };
+  return { w, h, portrait, awning: rect(0, 0, w, awningH), back, counter, seats, plates, plate, stations, trash, trays, shelf };
+}
+
+/** The key of stove j after `trayCount` trays: 8, 9, then 0 for Sulit's third stove (Phase 43). */
+export function stationKey(trayCount: number, j: number): string {
+  return String((trayCount + j + 1) % 10);
 }
 
 export function inside(r: Rect, x: number, y: number): boolean {
