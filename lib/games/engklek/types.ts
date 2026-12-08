@@ -139,6 +139,11 @@ export interface GameState {
   /** True when the game ended after the sawah throw (all nine cleared). */
   complete: boolean;
   over: boolean;
+  /**
+   * Phase 43: the guided first turn. Until the first box is cleared a Meleset is shown but not counted (the count, the
+   * first-try bonus and the streak stay); then `practiceDone` and the game counts as usual.
+   */
+  practice: boolean;
 }
 
 export type Input =
@@ -164,9 +169,12 @@ export type GameEvent =
   | { type: 'turn' }
   /** After the turn or the bend: the player can go on; `next` is what the next action must be. */
   | { type: 'ready'; next: Feet | 'ambil' | null }
-  | { type: 'ambil' }
+  /** `auto`: picked up by itself (Mudah, Phase 43). */
+  | { type: 'ambil'; auto: boolean }
   | { type: 'picked' }
-  | { type: 'meleset'; cause: MelesetCause; count: number }
+  /** `practice`: in the guided first turn, not counted (`count` unchanged). */
+  | { type: 'meleset'; cause: MelesetCause; count: number; practice: boolean }
+  | { type: 'practiceDone' }
   | { type: 'clear'; box: number; points: ClearPoints; total: number }
   | { type: 'target'; box: number }
   | { type: 'sawahStart' }

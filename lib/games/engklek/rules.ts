@@ -16,7 +16,7 @@ export const RULES_NAME = 'Aturan dasar';
 /** Fixed simulation step (s): 120 Hz, a timing game. */
 export const STEP = 1 / 120;
 
-/** Misses that end the game. */
+/** Misses that end the game on the hardest difficulty (Phase 43: per difficulty, `DIFFICULTY[d].meleset`). */
 export const MAX_MELESET = 3;
 
 /** One hop to the next row (s); a hop over the gacuk's row takes longer. */
@@ -90,12 +90,26 @@ export interface DifficultyRules {
   scatter: number;
   /** Stars: score for 1, 2 and 3 stars. */
   stars: readonly [number, number, number];
+  /** Phase 43: Meleset that end the game. */
+  meleset: number;
+  /** Phase 43: the gacuk is picked up by itself at the row before it ("Ambil" not needed). */
+  autoAmbil: boolean;
+  /** Phase 43: seconds after which the button the next row needs glows (0 = at once; null = never). */
+  hint: number | null;
 }
 
+/**
+ * Phase 43 (boss's playtest: "Engklek is too hard to start"): Meleset 5 / 4 / 3, the balance window +20 % (Mudah) and
+ * +10 % (Sedang) over Phase 41 (1.6 → 1.92 s, 1.1 → 1.21 s), the aim guide full on Mudah and medium on Sedang, "Ambil"
+ * by itself on Mudah; Sulit unchanged. Retuned with the typical player (Phase 43 report): Sedang's window tightens more
+ * towards box 9 (0.3 → 0.55: median 8 boxes). Mudah clears all nine in about 94 % of games, above the ~75 % target:
+ * Meleset 5 alone gives 84 %; only Meleset 3 (with the other helps, 76 %) or a much shorter window at box 9 (a cliff:
+ * 84 % → 7 % between tighten 0.7 and 0.8) reach it, so Mudah keeps the boss's helps as specified (owner decision pending).
+ */
 export const DIFFICULTY: Readonly<Record<Difficulty, DifficultyRules>> = {
-  mudah: { hold: 1.6, tighten: 0.2, settle: 0.08, guide: 0.7, scatter: 0.015, stars: [900, 2100, 2600] },
-  sedang: { hold: 1.1, tighten: 0.3, settle: 0.12, guide: 0.3, scatter: 0.03, stars: [700, 1550, 2300] },
-  sulit: { hold: 0.8, tighten: 0.35, settle: 0.16, guide: 0, scatter: 0.045, stars: [550, 1150, 1650] },
+  mudah: { hold: 1.92, tighten: 0.2, settle: 0.08, guide: 1, scatter: 0.015, stars: [900, 2100, 2600], meleset: 5, autoAmbil: true, hint: 0 },
+  sedang: { hold: 1.21, tighten: 0.55, settle: 0.12, guide: 0.6, scatter: 0.03, stars: [700, 1550, 2300], meleset: 4, autoAmbil: false, hint: 2 },
+  sulit: { hold: 0.8, tighten: 0.35, settle: 0.16, guide: 0, scatter: 0.045, stars: [550, 1150, 1650], meleset: 3, autoAmbil: false, hint: null },
 };
 
 /** "Bantuan waktu": the hold window × this, the settle × `ASSIST_SETTLE`, and the guide at least `ASSIST_GUIDE`. */
@@ -141,6 +155,11 @@ export function settleFor(d: Difficulty, assist: boolean): number {
 export function guideFor(d: Difficulty, assist: boolean): number {
   const g = DIFFICULTY[d].guide;
   return assist ? Math.max(g, ASSIST_GUIDE) : g;
+}
+
+/** Phase 43: the Meleset that end a game on this difficulty. */
+export function melesetLimit(d: Difficulty): number {
+  return DIFFICULTY[d].meleset;
 }
 
 export function starsFor(score: number, d: Difficulty): 0 | 1 | 2 | 3 {

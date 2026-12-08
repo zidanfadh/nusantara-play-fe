@@ -9,8 +9,9 @@
  * row holding the gacuk takes one foot), the player turns at the top, picks the gacuk up with "Ambil" at the row before
  * it on the way back and hops home: the target box is cleared and the next one becomes the target. On one foot the
  * wobble grows from the landing (rules.ts BALANCE); a press in the first `settle` seconds is too early (not executed,
- * more wobble); a wobble of 1 puts the foot down. A Meleset ends the turn (the target stays); 3 end the game. After all
- * nine boxes, the bonus "Sawah" throw, then the game ends.
+ * more wobble); a wobble of 1 puts the foot down. A Meleset ends the turn (the target stays); `melesetLimit` (5 / 4 / 3,
+ * Phase 43) end the game. After all nine boxes, the bonus "Sawah" throw, then the game ends. Phase 43: on Mudah the gacuk
+ * is picked up by itself; a game created with `guided` starts in practice (Meleset not counted until the first clear).
  */
 import { boxCenter, insideBox, locate, nextRow, pickupRow, rowNeed, rowOfBox, standPoint, topRow, INSIDE_MARGIN } from './court';
 import { gaussian, mulberry32Step } from './random';
@@ -21,7 +22,6 @@ import {
   DIFFICULTY,
   FLIGHT_SECONDS,
   HOP_SECONDS,
-  MAX_MELESET,
   MELESET_PAUSE,
   SAWAH,
   SCORING,
@@ -33,6 +33,7 @@ import {
   THROW_ORIGIN,
   TURN_SECONDS,
   holdFor,
+  melesetLimit,
   settleFor,
   surfaceOf,
 } from './rules';
@@ -43,6 +44,8 @@ export interface NewGame {
   province: ProvinceSlug;
   seed: number;
   assist?: boolean;
+  /** Phase 43: the guided first turn (Meleset not counted until the first box is cleared). */
+  guided?: boolean;
 }
 
 export function createGame(o: NewGame): GameState {
@@ -70,6 +73,7 @@ export function createGame(o: NewGame): GameState {
     sawah: null,
     complete: false,
     over: false,
+    practice: !!o.guided,
   };
 }
 
@@ -231,13 +235,21 @@ export function nextNeed(t: Readonly<Trip>): Feet | 'ambil' | null {
 }
 
 function meleset(s: GameState, cause: MelesetCause, events: GameEvent[]): void {
+  s.lastCause = cause;
+  if (s.trip) s.trip.hop = null;
+  if (s.practice) {
+    // the guided first turn: shown, not counted; the same target again
+    events.push({ type: 'meleset', cause, count: s.meleset, practice: true });
+    s.phase = 'pause';
+    s.wait = MELESET_PAUSE;
+    s.next = 'aim';
+    return;
+  }
   s.meleset += 1;
   s.missedTarget = true;
   s.streak = 0;
-  s.lastCause = cause;
-  if (s.trip) s.trip.hop = null;
-  events.push({ type: 'meleset', cause, count: s.meleset });
-  if (s.meleset >= MAX_MELESET) {
+  events.push({ type: 'meleset', cause, count: s.meleset, practice: false });
+  if (s.meleset >= melesetLimit(s.difficulty)) {
     // the fall / the miss stays on screen a moment before the end
     s.phase = 'pause';
     s.wait = MELESET_PAUSE;
@@ -334,6 +346,10 @@ function clear(s: GameState, t: Trip, events: GameEvent[]): void {
   s.streak += 1;
   s.bestStreak = Math.max(s.bestStreak, s.streak);
   events.push({ type: 'clear', box, points, total: points.box + points.hops + points.firstTry + points.noRest });
+  if (s.practice) {
+    s.practice = false;
+    events.push({ type: 'practiceDone' });
+  }
   s.target = box + 1;
   s.tries = 0;
   s.missedTarget = false;
@@ -342,18 +358,25 @@ function clear(s: GameState, t: Trip, events: GameEvent[]): void {
   s.next = s.target > 9 ? 'sawahAim' : 'aim';
 }
 
+function startBend(s: GameState, t: Trip, auto: boolean, events: GameEvent[]): void {
+  t.bending = BEND_SECONDS;
+  // picked up by itself (Mudah): no extra wobble
+  if (t.feet === 1 && !auto) t.penalty += BALANCE.AMBIL_WOBBLE;
+  events.push({ type: 'ambil', auto });
+  if (wobbleOf(s) >= 1) meleset(s, 'balance', events);
+}
+
 function stepTrip(s: GameState, inputs: readonly Input[], events: GameEvent[]): void {
   const t = s.trip!;
+  // Phase 43: on Mudah the gacuk is picked up as soon as the player stands at the row before it
+  if (DIFFICULTY[s.difficulty].autoAmbil && ambilNeeded(t)) startBend(s, t, true, events);
   // inputs first (they apply at this step)
   for (const input of inputs) {
     if (s.phase !== 'trip') break;
     if (t.hop || t.turning > 0 || t.bending > 0) continue;
     if (input.type === 'ambil') {
       if (!ambilNeeded(t)) continue;
-      t.bending = BEND_SECONDS;
-      if (t.feet === 1) t.penalty += BALANCE.AMBIL_WOBBLE;
-      events.push({ type: 'ambil' });
-      if (wobbleOf(s) >= 1) meleset(s, 'balance', events);
+      startBend(s, t, false, events);
     } else if (input.type === 'feet') {
       tryHop(s, t, input.feet, events);
     }

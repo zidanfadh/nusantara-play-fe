@@ -9,7 +9,7 @@
  * texts only here.
  */
 import { rowDef } from './court';
-import { BALANCE, DIFFICULTY, MAX_MELESET, RULES_NAME, SAWAH, SCORING, holdFor } from './rules';
+import { BALANCE, DIFFICULTY, RULES_NAME, SAWAH, SCORING, holdFor } from './rules';
 import type { Difficulty, Feet, MelesetCause, ProvinceSlug, ThrowResult } from './types';
 
 export const GAME_TITLE = 'Engklek';
@@ -60,7 +60,7 @@ export const UI = {
   paused: 'Permainan dijeda',
   score: 'Skor',
   meleset: 'Meleset',
-  melesetCount: (n: number) => `${n}/${MAX_MELESET}`,
+  melesetCount: (n: number, max: number) => `${n}/${max}`,
   target: 'Kotak',
   player: 'Kamu',
   assist: 'Bantuan waktu',
@@ -129,7 +129,10 @@ export const ANNOUNCE = {
   ready: (next: string) => `Berikutnya: ${next}.`,
   picked: (next: string) => `Gacuk diambil. Berikutnya: ${next}.`,
   early: 'Terlalu cepat, tubuhmu goyah. Tunggu sebentar setelah mendarat.',
-  meleset: (cause: MelesetCause, count: number) => `Meleset ${count} dari ${MAX_MELESET}: ${CAUSE_TEXTS[cause].toLowerCase()}.`,
+  meleset: (cause: MelesetCause, count: number, max: number) => `Meleset ${count} dari ${max}: ${CAUSE_TEXTS[cause].toLowerCase()}.`,
+  practiceMeleset: (cause: MelesetCause) => `${CAUSE_TEXTS[cause]}. Ini masih latihan, tidak dihitung. Coba lagi.`,
+  practiceDone: 'Latihan selesai. Mulai sekarang meleset dihitung.',
+  autoAmbil: 'Gacuk diambil otomatis.',
   clear: (box: number, total: number) => `Kotak ${box} selesai! Tambah ${total} poin.`,
   sawahStart: 'Semua kotak selesai! Bonus sawah: lempar gacuk membelakangi lapangan. Kotak tempat gacuk berhenti menjadi sawahmu.',
   sawah: (box: number | null, points: number) => (box ? `Sawah! Kotak ${box} jadi sawahmu, tambah ${points} poin.` : 'Gacuk tidak berhenti di dalam kotak. Tidak ada sawah kali ini.'),
@@ -158,9 +161,39 @@ export const TUTORIAL_STEPS: readonly { title: string; text: string }[] = [
   },
 ];
 
+const COUNT_WORDS: Readonly<Record<number, string>> = { 3: 'Tiga', 4: 'Empat', 5: 'Lima' };
+
+/**
+ * Phase 43: the line above the two buttons, always visible: what to do now, and on the trip what the next row needs
+ * (with the row's name). The button it names glows on Mudah at once, on Sedang after 2 s, never on Sulit.
+ */
+export const HINT = {
+  aim: (box: number) => `Tarik ke belakang, lalu lepas: lempar ke kotak ${box}.`,
+  sawah: 'Tarik ke belakang, lalu lepas: lempar membelakangi lapangan.',
+  flight: 'Gacuk dilempar…',
+  next: (need: Feet | 'ambil', row: string | null) => (need === 'ambil' ? 'Berikutnya: Ambil gacuk.' : `Berikutnya: ${needText(need)}${row ? ` ke ${row}` : ''}.`),
+  pause: 'Bersiap…',
+} as const;
+
+/** Phase 43: the guided first turn (the first box, Meleset not counted). */
+export const GUIDE = {
+  badge: 'Latihan',
+  throwTitle: 'Tarik ke belakang, lalu lepas',
+  throwText: 'Arah tarikan = arah lemparan, panjang tarikan = tenaga. Garis bantu menunjukkan arahnya.',
+  tripTitle: 'Tekan tombol yang menyala',
+  tripText: 'Kotak tunggal: 1 KAKI. Kotak berdampingan dan gunung: 2 KAKI. Lompati kotak gacuk.',
+  ambilText: 'Di kotak sebelum gacuk, tekan Ambil.',
+  miss: 'Latihan: tidak dihitung. Coba lagi!',
+  done: 'Latihan selesai!',
+  doneSub: 'Sekarang meleset dihitung.',
+  skip: 'Lewati panduan',
+  replay: 'Main dengan panduan',
+  replayText: 'Ulangi giliran latihan: tangan penunjuk, tombol menyala, dan meleset tidak dihitung sampai kotak 1 selesai.',
+} as const;
+
 export const END_TEXT = {
   titleDone: 'Semua kotak selesai!',
-  titleOut: 'Tiga kali meleset',
+  titleOut: (max: number) => `${COUNT_WORDS[max] ?? max} kali meleset`,
   stars: (n: number) => (n === 0 ? 'Belum dapat bintang' : `${n} dari 3 bintang`),
   cleared: 'Kotak selesai',
   sawah: 'Sawah',
@@ -186,7 +219,8 @@ export function rulesSections(d: Difficulty): { title: string; items: string[] }
       title: 'Tujuan',
       items: [
         'Selesaikan kotak 1 sampai 9 secara berurutan. Tiap giliran: lempar gacuk ke kotak sasaran, melompat sampai atas dan kembali, ambil gacuknya di jalan pulang.',
-        `Permainan selesai setelah ${MAX_MELESET} kali meleset, atau setelah kesembilan kotak selesai (lalu ada bonus sawah).`,
+        `Permainan selesai setelah ${r.meleset} kali meleset, atau setelah kesembilan kotak selesai (lalu ada bonus sawah).`,
+        'Giliran pertama permainan pertamamu adalah latihan: meleset belum dihitung sampai kotak 1 selesai.',
       ],
     },
     {
@@ -195,7 +229,7 @@ export function rulesSections(d: Difficulty): { title: string; items: string[] }
         'Tarik ke belakang dari gacuk (seperti ketapel): arah tarikan menentukan arah lemparan, panjang tarikan menentukan tenaga. Lepas untuk melempar.',
         'Gacuk terbang, jatuh, lalu tergelincir sedikit. Di tanah gacuk tergelincir lebih jauh daripada di pasir.',
         'Gacuk harus berhenti seluruhnya di dalam kotak sasaran. Kena garis, masuk kotak lain, atau keluar lapangan = meleset.',
-        r.guide > 0 ? 'Di tingkat ini ada garis bantu bidikan.' : 'Di tingkat ini tidak ada garis bantu bidikan.',
+        r.guide >= 1 ? 'Di tingkat ini garis bantu bidikan tampil penuh.' : r.guide > 0 ? 'Di tingkat ini ada garis bantu bidikan sebagian.' : 'Di tingkat ini tidak ada garis bantu bidikan.',
       ],
     },
     {
@@ -205,7 +239,14 @@ export function rulesSections(d: Difficulty): { title: string; items: string[] }
         'Kotak yang ada gacuknya dilompati. Kalau gacuk ada di salah satu kotak berdampingan, injak kotak sebelahnya dengan 1 KAKI.',
         'Salah tombol atau menginjak kotak gacuk = meleset.',
         `Di satu kaki tubuhmu makin goyah: lompat lagi sebelum kakimu turun (sekitar ${hold1} detik di kotak 1, ${hold9} detik di kotak 9). Menekan terlalu cepat sesudah mendarat juga membuat goyah. Di dua kaki kamu boleh beristirahat.`,
-        'Sampai di atas (gunung) kamu berbalik. Di kotak sebelum gacuk tekan Ambil: membungkuk juga membuat goyah kalau sedang di satu kaki. Lalu lompat pulang sampai keluar lapangan dengan 2 KAKI.',
+        r.autoAmbil
+          ? 'Sampai di atas (gunung) kamu berbalik. Di tingkat ini gacuk diambil otomatis di kotak sebelum gacuk. Lalu lompat pulang sampai keluar lapangan dengan 2 KAKI.'
+          : 'Sampai di atas (gunung) kamu berbalik. Di kotak sebelum gacuk tekan Ambil: membungkuk juga membuat goyah kalau sedang di satu kaki. Lalu lompat pulang sampai keluar lapangan dengan 2 KAKI.',
+        r.hint === 0
+          ? 'Tombol yang dibutuhkan selalu menyala, dan baris di atas tombol menulis langkah berikutnya.'
+          : r.hint !== null
+            ? `Tombol yang dibutuhkan menyala setelah ${r.hint} detik. Baris di atas tombol selalu menulis langkah berikutnya.`
+            : 'Tombol tidak menyala di tingkat ini. Baris di atas tombol tetap menulis langkah berikutnya.',
       ],
     },
     {

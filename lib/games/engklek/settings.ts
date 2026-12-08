@@ -96,6 +96,30 @@ export function markTutorialSeen(storage: StorageLike | null = browserLocalStora
   }
 }
 
+/** Phase 43: the guided first turn was played (or skipped); "Main dengan panduan" in "Cara bermain" replays it. */
+export const GUIDED_KEY = 'games.engklek.guidedSeen.v1';
+let guidedSeenInMemory = false;
+
+export function guidedSeen(storage: StorageLike | null = browserLocalStorage()): boolean {
+  if (guidedSeenInMemory) return true;
+  if (!storage) return false;
+  try {
+    return storage.getItem(GUIDED_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+export function markGuidedSeen(storage: StorageLike | null = browserLocalStorage()): void {
+  guidedSeenInMemory = true;
+  if (!storage) return;
+  try {
+    storage.setItem(GUIDED_KEY, '1');
+  } catch {
+    // remembered for this page load only
+  }
+}
+
 function bestKey(province: ProvinceSlug, difficulty: Difficulty): string {
   return `${province}/${difficulty}`;
 }
@@ -129,4 +153,5 @@ export function recordBest(province: ProvinceSlug, difficulty: Difficulty, score
 /** Tests only. */
 export function resetTutorialMemoryForTests(): void {
   tutorialSeenInMemory = false;
+  guidedSeenInMemory = false;
 }

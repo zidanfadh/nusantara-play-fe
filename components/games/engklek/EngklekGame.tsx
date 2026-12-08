@@ -15,7 +15,7 @@ import { SoundControls } from '@/components/audio/SoundControls';
 import { FlatCharacter } from '@/components/character/FlatCharacter';
 import { useCharacterChoice } from '@/lib/character/use-character-choice';
 import { backLinkFor } from '@/lib/games/engklek/from-link';
-import { loadSettings, markTutorialSeen, parseProvinceParam, readBest, saveSettings, tutorialSeen, type EngklekSettings } from '@/lib/games/engklek/settings';
+import { guidedSeen, loadSettings, markGuidedSeen, markTutorialSeen, parseProvinceParam, readBest, saveSettings, tutorialSeen, type EngklekSettings } from '@/lib/games/engklek/settings';
 import { GAME_TITLE, PROVINCE_NAMES, UI } from '@/lib/games/engklek/texts';
 import { resolveGameBack } from '@/lib/games/game-back';
 import { useReducedMotion } from '@/lib/jelajah/use-reduced-motion';
@@ -56,6 +56,8 @@ export function EngklekGame() {
   const [rulesOpen, setRulesOpen] = useState(false);
   const [aboutOpen, setAboutOpen] = useState(false);
   const [withTutorial, setWithTutorial] = useState(false);
+  // Phase 43: the guided first turn (first game, or "Main dengan panduan" in "Cara bermain")
+  const [guided, setGuided] = useState(false);
   // re-read after every run (the end screen may have stored a new best)
   const [bestTick, setBestTick] = useState(0);
   const sound = useEngklekSound();
@@ -64,10 +66,12 @@ export function EngklekGame() {
     setSettingsState(s);
     saveSettings(s);
   };
-  const start = (s: EngklekSettings = settings) => {
+  const start = (s: EngklekSettings = settings, withGuide: boolean = !guidedSeen()) => {
     sound.api.current?.unlock();
     setRunning(s);
-    setWithTutorial(!tutorialSeen());
+    setGuided(withGuide);
+    // the guided turn replaces the three tutorial cards
+    setWithTutorial(!withGuide && !tutorialSeen());
     setSeed(newSeed());
     setOver(false);
     setPhase('play');
@@ -84,7 +88,15 @@ export function EngklekGame() {
 
   const sheets = (
     <>
-      <RulesSheet open={rulesOpen} onClose={() => setRulesOpen(false)} difficulty={shown.difficulty} />
+      <RulesSheet
+        open={rulesOpen}
+        onClose={() => setRulesOpen(false)}
+        difficulty={shown.difficulty}
+        onGuided={() => {
+          setRulesOpen(false);
+          start(phase === 'play' ? running : settings, true);
+        }}
+      />
       <AboutSheet open={aboutOpen} onClose={() => setAboutOpen(false)} />
     </>
   );
@@ -158,6 +170,11 @@ export function EngklekGame() {
         onTutorialDone={() => {
           markTutorialSeen();
           setWithTutorial(false);
+        }}
+        guided={guided}
+        onGuidedDone={() => {
+          markGuidedSeen();
+          markTutorialSeen();
         }}
         sound={sound.api}
         title={title}

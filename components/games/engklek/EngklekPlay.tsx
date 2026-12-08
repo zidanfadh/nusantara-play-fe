@@ -13,20 +13,25 @@
  * tutorial and the sheets pause. A polite live region announces the target, the throw's result, every row with what the
  * next row needs, the Meleset count and the cleared boxes.
  *
+ * Phase 43: the line above the buttons always says what to do next (the next row's need); the button it names glows on
+ * Mudah at once, on Sedang after 2 s, never on Sulit (`DIFFICULTY[d].hint`). The guided first turn (`guided`): an
+ * animated hand shows "Tarik ke belakang, lalu lepas", the needed button always glows, and Meleset are not counted until
+ * box 1 is cleared (engine `practice`); "Lewati panduan" ends it.
+ *
  * The engine runs at a fixed 1/120 s step from an accumulator (at most 60 steps per frame); inputs queue and are applied
  * at the next step.
  */
-import { Pause, Play, RotateCcw, Settings2, Star, Trophy } from 'lucide-react';
+import { Hand, Pause, Play, RotateCcw, Settings2, Star, Trophy } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { FlatCharacter } from '@/components/character/FlatCharacter';
 import type { CharacterChoice } from '@/lib/character/types';
 import { aimAt, cloneGame, createGame, nextNeed, playerPoint, powerFor, stepGame } from '@/lib/games/engklek/engine';
-import { boxCenter } from '@/lib/games/engklek/court';
+import { boxCenter, nextRow } from '@/lib/games/engklek/court';
 import { computeLayout, maxPull, screenToCourtVector, toScreen, type CourtLayout } from '@/lib/games/engklek/layout';
-import { MAX_MELESET, STEP, guideFor, starsFor } from '@/lib/games/engklek/rules';
+import { DIFFICULTY, STEP, THROW_ORIGIN, guideFor, melesetLimit, starsFor } from '@/lib/games/engklek/rules';
 import { recordBest, type EngklekSettings } from '@/lib/games/engklek/settings';
 import { createSimPlayer } from '@/lib/games/engklek/sim-player';
-import { ANNOUNCE, BUTTONS, CAUSE_TEXTS, END_TEXT, FEEDBACK, PROVINCE_NAMES, UI, endSummary, needText, rowName } from '@/lib/games/engklek/texts';
+import { ANNOUNCE, BUTTONS, CAUSE_TEXTS, END_TEXT, FEEDBACK, GUIDE, HINT, PROVINCE_NAMES, UI, endSummary, needText, rowName } from '@/lib/games/engklek/texts';
 import type { Feet, GameEvent, GameState, Input } from '@/lib/games/engklek/types';
 import { drawCourt, lineLook } from './court-art';
 import { clearBanks, createCast, refreshCast, stepCast } from './figures';
@@ -77,6 +82,10 @@ interface Props {
   onOver?: (over: boolean) => void;
   showTutorial: boolean;
   onTutorialDone: () => void;
+  /** Phase 43: the guided first turn (Meleset not counted until box 1 is cleared). */
+  guided?: boolean;
+  /** Phase 43: the guided turn ended (box 1 cleared or "Lewati panduan"): remember it. */
+  onGuidedDone?: () => void;
   sound: { current: EngklekSoundApi | null };
   title?: React.ReactNode;
   tools?: React.ReactNode;
@@ -90,9 +99,15 @@ interface Hud {
   target: number;
   phase: GameState['phase'];
   need: Feet | 'ambil' | null;
+  /** Phase 43: the line above the buttons, whether the needed button glows, the guided turn and where to show the hand. */
+  hint: string;
+  glow: boolean;
+  practice: boolean;
+  orient: CourtLayout['orient'];
+  origin: [number, number];
 }
 
-export function EngklekPlay({ settings, seed, character, reducedMotion, debug, dialogOpen, onOver, showTutorial, onTutorialDone, sound, title, tools, onRestart, onChangeProvince }: Props) {
+export function EngklekPlay({ settings, seed, character, reducedMotion, debug, dialogOpen, onOver, showTutorial, onTutorialDone, guided = false, onGuidedDone, sound, title, tools, onRestart, onChangeProvince }: Props) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const layerRef = useRef<HTMLDivElement>(null);
   const bgRef = useRef<HTMLCanvasElement>(null);
@@ -112,8 +127,15 @@ export function EngklekPlay({ settings, seed, character, reducedMotion, debug, d
   });
   const layoutRef = useRef<CourtLayout>(computeLayout(1, 1));
   const phaseRef = useRef<GameState['phase']>('aim');
+  /** Phase 43: "Lewati panduan" (ends the guided turn inside the loop). */
+  const skipGuideRef = useRef(false);
+  const guidedDone = useRef(onGuidedDone);
+  useEffect(() => {
+    guidedDone.current = onGuidedDone;
+  });
 
-  const [hud, setHud] = useState<Hud>({ score: 0, meleset: 0, target: 1, phase: 'aim', need: null });
+  const [hud, setHud] = useState<Hud>({ score: 0, meleset: 0, target: 1, phase: 'aim', need: null, hint: HINT.aim(1), glow: false, practice: guided, orient: 'up', origin: [0, 0] });
+  const maxMeleset = melesetLimit(settings.difficulty);
   const [userPaused, setUserPaused] = useState(false);
   const [tutorialOpen, setTutorialOpen] = useState(showTutorial);
   const [announcement, setAnnouncement] = useState('');
@@ -176,7 +198,7 @@ export function EngklekPlay({ settings, seed, character, reducedMotion, debug, d
     const ctx = live.getContext('2d');
     const bctx = bg.getContext('2d');
     if (!ctx || !bctx) return;
-    const s = createGame({ difficulty: settings.difficulty, province: settings.province, seed, assist: settings.assist });
+    const s = createGame({ difficulty: settings.difficulty, province: settings.province, seed, assist: settings.assist, guided });
     let L: CourtLayout = computeLayout(1, 1);
     const cast = createCast(settings.province, character, 3);
     const fx = createEffects(reducedRef.current);
@@ -281,8 +303,17 @@ export function EngklekPlay({ settings, seed, character, reducedMotion, debug, d
         case 'meleset':
           fx.sinceMiss = 0;
           shakeUntil = performance.now() + 420;
-          showBanner(FEEDBACK.meleset, 'bad', CAUSE_TEXTS[e.cause], 1300);
-          say(ANNOUNCE.meleset(e.cause, e.count));
+          showBanner(FEEDBACK.meleset, 'bad', e.practice ? `${CAUSE_TEXTS[e.cause]} · ${GUIDE.miss}` : CAUSE_TEXTS[e.cause], 1300);
+          say(e.practice ? ANNOUNCE.practiceMeleset(e.cause) : ANNOUNCE.meleset(e.cause, e.count, melesetLimit(s.difficulty)));
+          break;
+        case 'practiceDone':
+          // after the clear's banner
+          timers.push(window.setTimeout(() => showBanner(GUIDE.done, 'good', GUIDE.doneSub, 1600), 1300));
+          timers.push(window.setTimeout(() => say(ANNOUNCE.practiceDone), 1400));
+          guidedDone.current?.();
+          break;
+        case 'ambil':
+          if (e.auto) say(ANNOUNCE.autoAmbil);
           break;
         case 'clear': {
           fx.sinceClear = 0;
@@ -329,8 +360,51 @@ export function EngklekPlay({ settings, seed, character, reducedMotion, debug, d
     };
 
     let lastHud = '';
+    // Phase 43: the hint line keeps the last need while hopping / turning; the glow starts after the difficulty's delay
+    let lastHint: string = HINT.aim(1);
+    let needKey = '';
+    let needSince = 0;
+    const hintDelay = DIFFICULTY[settings.difficulty].hint;
     const sync = () => {
-      const h: Hud = { score: s.score, meleset: s.meleset, target: Math.min(9, s.target), phase: s.phase, need: s.trip ? nextNeed(s.trip) : null };
+      if (skipGuideRef.current) {
+        skipGuideRef.current = false;
+        if (s.practice) {
+          s.practice = false;
+          guidedDone.current?.();
+        }
+      }
+      const need = s.trip ? nextNeed(s.trip) : null;
+      let hint = lastHint;
+      if (s.phase === 'aim') hint = HINT.aim(s.target);
+      else if (s.phase === 'sawahAim') hint = HINT.sawah;
+      else if (s.phase === 'flight' || s.phase === 'sawahFlight') hint = HINT.flight;
+      else if (s.phase === 'pause') hint = HINT.pause;
+      else if (need !== null && s.trip) {
+        const t = s.trip;
+        const to = need === 'ambil' ? null : nextRow(t.pos, t.dir, t.target, t.holding);
+        hint = HINT.next(need, to !== null && to > 0 ? rowName(to, t.target, t.holding) : null);
+      }
+      lastHint = hint;
+      const key = need === null ? '' : `${need}:${s.trip?.pos}:${s.trip?.dir}:${s.trip?.holding}`;
+      if (key !== needKey) {
+        needKey = key;
+        needSince = s.time;
+      }
+      const delay = s.practice ? 0 : hintDelay;
+      const glow = need !== null && delay !== null && s.time - needSince >= delay - 1e-9;
+      const [ox, oy] = toScreen(L, THROW_ORIGIN[0], THROW_ORIGIN[1]);
+      const h: Hud = {
+        score: s.score,
+        meleset: s.meleset,
+        target: Math.min(9, s.target),
+        phase: s.phase,
+        need,
+        hint,
+        glow,
+        practice: s.practice,
+        orient: L.orient,
+        origin: [Math.round(ox), Math.round(oy)],
+      };
       phaseRef.current = s.phase;
       const k = JSON.stringify(h);
       if (k !== lastHud) {
@@ -589,6 +663,9 @@ export function EngklekPlay({ settings, seed, character, reducedMotion, debug, d
 
   const needAmbil = hud.phase === 'trip' && hud.need === 'ambil';
   const tripOn = hud.phase === 'trip' && !paused;
+  const glowOn = (n: Feet | 'ambil') => tripOn && hud.glow && hud.need === n;
+  // a gold ring and halo (no opacity pulse: it made the needed button look fainter than the other one)
+  const glowClass = 'ring-4 ring-[#F7D36A] ring-offset-2 ring-offset-background shadow-[0_0_22px_rgba(247,211,106,0.85)]';
   const bigButton =
     'flex min-h-[56px] min-w-0 flex-1 items-center justify-center rounded-2xl px-3 text-lg font-extrabold shadow-md transition-colors focus:outline-none focus-visible:ring-4 focus-visible:ring-ring disabled:opacity-45 short:min-h-[48px] short:text-base';
 
@@ -614,9 +691,9 @@ export function EngklekPlay({ settings, seed, character, reducedMotion, debug, d
             {UI.score}: {hud.score.toLocaleString('id-ID')}
           </p>
           <p className="flex shrink-0 items-center gap-1 whitespace-nowrap text-sm font-bold sm:text-base" data-testid="engklek-meleset">
-            {UI.meleset} {UI.melesetCount(hud.meleset)}
+            {UI.meleset} {UI.melesetCount(hud.meleset, maxMeleset)}
             <span className="flex gap-0.5" aria-hidden>
-              {Array.from({ length: MAX_MELESET }, (_, i) => (
+              {Array.from({ length: maxMeleset }, (_, i) => (
                 <span key={i} className={`inline-block h-2.5 w-2.5 rounded-full border border-[#7A1E14] ${i < hud.meleset ? 'bg-[#C8382C]' : 'bg-transparent'}`} />
               ))}
             </span>
@@ -624,6 +701,11 @@ export function EngklekPlay({ settings, seed, character, reducedMotion, debug, d
           <p className="min-w-0 truncate whitespace-nowrap text-xs font-semibold text-muted-foreground sm:text-sm" data-testid="engklek-target">
             {hud.phase === 'sawahAim' || hud.phase === 'sawahFlight' ? 'Bonus sawah' : `${UI.target} ${hud.target}`}
           </p>
+          {hud.practice && (
+            <span className="shrink-0 whitespace-nowrap rounded-full bg-[#F7D36A] px-1.5 py-0.5 text-[10px] font-bold text-[#2A1A0E]" data-testid="engklek-practice">
+              {GUIDE.badge}
+            </span>
+          )}
           {settings.assist && (
             <span className="shrink-0 whitespace-nowrap rounded-full bg-accent px-1.5 py-0.5 text-[10px] font-bold text-accent-foreground max-sm:sr-only" data-testid="engklek-assist-on">
               {UI.assistOn}
@@ -662,6 +744,7 @@ export function EngklekPlay({ settings, seed, character, reducedMotion, debug, d
           onPointerCancel={onPointerUp}
           data-testid="engklek-court"
         />
+        {hud.practice && !paused && <Coach hud={hud} reducedMotion={reducedMotion} onSkip={() => (skipGuideRef.current = true)} />}
         {banner && (
           <p
             key={banner.key}
@@ -703,23 +786,74 @@ export function EngklekPlay({ settings, seed, character, reducedMotion, debug, d
         {result && <EndScreen result={result} settings={settings} onRestart={onRestart} onChangeProvince={onChangeProvince} />}
       </div>
 
+      {/* Phase 43: what to do next, always in words (the glow is never the only cue) */}
+      <p className="truncate px-2 pt-1.5 text-center text-sm font-bold text-foreground short:pt-0.5 short:text-xs" data-testid="engklek-hint" data-glow={hud.glow ? '1' : '0'}>
+        {hud.hint}
+      </p>
       {/* The two big buttons, always at the bottom; "Ambil" appears between them when the gacuk is to be picked up. */}
-      <div className="flex gap-2 px-1 pb-1 pt-2 short:pt-1" data-testid="engklek-buttons">
-        <button type="button" onClick={() => press(1)} disabled={!tripOn} aria-keyshortcuts="A 1" className={`${bigButton} bg-[#2A1A0E] text-[#FEF3E2] hover:bg-[#3d2817] dark:bg-[#FEF3E2] dark:text-[#2A1A0E] dark:hover:bg-[#f3e2c8]`} data-testid="engklek-one">
+      <div className="flex gap-2 px-1 pb-1 pt-1.5 short:pt-1" data-testid="engklek-buttons">
+        <button type="button" onClick={() => press(1)} disabled={!tripOn} aria-keyshortcuts="A 1" className={`${bigButton} bg-[#2A1A0E] text-[#FEF3E2] hover:bg-[#3d2817] dark:bg-[#FEF3E2] dark:text-[#2A1A0E] dark:hover:bg-[#f3e2c8] ${glowOn(1) ? glowClass : ''}`} data-testid="engklek-one" data-glow={glowOn(1) ? '1' : '0'}>
           {BUTTONS.one}
         </button>
         {needAmbil && (
-          <button type="button" onClick={ambil} disabled={!tripOn} aria-keyshortcuts="Space" className={`${bigButton} bg-[#A8321F] text-white hover:bg-[#8f2a1a]`} data-testid="engklek-ambil">
+          <button type="button" onClick={ambil} disabled={!tripOn} aria-keyshortcuts="Space" className={`${bigButton} bg-[#A8321F] text-white hover:bg-[#8f2a1a] ${glowOn('ambil') ? glowClass : ''}`} data-testid="engklek-ambil" data-glow={glowOn('ambil') ? '1' : '0'}>
             {BUTTONS.ambil}
           </button>
         )}
-        <button type="button" onClick={() => press(2)} disabled={!tripOn} aria-keyshortcuts="S 2" className={`${bigButton} bg-[#2A1A0E] text-[#FEF3E2] hover:bg-[#3d2817] dark:bg-[#FEF3E2] dark:text-[#2A1A0E] dark:hover:bg-[#f3e2c8]`} data-testid="engklek-two">
+        <button type="button" onClick={() => press(2)} disabled={!tripOn} aria-keyshortcuts="S 2" className={`${bigButton} bg-[#2A1A0E] text-[#FEF3E2] hover:bg-[#3d2817] dark:bg-[#FEF3E2] dark:text-[#2A1A0E] dark:hover:bg-[#f3e2c8] ${glowOn(2) ? glowClass : ''}`} data-testid="engklek-two" data-glow={glowOn(2) ? '1' : '0'}>
           {BUTTONS.two}
         </button>
       </div>
       <p className="sr-only" aria-live="polite" data-testid="engklek-live">
         {announcement}
       </p>
+    </div>
+  );
+}
+
+/**
+ * Phase 43: the guided turn's coach. While aiming, a hand starts at the throwing spot and pulls back (towards the
+ * player: down in portrait, left when the court lies sideways), then lets go; with reduced motion it stands still beside
+ * an arrow. On the trip a short card says "Tekan tombol yang menyala". "Lewati panduan" ends the guided turn.
+ */
+function Coach({ hud, reducedMotion, onSkip }: { hud: Hud; reducedMotion: boolean; onSkip: () => void }) {
+  const aiming = hud.phase === 'aim';
+  const trip = hud.phase === 'trip';
+  const [ox, oy] = hud.origin;
+  const back = hud.orient === 'up' ? { x: 0, y: 1 } : { x: -1, y: 0 };
+  return (
+    <div className="pointer-events-none absolute inset-0 z-[5]" data-testid="engklek-coach" data-step={aiming ? 'throw' : trip ? 'trip' : 'wait'}>
+      {aiming && (
+        <>
+          <style>{`@keyframes nl-engklek-pull{0%{transform:translate(0,0);opacity:0}12%{opacity:1}60%{transform:translate(${back.x * 56}px,${back.y * 56}px)}72%{transform:translate(${back.x * 56}px,${back.y * 56}px);opacity:1}90%,100%{transform:translate(0,0);opacity:0}}`}</style>
+          <span
+            className="absolute flex h-12 w-12 -translate-x-1/2 -translate-y-1/2 items-center justify-center"
+            style={{ left: ox, top: Math.max(24, oy - (hud.orient === 'up' ? 40 : 0)) }}
+            aria-hidden
+          >
+            <span className="flex h-12 w-12 items-center justify-center rounded-full bg-[#F7D36A]/90 text-[#2A1A0E] shadow-lg" style={reducedMotion ? undefined : { animation: 'nl-engklek-pull 1.8s ease-in-out infinite' }}>
+              <Hand className="h-7 w-7" aria-hidden />
+            </span>
+          </span>
+        </>
+      )}
+      {(aiming || trip) && (
+        // on the trip in portrait the card moves to the grass beside the court, so the boxes the player hops on stay visible
+        <div
+          className={`absolute rounded-2xl bg-[#2A1A0E]/90 px-3 py-2 text-center text-[#FEF3E2] shadow-lg short:top-1 short:py-1 ${
+            trip && hud.orient === 'up' ? 'left-2 top-2 w-[7.5rem] px-2' : 'inset-x-2 top-2 mx-auto max-w-sm'
+          }`}
+        >
+          <p className="text-sm font-extrabold" data-testid="engklek-coach-title">
+            {aiming ? GUIDE.throwTitle : GUIDE.tripTitle}
+            {reducedMotion && aiming && <span aria-hidden>{hud.orient === 'up' ? ' ↓' : ' ←'}</span>}
+          </p>
+          <p className={`text-xs short:hidden ${trip && hud.orient === 'up' ? 'hidden' : ''}`}>{aiming ? GUIDE.throwText : hud.need === 'ambil' ? GUIDE.ambilText : GUIDE.tripText}</p>
+          <button type="button" onClick={onSkip} className="pointer-events-auto mt-1 min-h-[44px] rounded-lg px-3 text-xs font-bold text-[#F7D36A] underline underline-offset-2 hover:bg-white/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#F7D36A] short:mt-0" data-testid="engklek-coach-skip">
+            {GUIDE.skip}
+          </button>
+        </div>
+      )}
     </div>
   );
 }
@@ -739,7 +873,7 @@ function EndScreen({ result, settings, onRestart, onChangeProvince }: { result: 
     <div className="absolute inset-0 z-10 overflow-y-auto bg-black/50 p-3" data-testid="engklek-end">
       <section className="mx-auto w-full max-w-lg rounded-2xl border border-border bg-card p-4 text-card-foreground shadow-2xl sm:p-5" aria-labelledby="engklek-end-title">
         <h2 id="engklek-end-title" ref={ref} tabIndex={-1} className="text-2xl font-extrabold text-primary-text focus:outline-none">
-          {result.complete ? END_TEXT.titleDone : END_TEXT.titleOut}
+          {result.complete ? END_TEXT.titleDone : END_TEXT.titleOut(melesetLimit(settings.difficulty))}
         </h2>
         <p className="text-xs text-muted-foreground">
           {PROVINCE_NAMES[settings.province]} · {endSummary(result.score, result.cleared)} {END_TEXT.time} {Math.round(result.seconds)} detik.
