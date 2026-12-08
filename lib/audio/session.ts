@@ -67,6 +67,11 @@ export interface SoundSession {
   resume(): void;
   /** A short UI tick (e.g. on "Mulai Menjelajah"), only while sound is on. */
   tick(): void;
+  /**
+   * Phase 43, call inside a tap (pointerdown): (re)starts audio unless the visitor muted it: a blocked or starting
+   * session turns on, a suspended or interrupted context resumes, a closed one is replaced by a new context.
+   */
+  wake(): void;
   close(fadeMs: number): void;
   readonly status: SoundStatus;
   readonly engine: Engine | null;
@@ -171,6 +176,16 @@ export function createSoundSession(options: SessionOptions): SoundSession {
     },
     resume() {
       if (engine && status === 'on') deps.resume(engine);
+    },
+    wake() {
+      if (closed || status === 'muted' || status === 'unsupported') return;
+      const ctx = engine?.ctx as AudioContext | undefined;
+      if (engine && ctx && ctx.state === 'closed') engine = null;
+      if (status !== 'on' || !engine) {
+        turnOn();
+        return;
+      }
+      if (ctx && ctx.state !== 'running') void deps.unlock(engine);
     },
     tick() {
       if (!engine || status !== 'on') return;

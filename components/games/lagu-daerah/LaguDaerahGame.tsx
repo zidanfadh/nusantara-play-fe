@@ -16,7 +16,7 @@ import { SoundControls } from '@/components/audio/SoundControls';
 import { FlatCharacter } from '@/components/character/FlatCharacter';
 import { useCharacterChoice } from '@/lib/character/use-character-choice';
 import { backLinkFor } from '@/lib/games/lagu-daerah/from-link';
-import { DEFAULT_SONG, loadSettings, markTutorialSeen, parseProvinceParam, playModeOf, readBest, saveSettings, tutorialSeen, type LaguSettings } from '@/lib/games/lagu-daerah/settings';
+import { DEFAULT_SONG, loadSettings, markCalibrationSuggested, markTutorialSeen, shouldSuggestCalibration, parseProvinceParam, playModeOf, readBest, saveSettings, tutorialSeen, type LaguSettings } from '@/lib/games/lagu-daerah/settings';
 import { songBySlug, songsOf } from '@/lib/games/lagu-daerah/songs';
 import { PROVINCE_NAMES, UI } from '@/lib/games/lagu-daerah/texts';
 import { useReducedMotion } from '@/lib/jelajah/use-reduced-motion';
@@ -67,6 +67,14 @@ export function LaguDaerahGame() {
   const [withTutorial, setWithTutorial] = useState(false);
   const [bestTick, setBestTick] = useState(0);
   const sound = useLaguSound();
+  // Phase 43: suggest the calibration once on a touch device (read after mount: no server/client mismatch)
+  const touch = useSyncExternalStore(noopSubscribe, () => typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches, () => false);
+  const [suggestDone, setSuggestDone] = useState(false);
+  const suggestCalibration = !suggestDone && shouldSuggestCalibration(touch, settings.offsetMs);
+  const dismissSuggestion = () => {
+    markCalibrationSuggested();
+    setSuggestDone(true);
+  };
 
   const setSettings = (s: LaguSettings) => {
     const v = validSong(s);
@@ -121,7 +129,12 @@ export function LaguDaerahGame() {
           onStart={() => start()}
           onRules={() => setRulesOpen(true)}
           onAbout={() => setAboutOpen(true)}
-          onCalibrate={() => setCalOpen(true)}
+          onCalibrate={() => {
+            if (suggestCalibration) dismissSuggestion();
+            setCalOpen(true);
+          }}
+          suggestCalibration={suggestCalibration}
+          onDismissSuggestion={dismissSuggestion}
           best={readBest(settings.song, playModeOf(settings))}
           requestedSoon={requestedSoon}
           backLink={backEl}
@@ -178,6 +191,10 @@ export function LaguDaerahGame() {
         character={character}
         reducedMotion={reducedMotion}
         debug={debug}
+        liteParam={params.get('lite')}
+        dprParam={params.get('dpr')}
+        stageDprParam={params.get('sdpr')}
+        diagnostics={params.get('diag') !== '0'}
         dialogOpen={rulesOpen || aboutOpen || calOpen}
         showTutorial={withTutorial}
         onTutorialDone={() => {

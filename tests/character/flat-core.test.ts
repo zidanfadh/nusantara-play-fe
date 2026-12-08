@@ -289,6 +289,38 @@ describe('flat 2D characters: renderers (Phase 38)', () => {
     }
   });
 
+  it('bakeFirst (Phase 43): a sprite bank cache rasterises the figure on the FIRST draw (one raster, not two)', () => {
+    const ch = buildFlatCharacter({ province: 'jawa-tengah', gender: 'perempuan', skinTone: 2 });
+    const cache = createFlatCanvasCache({ bitmap: true, bakeFirst: true });
+    cache.makePath = fakePath;
+    const g = { ...fakeCtx().ctx, clearRect: () => {} } as unknown as CanvasRenderingContext2D;
+    (globalThis as unknown as { OffscreenCanvas: unknown }).OffscreenCanvas = class {
+      width: number;
+      height: number;
+      constructor(w: number, h: number) {
+        this.width = w;
+        this.height = h;
+      }
+      getContext() {
+        return g;
+      }
+    };
+    try {
+      const { ctx, calls } = fakeCtx();
+      drawFlatCharacter(ctx, ch, standPose(), { x: 0, y: 0, scale: 2 }, cache);
+      expect(cache.rebuilds).toBe(1);
+      expect(calls.fill).toBe(0);
+      expect(calls.drawImage).toBe(1);
+      drawFlatCharacter(ctx, ch, standPose(), { x: 5, y: 0, scale: 2 }, cache);
+      expect(cache.rebuilds).toBe(1);
+      expect(calls.drawImage).toBe(2);
+      // the default keeps the Phase 38 behaviour
+      expect(createFlatCanvasCache({ bitmap: true }).bakeFirst).toBe(false);
+    } finally {
+      delete (globalThis as unknown as { OffscreenCanvas?: unknown }).OffscreenCanvas;
+    }
+  });
+
   it('places the figure: the ground point at (x, y), mirrored with flip, scaled', () => {
     const ch = buildFlatCharacter({ province: 'plain', gender: 'laki-laki', skinTone: 3 });
     const cache = createFlatCanvasCache();

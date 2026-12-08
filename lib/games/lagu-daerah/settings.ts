@@ -11,6 +11,8 @@ import type { Difficulty, PlayMode, ProvinceSlug } from './types';
 export const SETTINGS_KEY = 'games.lagu-daerah.settings.v1';
 export const TUTORIAL_KEY = 'games.lagu-daerah.tutorialSeen.v1';
 export const BEST_KEY = 'games.lagu-daerah.best.v1';
+/** Phase 43: the one-time calibration suggestion on touch devices was shown (answered or dismissed). */
+export const TOUCH_CAL_KEY = 'games.lagu-daerah.touchCalSuggested.v1';
 
 export interface LaguSettings {
   province: ProvinceSlug;
@@ -138,6 +140,30 @@ export function recordBest(song: string, mode: PlayMode, score: number, storage:
 }
 
 /** Tests only. */
+let touchCalInMemory = false;
+
+/** Show the calibration suggestion: a touch device, nothing calibrated, never suggested before. */
+export function shouldSuggestCalibration(touch: boolean, offsetMs: number | null, storage: StorageLike | null = browserLocalStorage()): boolean {
+  if (!touch || offsetMs !== null || touchCalInMemory) return false;
+  if (!storage) return true;
+  try {
+    return storage.getItem(TOUCH_CAL_KEY) !== '1';
+  } catch {
+    return true;
+  }
+}
+
+export function markCalibrationSuggested(storage: StorageLike | null = browserLocalStorage()): void {
+  touchCalInMemory = true;
+  if (!storage) return;
+  try {
+    storage.setItem(TOUCH_CAL_KEY, '1');
+  } catch {
+    // remembered for this page load only
+  }
+}
+
 export function resetTutorialMemoryForTests(): void {
   tutorialSeenInMemory = false;
+  touchCalInMemory = false;
 }

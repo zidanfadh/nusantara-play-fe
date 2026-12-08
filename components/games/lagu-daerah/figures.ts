@@ -84,7 +84,8 @@ export function clearBanks(cast: Cast): void {
 export function drawFigure(ctx: CanvasRenderingContext2D, f: Figure, pose: FlatPose, key: string, x: number, y: number, scale: number, flip = false): void {
   let cache = f.bank.get(key);
   if (!cache) {
-    cache = createFlatCanvasCache({ bitmap: true });
+    // one cache per pose key: bake the bitmap at once (Phase 43: a bank miss costs one raster, not two)
+    cache = createFlatCanvasCache({ bitmap: true, bakeFirst: true });
     f.bank.set(key, cache);
   }
   drawFlatCharacter(ctx, f.ch, pose, { x: Math.round(x), y: Math.round(y), scale, flip }, cache);
@@ -105,7 +106,26 @@ export type PlayerAct =
  * The player's pose. `beat` is the beat phase (0 … 1, 0 = on the beat): a nod and a small sway; `strike` a mallet
  * stroke (k 0 … 1 from the hit), the forearm on that side swinging down to the instrument and back.
  */
+/** Poses are pure functions of their key (except the end's cheer): built once, then reused (Phase 43: no IK per frame). */
+const poseMemo = new Map<string, { pose: FlatPose; key: string }>();
+function memo(id: string, make: () => { pose: FlatPose; key: string }): { pose: FlatPose; key: string } {
+  let p = poseMemo.get(id);
+  if (!p) {
+    p = make();
+    if (poseMemo.size > 400) poseMemo.clear();
+    poseMemo.set(id, p);
+  }
+  return p;
+}
+
 export function playerPose(act: PlayerAct, blink: FaceFrame): { pose: FlatPose; key: string } {
+  if (act.kind === 'sing') return memo(`p:sing${quarter(act.beat)}${act.happy ? 'h' : ''}:${blink}`, () => playerPoseRaw(act, blink));
+  if (act.kind === 'strike') return memo(`p:strike${act.side}${q(act.k, 4)}${act.happy ? 'h' : ''}`, () => playerPoseRaw(act, blink));
+  if (act.kind === 'oops') return memo('p:oops', () => playerPoseRaw(act, blink));
+  return playerPoseRaw(act, blink);
+}
+
+function playerPoseRaw(act: PlayerAct, blink: FaceFrame): { pose: FlatPose; key: string } {
   switch (act.kind) {
     case 'sing': {
       const f = quarter(act.beat);
@@ -117,9 +137,10 @@ export function playerPose(act: PlayerAct, blink: FaceFrame): { pose: FlatPose; 
       return { pose, key: `sing${f}${act.happy ? 'h' : ''}:${blink}` };
     }
     case 'strike': {
+      // a stroke lasts 0.22 s: eyes open (Phase 43: a third of the poses to bake, no visible difference)
       const k = q(act.k, 4);
       const down = Math.sin(Math.min(1, k) * Math.PI);
-      const pose = standPose(act.happy ? 'happy' : 'neutral', blink);
+      const pose = standPose(act.happy ? 'happy' : 'neutral', 0);
       const L = act.side === 'L';
       pose.angles = {
         ...pose.angles,
@@ -129,12 +150,12 @@ export function playerPose(act: PlayerAct, blink: FaceFrame): { pose: FlatPose; 
         upperArmR: !L ? 0.35 + 0.25 * down : 0.55,
         lowerArmR: !L ? 1.2 - 0.9 * down : 0.9,
       };
-      return { pose, key: `strike${act.side}${k}${act.happy ? 'h' : ''}:${blink}` };
+      return { pose, key: `strike${act.side}${k}${act.happy ? 'h' : ''}` };
     }
     case 'oops': {
-      const pose = standPose('surprised', blink);
+      const pose = standPose('surprised', 0);
       pose.angles = { ...pose.angles, upperArmL: -0.7, lowerArmL: -0.8, upperArmR: 0.7, lowerArmR: 0.8 };
-      return { pose, key: `oops:${blink}` };
+      return { pose, key: 'oops' };
     }
     case 'cheer': {
       const f = Math.min(24, Math.floor(act.t / 0.08));
@@ -150,6 +171,11 @@ export function playerPose(act: PlayerAct, blink: FaceFrame): { pose: FlatPose; 
  * cheering at the end. Reduced motion: no clapping cycle (hands together, still).
  */
 export function audiencePose(state: 'clap' | 'still' | 'cheer' | 'sad', beat: number, t: number, blink: FaceFrame, i: number): { pose: FlatPose; key: string } {
+  if (state === 'clap' || state === 'still') return memo(`a:clap${state === 'still' ? 0 : quarter(beat)}:${blink}`, () => audiencePoseRaw(state, beat, t, blink, i));
+  return audiencePoseRaw(state, beat, t, blink, i);
+}
+
+function audiencePoseRaw(state: 'clap' | 'still' | 'cheer' | 'sad', beat: number, t: number, blink: FaceFrame, i: number): { pose: FlatPose; key: string } {
   if (state === 'cheer') {
     const f = Math.min(24, Math.floor(t / 0.08));
     return { pose: cheerPose(f * 0.08 + i * 0.15, blink), key: `cheer${f}:${blink}` };

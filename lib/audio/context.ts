@@ -4,7 +4,7 @@
  * Without Web Audio (old browser, tests) everything here returns null / false and the players stay silent.
  */
 import { createBufferStore } from './buffers';
-import { createEngine, type Engine } from './engine';
+import { createEngine, MAX_VOICES, MAX_VOICES_TOUCH, type Engine } from './engine';
 
 import { audioContextCtor } from './support';
 
@@ -12,14 +12,27 @@ export { audioContextCtor };
 
 let shared: Engine | null = null;
 
-/** The shared engine, created on first call; null without Web Audio or when creation fails. */
+/** Phase 43: touch devices (phones, tablets) get the lower voice cap. */
+export function voiceCapForDevice(): number {
+  try {
+    return typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches ? MAX_VOICES_TOUCH : MAX_VOICES;
+  } catch {
+    return MAX_VOICES;
+  }
+}
+
+/**
+ * The shared engine, created on first call; null without Web Audio or when creation fails. Phase 43: a context that the
+ * browser closed (a phone under memory pressure) is replaced by a new one (the callers re-request their sounds).
+ */
 export function getSharedEngine(): Engine | null {
-  if (shared) return shared;
+  if (shared && (shared.ctx as AudioContext).state !== 'closed') return shared;
+  shared = null;
   const Ctor = audioContextCtor();
   if (!Ctor) return null;
   try {
     const ctx = new Ctor();
-    shared = createEngine(ctx, createBufferStore(ctx));
+    shared = createEngine(ctx, createBufferStore(ctx), { maxVoices: voiceCapForDevice() });
     return shared;
   } catch {
     return null;
@@ -106,7 +119,8 @@ export function suspendContext(engine: Engine): void {
 
 export function resumeContext(engine: Engine): void {
   const ctx = live(engine);
-  if (ctx && ctx.state === 'suspended') void ctx.resume().catch(() => {});
+  // Phase 43: iOS reports "interrupted" (a call, another app's audio); resume() brings it back when allowed
+  if (ctx && (ctx.state === 'suspended' || (ctx.state as string) === 'interrupted')) void ctx.resume().catch(() => {});
 }
 
 /**

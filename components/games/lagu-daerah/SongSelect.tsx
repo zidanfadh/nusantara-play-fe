@@ -26,6 +26,9 @@ interface Props {
   requestedSoon: ProvinceSlug | null;
   backLink?: ReactNode;
   player?: ReactNode;
+  /** Phase 43: a touch device that never calibrated: suggest it once. */
+  suggestCalibration?: boolean;
+  onDismissSuggestion?: () => void;
 }
 
 const optionClass = (on: boolean) =>
@@ -49,7 +52,7 @@ function Swatch({ province }: { province: string }) {
   );
 }
 
-export function SongSelect({ settings, onSettings, onStart, onRules, onAbout, onCalibrate, best, requestedSoon, backLink, player }: Props) {
+export function SongSelect({ settings, onSettings, onStart, onRules, onAbout, onCalibrate, best, requestedSoon, backLink, player, suggestCalibration = false, onDismissSuggestion }: Props) {
   const songs = songsOf(settings.province);
   const mode = settings.listen ? 'dengar' : settings.difficulty;
   return (
@@ -145,6 +148,23 @@ export function SongSelect({ settings, onSettings, onStart, onRules, onAbout, on
             <span className="text-sm font-bold">{UI.listenMode}</span>
           </label>
         </fieldset>
+
+        {suggestCalibration && (
+          <section className="mt-3 rounded-xl border border-primary/40 bg-primary/5 p-3" aria-labelledby="lagu-cal-suggest-title" data-testid="lagu-cal-suggest">
+            <h3 id="lagu-cal-suggest-title" className="text-sm font-bold">
+              {UI.calSuggestTitle}
+            </h3>
+            <p className="mt-0.5 text-xs text-muted-foreground">{UI.calSuggestText}</p>
+            <div className="mt-2 flex flex-wrap gap-2">
+              <button type="button" onClick={onCalibrate} className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-primary px-3 text-sm font-bold text-primary-foreground hover:bg-primary/90 focus:outline-none focus-visible:ring-4 focus-visible:ring-ring" data-testid="lagu-cal-suggest-go">
+                <Gauge className="h-4 w-4" aria-hidden /> {UI.calSuggestGo}
+              </button>
+              <button type="button" onClick={onDismissSuggestion} className="inline-flex min-h-[44px] items-center rounded-xl border border-border px-3 text-sm font-semibold hover:bg-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-ring" data-testid="lagu-cal-suggest-later">
+                {UI.calSuggestLater}
+              </button>
+            </div>
+          </section>
+        )}
 
         <div className="mt-3 flex flex-wrap items-center gap-2">
           <p className="min-w-0 flex-1 text-xs text-muted-foreground" data-testid="lagu-calibration-status">

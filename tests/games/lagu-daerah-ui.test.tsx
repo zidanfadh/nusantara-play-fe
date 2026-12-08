@@ -6,7 +6,7 @@ import '@/lib/character/flat/costumes/all';
 import { createCast, audiencePose, playerPose } from '@/components/games/lagu-daerah/figures';
 import { AboutSongContent, RulesSheet } from '@/components/games/lagu-daerah/InfoSheets';
 import { LANE_KEYS, laneForKey, lyricBand } from '@/components/games/lagu-daerah/LaguPlay';
-import { castScales, createEffects, onJudge, stageFrame } from '@/components/games/lagu-daerah/render';
+import { castScales, createEffects, SPARK_POOL, onJudge, stageFrame } from '@/components/games/lagu-daerah/render';
 import { SongSelect } from '@/components/games/lagu-daerah/SongSelect';
 import { pendopoFrame } from '@/components/games/lagu-daerah/stage-art';
 import { KEY_POWER_STEP } from '@/components/games/engklek/EngklekPlay';
@@ -193,7 +193,11 @@ describe('Lagu Daerah: stage and juice (Phase 42)', () => {
     const reduced = createEffects(3, true);
     onJudge(full, L, 1, 'pas', LANE_INSTRUMENTS[3]);
     onJudge(reduced, L, 1, 'pas', LANE_INSTRUMENTS[3]);
-    expect(reduced.sparks.length).toBeLessThan(full.sparks.length / 2);
+    const alive = (fx: typeof full) => fx.sparks.filter((sp) => sp.life > 0).length;
+    expect(alive(reduced)).toBeLessThan(alive(full) / 2);
+    // pooled (Phase 43): the pool never grows
+    for (let i = 0; i < 30; i += 1) onJudge(full, L, 1, 'pas', LANE_INSTRUMENTS[3]);
+    expect(full.sparks.length).toBe(SPARK_POOL);
     const cast = createCast('jawa-tengah', DEFAULT_CHOICE, 4);
     const s = createGame(buildChart(song, 'sedang'));
     const view = { song, chart: s.chart, now: 1, instruments: LANE_INSTRUMENTS[3], beat: 0.1, playing: true, failed: null };

@@ -33,6 +33,8 @@ export const MIX = {
 
 /** Most voices sounding at the same moment. */
 export const MAX_VOICES = 24;
+/** Phase 43: the cap on touch devices (a phone's audio thread; oldest-first stealing as everywhere). */
+export const MAX_VOICES_TOUCH = 12;
 /** Music lowpass when open (Hz). */
 export const CUTOFF_OPEN = 16000;
 
@@ -86,6 +88,8 @@ export interface Engine {
   activeAt(t?: number): Voice[];
   /** Most voices that overlapped at any start so far. */
   readonly peakVoices: number;
+  /** The voice cap of this engine. */
+  readonly maxVoices: number;
   dispose(): void;
 }
 
@@ -240,9 +244,11 @@ export function createEngine(ctx: BaseAudioContext, store: BufferStore, options:
       }
 
       let tail: AudioNode = gain;
+      let panner: StereoPannerNode | null = null;
+      let send: GainNode | null = null;
       source.connect(gain);
       if (canPan && (o.pan !== undefined || o.panTo !== undefined)) {
-        const panner = ctx.createStereoPanner();
+        panner = ctx.createStereoPanner();
         panner.pan.setValueAtTime(o.pan ?? 0, when);
         if (o.panTo !== undefined) panner.pan.linearRampToValueAtTime(o.panTo, end);
         gain.connect(panner);
@@ -250,7 +256,7 @@ export function createEngine(ctx: BaseAudioContext, store: BufferStore, options:
       }
       tail.connect(buses[o.bus]);
       if (o.wet && o.wet > 0) {
-        const send = ctx.createGain();
+        send = ctx.createGain();
         send.gain.value = o.wet;
         tail.connect(send);
         send.connect(reverbIn);
@@ -259,11 +265,20 @@ export function createEngine(ctx: BaseAudioContext, store: BufferStore, options:
       source.start(when, offset);
       if (o.dur !== undefined) source.stop(end + 0.01);
       const voice: Voice = { group: o.group, tag: o.tag, bus: o.bus, start: when, end, source, gain, stopped: false };
+      // Phase 43: every node of a finished voice is let go (the panner, the reverb send and the bend connection too),
+      // so the graph does not grow over a song on a phone's audio thread.
+      const bent = o.bus === 'music' && bendSource ? bendSource : null;
       source.onended = () => {
         voice.stopped = true;
+        for (const node of [source, gain, panner, send]) {
+          try {
+            node?.disconnect();
+          } catch {
+            /* already disconnected */
+          }
+        }
         try {
-          source.disconnect();
-          gain.disconnect();
+          bent?.disconnect(source.playbackRate);
         } catch {
           /* already disconnected */
         }
@@ -291,6 +306,7 @@ export function createEngine(ctx: BaseAudioContext, store: BufferStore, options:
     get peakVoices() {
       return peakVoices;
     },
+    maxVoices,
     dispose() {
       offReady();
       for (const v of voices) fadeVoice(v, ctx.currentTime, 10);

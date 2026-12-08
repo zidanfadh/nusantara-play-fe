@@ -34,7 +34,10 @@ export interface Effects {
   /** Per lane: seconds left of the flash (a hit) and of the press glow. */
   flash: number[];
   press: number[];
+  /** A fixed pool (Phase 43: no allocation per hit or per frame); a spark with life ≤ 0 is free. */
   sparks: Spark[];
+  /** The next pool slot to reuse when every spark is alive. */
+  sparkNext: number;
   words: FloatWord[];
   combo: { n: number; life: number } | null;
   /** Seconds since the last gong (Infinity = none yet). */
@@ -51,7 +54,8 @@ export function createEffects(lanes: number, reduced: boolean): Effects {
     reduced,
     flash: new Array(lanes).fill(0),
     press: new Array(lanes).fill(0),
-    sparks: [],
+    sparks: Array.from({ length: SPARK_POOL }, () => ({ x: 0, y: 0, vx: 0, vy: 0, life: 0, max: 1, col: '#FEF3E2' })),
+    sparkNext: 0,
     words: [],
     combo: null,
     sinceGong: Infinity,
@@ -61,6 +65,8 @@ export function createEffects(lanes: number, reduced: boolean): Effects {
     sinceEnd: -1,
   };
 }
+
+export const SPARK_POOL = 120;
 
 const WORD_COLOURS: Readonly<Record<Judgement, string>> = { pas: '#F7D36A', bagus: '#BFE3A0', meleset: '#F2B8A8' };
 
@@ -81,9 +87,16 @@ export function onJudge(fx: Effects, L: StageLayout, lane: number, j: Judgement,
   for (let i = 0; i < n; i += 1) {
     const a = -Math.PI / 2 + (i / Math.max(1, n - 1) - 0.5) * 2.2;
     const sp = 90 + ((i * 37) % 60);
-    fx.sparks.push({ x: cx, y: L.hitY, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 0.45, max: 0.45, col: i % 2 ? '#FEF3E2' : col });
+    const s = fx.sparks[fx.sparkNext];
+    fx.sparkNext = (fx.sparkNext + 1) % fx.sparks.length;
+    s.x = cx;
+    s.y = L.hitY;
+    s.vx = Math.cos(a) * sp;
+    s.vy = Math.sin(a) * sp;
+    s.life = 0.45;
+    s.max = 0.45;
+    s.col = i % 2 ? '#FEF3E2' : col;
   }
-  if (fx.sparks.length > 120) fx.sparks.splice(0, fx.sparks.length - 120);
 }
 
 export function onCombo(fx: Effects, n: number): void {
@@ -97,14 +110,18 @@ export function updateEffects(fx: Effects, dt: number, paused: boolean): void {
     fx.press[i] = Math.max(0, fx.press[i] - dt);
   }
   for (const s of fx.sparks) {
+    if (s.life <= 0) continue;
     s.life -= dt;
     s.x += s.vx * dt;
     s.y += s.vy * dt;
     s.vy += 260 * dt;
   }
-  fx.sparks = fx.sparks.filter((s) => s.life > 0);
-  for (const w of fx.words) w.life -= dt;
-  fx.words = fx.words.filter((w) => w.life > 0);
+  let k = 0;
+  for (const w of fx.words) {
+    w.life -= dt;
+    if (w.life > 0) fx.words[k++] = w;
+  }
+  fx.words.length = k;
   if (fx.combo) {
     fx.combo.life -= dt;
     if (fx.combo.life <= 0) fx.combo = null;
@@ -159,6 +176,39 @@ export function castScales(L: StageLayout): { player: number; audience: number }
   // the audience stands in front (closer to us), so it may be a little larger than the player, never much
   const audience = Math.max(0.4, Math.min(player * 1.25, (L.orient === 'wide' ? L.stage.h * 0.2 : L.stage.h * 0.3) / 100));
   return { player, audience };
+}
+
+/**
+ * Phase 43: every pose the cast shows while a song plays (audience clapping, the player singing, striking, the "oops"),
+ * most frequent first, with the scale it is drawn at. LaguPlay bakes them into the sprite banks in idle time, so a pose
+ * seen for the first time mid-song is never rasterised inside a frame (that was the phones' long tasks).
+ */
+export function stagePrewarm(L: StageLayout, cast: Cast, reduced: boolean): FigureOp[] {
+  const sc = castScales(L);
+  const out: FigureOp[] = [];
+  const blinks = [0, 1, 2] as const;
+  const add = (fig: FigureOp['fig'], p: { pose: FigureOp['pose']; key: string }, scale: number) => {
+    if (!fig.bank.has(p.key)) out.push({ fig, pose: p.pose, key: p.key, x: 0, y: 0, scale, flip: false });
+  };
+  for (const blink of blinks) {
+    cast.audience.forEach((fig, i) => {
+      for (let q = 0; q < (reduced ? 1 : 4); q += 1) add(fig, audiencePose(reduced ? 'still' : 'clap', q / 4, 0, blink, i), sc.audience);
+    });
+    for (const happy of [false, true]) {
+      for (let q = 0; q < 4; q += 1) add(cast.player, playerPose({ kind: 'sing', beat: reduced ? 0.5 : q / 4, happy }, blink), sc.player);
+    }
+  }
+  for (const happy of [false, true])
+    for (const side of ['L', 'R'] as const) for (let k = 0; k <= 4; k += 1) add(cast.player, playerPose({ kind: 'strike', side, k: k / 4, happy }, 0), sc.player);
+  add(cast.player, playerPose({ kind: 'oops', t: 0 }, 0), sc.player);
+  // de-duplicate (reduced motion maps several frames onto one key)
+  const seen = new Set<string>();
+  return out.filter((o) => {
+    const k = `${cast.audience.indexOf(o.fig)}|${o.key}`;
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
 }
 
 export function stageFrame(s: Readonly<GameState>, L: StageLayout, cast: Cast, fx: Effects, v: LiveView): StageFrame {
@@ -339,6 +389,7 @@ function drawHighwayLive(ctx: CanvasRenderingContext2D, s: Readonly<GameState>, 
   ctx.restore();
   // sparkles
   for (const sp of fx.sparks) {
+    if (sp.life <= 0) continue;
     ctx.globalAlpha = Math.max(0, sp.life / sp.max);
     ctx.fillStyle = sp.col;
     ctx.fillRect(sp.x - 2, sp.y - 2, 4, 4);
