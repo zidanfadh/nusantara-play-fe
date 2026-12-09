@@ -59,7 +59,8 @@ export function addGate(b: Builder, g: GateDef, scene: SceneDefinition, lite: bo
       b.box(m, 2 * SX, 0.3, 0.5, 0, CH + 0.15, 0, c.wood);
       b.box(m, 2 * SX - 0.8, 0.12, 0.54, 0, CH - 0.02, 0, c.trimDeep);
       // (The scallops hang no lower than 2.8 m: the opening stays clear for the camera too.)
-      for (const s of [-1, 1]) scallops(b, m, v(-SX + 0.4, CH + 0.02, s * 0.28), v(SX - 0.4, CH + 0.02, s * 0.28), { spacing: D.scallop, depth: 0.12, out: v(0, 0, s) }, c.trim);
+      // (Phase 44: 2 cm short of the band's ends: the plain strip of the lite tier shared their end faces.)
+      for (const s of [-1, 1]) scallops(b, m, v(-SX + 0.42, CH + 0.02, s * 0.28), v(SX - 0.42, CH + 0.02, s * 0.28), { spacing: D.scallop, depth: 0.12, out: v(0, 0, s) }, c.trim);
       const y0 = CH + 0.3;
       const roof = gableRoof(b, m, { axis: 'z', halfAlong: 0.3, wallHalf: SX - 0.1, wallY: y0, top: H - 0.15, overhang: 0.45, endOverhang: 0.35, upperShare: 0.5 }, { roof: c.roof, roofUpper: c.roofShade, under });
       for (const a of [0.3, -0.3]) gableWall(b, m, roof.P, { a, halfWidth: SX - 0.1, y0: y0 - 0.1, top: H - 0.25 }, c.wall);
@@ -71,7 +72,7 @@ export function addGate(b: Builder, g: GateDef, scene: SceneDefinition, lite: bo
       for (const s of [-1, 1]) {
         b.box(m, GATE_PILLAR, 0.24, GATE_PILLAR, s * px, 0.12, 0, c.woodDark);
         b.box(m, 0.4, CH, 0.4, s * px, CH / 2, 0, c.wood);
-        b.box(m, 0.5, 0.16, 0.5, s * px, CH - 0.08, 0, c.trim);
+        b.box(m, 0.5, 0.16, 0.5, s * px, CH - 0.11, 0, c.trim); // (Phase 44: 3 cm under the pillar's top, which met it in one plane)
       }
       b.box(m, 2 * SX, 0.28, 0.5, 0, CH + 0.14, 0, c.wood);
       const lower = { hw: SX + 0.5, hd: 0.85, y: CH + 0.28 };
@@ -131,7 +132,7 @@ export function addGate(b: Builder, g: GateDef, scene: SceneDefinition, lite: bo
         }
         scallops(b, mr, v(-roof.AE, roof.eaveY - 0.06, side * (roof.CE + 0.04)), v(roof.AE, roof.eaveY - 0.06, side * (roof.CE + 0.04)), { spacing: D.scallop, depth: 0.11, out: v(0, 0, side) }, c.trim);
       }
-      beam(b, m, v(-SX, CH + 0.36, 0), v(SX, CH + 0.36, 0), 0.1, 0.06, c.trim);
+      beam(b, m, v(-SX - 0.02, CH + 0.36, 0), v(SX + 0.02, CH + 0.36, 0), 0.1, 0.06, c.trim); // (Phase 44: 2 cm beyond the lintel's ends)
       return;
     }
   }

@@ -36,11 +36,14 @@ function addGround(b: Builder, scene: SceneDefinition) {
   const halfW = width / 2;
   const halfD = depth / 2;
   const waterStyle = scene.waterStyle ?? 'river';
+  b.part('ground');
   if (waterStyle === 'river') addRiverGround(b, c, width, halfW, halfD, north, south, bank);
   else if (waterStyle === 'sea') {
     // Phase 22: village ground south of the shore, a sand beach, and the sea up to the horizon (no far bank).
     flat(b, 0, 0, (south + halfD) / 2, width, halfD - south, 0, new Color(c.grass));
+    b.part('bank');
     flat(b, 0, 0.012, south + bank / 2, width, bank, 0, new Color(c.bank));
+    b.part('bank wall');
     const wall = new Color(c.bank).multiplyScalar(0.8);
     b.quad(new Matrix4(), v(-halfW, 0, south), v(halfW, 0, south), v(halfW, -0.6, south), v(-halfW, -0.6, south), v(0, -0.3, south + 1), wall);
   } else {
@@ -65,9 +68,11 @@ function addRiverGround(
   flat(b, 0, 0, (south + halfD) / 2, width, halfD - south, 0, new Color(c.grass));
   flat(b, 0, 0, (north - halfD) / 2, width, north + halfD, 0, new Color(c.farGrass));
   // Sandy banks on both sides of the river.
+  b.part('bank');
   flat(b, 0, 0.012, south + bank / 2, width, bank, 0, new Color(c.bank));
   flat(b, 0, 0.012, north - bank / 2, width, bank, 0, new Color(c.bank));
   // Bank walls down to below the water, so no gap shows between ground and water.
+  b.part('bank wall');
   const wall = new Color(c.bank).multiplyScalar(0.8);
   const id = new Matrix4();
   b.quad(id, v(-halfW, 0, south), v(halfW, 0, south), v(halfW, -0.6, south), v(-halfW, -0.6, south), v(0, -0.3, south + 1), wall);
@@ -80,8 +85,11 @@ function addPlazaAndPaths(b: Builder, scene: SceneDefinition) {
   const plaza = new Matrix4()
     .makeTranslation(scene.plaza.x, 0.03, scene.plaza.z)
     .multiply(new Matrix4().makeRotationX(-Math.PI / 2));
+  b.part('plaza rim');
   b.addGeometry(new CircleGeometry(scene.plaza.radius + 0.6, 40), plaza.clone().setPosition(scene.plaza.x, 0.02, scene.plaza.z), new Color(c.path));
+  b.part('plaza');
   b.addGeometry(new CircleGeometry(scene.plaza.radius, 40), plaza, new Color(c.plaza));
+  b.part('paths');
   for (const p of scene.paths) {
     const dx = p.to[0] - p.from[0];
     const dz = p.to[1] - p.from[1];
@@ -146,7 +154,8 @@ function addHouse(b: Builder, h: HouseDef, scene: SceneDefinition, lite: boolean
     for (let s = 0; s < steps; s += 1) {
       const top = (fh * (steps - s)) / steps;
       const z = d / 2 + 0.65 + (s * HOUSE_STAIRS_DEPTH) / steps;
-      b.box(m, 1.3, 0.12, HOUSE_STAIRS_DEPTH / steps + 0.02, 0, top - 0.06, z, floor);
+      // (Phase 44: 1.24 wide, between the stringers' inner faces; at 1.3 the top step lay in the stringers' top plane.)
+      b.box(m, 1.24, 0.12, HOUSE_STAIRS_DEPTH / steps + 0.02, 0, top - 0.06, z, floor);
     }
     b.box(m, 0.12, fh, HOUSE_STAIRS_DEPTH, 0.68, fh / 2, d / 2 + 0.65 + HOUSE_STAIRS_DEPTH / 2 - 0.1, post);
     b.box(m, 0.12, fh, HOUSE_STAIRS_DEPTH, -0.68, fh / 2, d / 2 + 0.65 + HOUSE_STAIRS_DEPTH / 2 - 0.1, post);
@@ -390,7 +399,8 @@ function addWarung(b: Builder, p: PavilionDef, scene: SceneDefinition) {
   const stripeB = new Color(a2);
   // floor, back wall, counter with its top board
   b.box(m, W + 0.3, 0.08, D + 0.3, 0, 0.04, 0, new Color(c.path).multiplyScalar(0.8));
-  b.box(m, W, 2.05, 0.12, 0, 1.06, -D / 2 + 0.06, new Color(c.houseWall));
+  // Phase 44: the back wall runs between the corner posts (W − 0.2), not through them (its ends and back were coplanar with theirs)
+  b.box(m, W - 0.2, 2.05, 0.12, 0, 1.06, -D / 2 + 0.06, new Color(c.houseWall));
   b.box(m, W - 0.1, WARUNG_STALL.counterHeight, 0.55, 0, WARUNG_STALL.counterHeight / 2, D / 2 - 0.32, wood);
   b.box(m, W + 0.05, 0.06, 0.66, 0, WARUNG_STALL.counterHeight + 0.03, D / 2 - 0.3, woodLight);
   for (let k = -1; k <= 1; k += 2) b.box(m, 0.08, WARUNG_STALL.counterHeight - 0.1, 0.02, k * W * 0.25, WARUNG_STALL.counterHeight / 2, D / 2 - 0.04, woodLight);
@@ -419,7 +429,8 @@ function addWarung(b: Builder, p: PavilionDef, scene: SceneDefinition) {
   const sw = (W + 0.4) / n;
   for (let i = 0; i < n; i += 1) {
     const x = -(W + 0.4) / 2 + sw * (i + 0.5);
-    b.box(roof, sw + 0.002, 0.05, len, x, 0, 0, i % 2 ? stripeB : stripeA);
+    // Phase 44: neighbouring stripes overlap by 1 mm; the odd ones are 6 mm thicker and longer, so no two colours share a face
+    b.box(roof, sw + 0.002, i % 2 ? 0.056 : 0.05, i % 2 ? len + 0.006 : len, x, 0, 0, i % 2 ? stripeB : stripeA);
     b.box(m, sw * 0.86, 0.2, 0.03, x, y1 - 0.1, z1 + 0.01, i % 2 ? stripeB : stripeA);
   }
   // the name board on top
@@ -529,17 +540,38 @@ export function buildVillageGeometry(scene: SceneDefinition, opts: { lite?: bool
   const b = new Builder();
   const lite = opts.lite ?? false;
   addGround(b, scene);
-  for (const h of scene.houses) addHouse(b, h, scene, lite);
-  for (const s of scene.stands) addStand(b, s, scene);
-  if (scene.centrepiece) addPavilion(b, scene.centrepiece, scene);
-  if (scene.gameSoon) addGameSoonPost(b, scene.gameSoon, scene);
+  scene.houses.forEach((h, i) => {
+    b.part(`house[${i}] ${h.style ?? 'limas'}${h.main ? ' (rumah utama)' : ''}`);
+    addHouse(b, h, scene, lite);
+  });
+  scene.stands.forEach((s, i) => {
+    b.part(`stand[${i}]`);
+    addStand(b, s, scene);
+  });
+  if (scene.centrepiece) {
+    b.part(`centrepiece ${scene.centrepiece.style ?? 'pavilion'}`);
+    addPavilion(b, scene.centrepiece, scene);
+  }
+  if (scene.gameSoon) {
+    b.part('game-soon post');
+    addGameSoonPost(b, scene.gameSoon, scene);
+  }
   addStructures(b, scene);
   // Phase 23 (appended last, so scenes without it keep the same mesh).
-  if (scene.gamePavilion) addPavilion(b, scene.gamePavilion, scene);
+  if (scene.gamePavilion) {
+    b.part(`game pavilion ${scene.gamePavilion.style ?? 'pavilion'}`);
+    addPavilion(b, scene.gamePavilion, scene);
+  }
   // Phase 35 (appended last, so a scene without a gate keeps the same mesh): the village gate.
-  if (scene.gate) addGate(b, scene.gate, scene, lite);
+  if (scene.gate) {
+    b.part(`gate ${scene.gate.style}`);
+    addGate(b, scene.gate, scene, lite);
+  }
   // Phase 39 (appended last, so the rest of the mesh is unchanged): the further game spots (warungs; Phase 40 the court).
-  for (const g of scene.gameSpots ?? []) addPavilion(b, g, scene);
+  (scene.gameSpots ?? []).forEach((g, i) => {
+    b.part(`game spot[${i}] ${g.style ?? 'pavilion'}`);
+    addPavilion(b, g, scene);
+  });
   return b.build();
 }
 
@@ -562,7 +594,9 @@ function addArena(b: Builder, p: PavilionDef, scene: SceneDefinition) {
   for (let i = 0; i < logs; i += 1) {
     const a = (i / logs) * Math.PI * 2;
     const seg = m.clone().multiply(new Matrix4().makeRotationY(a));
-    b.box(seg, segment, 0.18, 0.24, 0, 0.09, r, i % 2 ? log : new Color(c.housePost).multiplyScalar(1.18));
+    // Phase 44: alternate logs 2 cm taller: the segments overlap (×1.04), so equal heights put two colours' tops in one plane
+    const h = i % 2 ? 0.18 : 0.2;
+    b.box(seg, segment, h, 0.24, 0, h / 2, r, i % 2 ? log : new Color(c.housePost).multiplyScalar(1.18));
   }
   // Shade: a lean-to shelter over a bench just north of the ring (the ring itself stays open to the camera).
   const post = new Color(c.housePost);

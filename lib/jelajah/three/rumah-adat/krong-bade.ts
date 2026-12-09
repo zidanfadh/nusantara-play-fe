@@ -50,7 +50,11 @@ export function addKrongBade(ctx: HouseContext) {
   for (const x of posts(2 * hw)) {
     // The corner posts stop under the slope like the side posts (the roof meets the wall plane at the corners).
     const h = Math.abs(x) > hw - 0.3 ? ph : wh;
-    for (const s of [-1, 1]) b.box(m, 0.12, h, 0.06, x, fh + h / 2, s * (hd + 0.03), c.wood);
+    for (const s of [-1, 1]) {
+      // (Phase 44: in front of the door frame a post starts above it; it shared the frame's and door's faces.)
+      const y = s > 0 && Math.abs(x) < 0.71 ? fh + 2.1 : fh;
+      b.box(m, 0.12, fh + h - y, 0.06, x, (y + fh + h) / 2, s * (hd + 0.03), c.wood);
+    }
   }
 
   // The baluster strip between the mid band and the top band (front and both sides; the back plain).
@@ -68,7 +72,7 @@ export function addKrongBade(ctx: HouseContext) {
 
   // The door (gold panels, a gold plaque below it) and its frame.
   const fz = hd + 0.02;
-  b.box(m, 1.05, 2.0, 0.04, 0, fh + 1.0, fz, c.accent2.clone().multiplyScalar(0.22));
+  b.box(m, 1.05, 2.0, 0.05, 0, fh + 1.0, fz + 0.005, c.accent2.clone().multiplyScalar(0.22)); // (Phase 44: 5 mm in front of the bands)
   b.box(m, 1.2, 0.1, 0.06, 0, fh + 2.05, fz + 0.01, c.trim);
   for (const s of [-1, 1]) b.box(m, 0.08, 2.0, 0.06, s * 0.6, fh + 1.0, fz + 0.01, c.trim);
   if (D.carving !== 'none') {
@@ -85,7 +89,8 @@ export function addKrongBade(ctx: HouseContext) {
   );
   const gableTop = y0 + rh;
   // (The gable walls sit 0.1 m under the roof plane, so their edges never show through the slopes.)
-  for (const a of [hd, -hd]) gableWall(b, m, roof.P, { a, halfWidth: hw, y0: y0 - 0.1, top: gableTop - 0.1 }, c.wall);
+  // (Phase 44: 1 cm behind the wall plane, where the front and back posts' inner faces lie.)
+  for (const a of [hd - 0.01, -(hd - 0.01)]) gableWall(b, m, roof.P, { a, halfWidth: hw, y0: y0 - 0.1, top: gableTop - 0.1 }, c.wall);
   for (const a of [roof.AE, -roof.AE]) rakeBoards(b, m, roof.rake(a), { width: 0.14, height: 0.16 }, c.trim);
   for (const s of [-1, 1]) beam(b, m, v(s * roof.CE, roof.eaveY - 0.04, -roof.AE), v(s * roof.CE, roof.eaveY - 0.04, roof.AE), 0.1, 0.16, c.trim);
   beam(b, m, v(0, gableTop + 0.06, -roof.AE - 0.05), v(0, gableTop + 0.06, roof.AE + 0.05), 0.2, 0.14, c.roofShade);

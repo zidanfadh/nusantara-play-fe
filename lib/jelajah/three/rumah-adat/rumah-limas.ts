@@ -46,7 +46,7 @@ export function addRumahLimas(ctx: HouseContext) {
   const frontStairs = stairs.filter((s) => s.side === 'front');
   const doorXs = frontStairs.length ? frontStairs.map((s) => s.at * w) : [0];
   for (const x of doorXs) {
-    b.box(m, 1.0, 2.0, 0.04, x, fh + 1.0, zf + 0.05, c.woodDark.clone().multiplyScalar(0.7));
+    b.box(m, 1.0, 2.0, 0.04, x, fh + 1.01, zf + 0.05, c.woodDark.clone().multiplyScalar(0.7)); // (Phase 44: 1 cm above the posts' feet)
     for (const s of [-1, 1]) b.box(m, 0.08, 2.05, 0.06, x + s * 0.54, fh + 1.02, zf + 0.06, c.trimDeep);
     b.box(m, 1.16, 0.08, 0.06, x, fh + 2.06, zf + 0.06, c.trimDeep);
   }
@@ -76,10 +76,11 @@ export function addRumahLimas(ctx: HouseContext) {
     if (side) {
       const z0 = side.at * d - side.width / 2;
       const z1 = side.at * d + side.width / 2;
-      if (z0 > zf + 0.2) balustrade(b, m, { a: [s * xr, zf], c: [s * xr, z0], y0: railY, height: 0.85, spacing: D.baluster, turned: false }, look);
+      // (Phase 44: the side balustrades start in front of the wall posts, zf + 0.05; at zf their rails' ends lay in the posts' back faces.)
+      if (z0 > zf + 0.25) balustrade(b, m, { a: [s * xr, zf + 0.05], c: [s * xr, z0], y0: railY, height: 0.85, spacing: D.baluster, turned: false }, look);
       if (zr > z1 + 0.2) balustrade(b, m, { a: [s * xr, z1], c: [s * xr, zr], y0: railY, height: 0.85, spacing: D.baluster, turned: false }, look);
     } else {
-      balustrade(b, m, { a: [s * xr, zf], c: [s * xr, zr], y0: railY, height: 0.85, spacing: D.baluster, turned: false }, look);
+      balustrade(b, m, { a: [s * xr, zf + 0.05], c: [s * xr, zr], y0: railY, height: 0.85, spacing: D.baluster, turned: false }, look);
     }
   }
   const postY = y0 - R.skirtDrop;

@@ -31,7 +31,8 @@ export function addJoglo(ctx: HouseContext) {
   const zb = -d / 2 + R.wallInset;
   const wallD = zf - zb;
   b.box(m, 2 * hw, wh - 0.05, wallD, 0, fh + (wh - 0.05) / 2, (zf + zb) / 2, c.wall);
-  for (const x of [-hw, hw]) for (const z of [zf, zb]) b.box(m, 0.2, wh - 0.05, 0.2, x, fh + (wh - 0.05) / 2, z, c.wood);
+  // Phase 44: the corner posts reach 2 cm below and above the wall box (equal ends = coplanar faces of two colours)
+  for (const x of [-hw, hw]) for (const z of [zf, zb]) b.box(m, 0.2, wh - 0.01, 0.2, x, fh + (wh - 0.05) / 2, z, c.wood);
 
   // The double door and the arched windows (gold frames).
   b.box(m, 1.5, 2.3, 0.05, 0, fh + 1.15, zf + 0.03, c.accent2);

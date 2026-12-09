@@ -11,7 +11,18 @@ export class Builder {
   positions: number[] = [];
   normals: number[] = [];
   colors: number[] = [];
+  /**
+   * Phase 44: names of the sections of the merged mesh (`part(name)` marks where each starts, as a triangle index), so
+   * the coplanar-surface test (tests/jelajah/coplanar-surfaces.test.ts) can name what overlaps. Diagnostic only: kept
+   * in `geometry.userData.parts`, never in the vertex data (fingerprints unchanged).
+   */
+  parts: { name: string; from: number }[] = [];
   private tmp = new Vector3();
+
+  /** Phase 44: everything appended from now on belongs to the section `name` (see `parts`). */
+  part(name: string) {
+    this.parts.push({ name, from: this.positions.length / 9 });
+  }
 
   /** Appends a (non-indexed or indexed) geometry transformed by `matrix`, in one colour. */
   addGeometry(geometry: BufferGeometry, matrix: Matrix4, color: Color) {
@@ -62,6 +73,7 @@ export class Builder {
     g.setAttribute('position', new Float32BufferAttribute(this.positions, 3));
     g.setAttribute('normal', new Float32BufferAttribute(this.normals, 3));
     g.setAttribute('color', new Float32BufferAttribute(this.colors, 3));
+    if (this.parts.length) g.userData.parts = this.parts.slice();
     g.computeBoundingSphere();
     return g;
   }

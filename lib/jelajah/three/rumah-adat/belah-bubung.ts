@@ -31,7 +31,10 @@ export function addBelahBubung(ctx: HouseContext) {
     stiltGrid(b, m, { w, d, cols: main ? 5 : 4, rows: 3, top: fh - 0.1, bottom: -h.stiltDepth, size: 0.26, inset: 0.2 }, c.woodDark);
     b.box(m, w, 0.3, d, 0, fh - 0.25, 0, c.woodDark);
   } else {
-    b.box(m, w - 0.16, fh, d - 0.16, 0, fh / 2, 0, c.woodDark);
+    // (Phase 44: the piers stop at the floor slab's underside, fh − 0.08 (their sides were coplanar with the slab's); the
+    // body reaches 2 cm into the slab, so its top never shares the piers' top plane.)
+    const bh = fh - 0.08;
+    b.box(m, w - 0.16, bh + 0.02, d - 0.16, 0, (bh + 0.02) / 2, 0, c.woodDark);
     const pier = 0.42;
     const along = (len: number) => {
       const n = Math.max(2, Math.round(len / (main ? 1.8 : 2.2)));
@@ -39,8 +42,8 @@ export function addBelahBubung(ctx: HouseContext) {
     };
     const xs = along(w);
     const zs = along(d);
-    for (const x of xs) for (const s of [-1, 1]) b.box(m, pier, fh, 0.16, x, fh / 2, s * (d / 2 - 0.08), c.baseShade);
-    for (const z of zs.slice(1, -1)) for (const s of [-1, 1]) b.box(m, 0.16, fh, pier, s * (w / 2 - 0.08), fh / 2, z, c.baseShade);
+    for (const x of xs) for (const s of [-1, 1]) b.box(m, pier, bh, 0.16, x, bh / 2, s * (d / 2 - 0.08), c.baseShade);
+    for (const z of zs.slice(1, -1)) for (const s of [-1, 1]) b.box(m, 0.16, bh, pier, s * (w / 2 - 0.08), bh / 2, z, c.baseShade);
     if (D.carving !== 'none') {
       for (let i = 0; i < xs.length - 1; i += 1) {
         const x = (xs[i] + xs[i + 1]) / 2;
@@ -70,7 +73,7 @@ export function addBelahBubung(ctx: HouseContext) {
     [hw, hd],
     [-hw, -hd],
     [hw, -hd],
-  ]) b.box(m, 0.16, wh - 0.05, 0.16, x, fh + (wh - 0.05) / 2, z, post);
+  ]) b.box(m, 0.16, wh - 0.01, 0.16, x, fh + (wh - 0.05) / 2, z, post); // (Phase 44: 2 cm beyond both ends of the walls)
 
   // Windows: pairs of louvred shutters with a carved panel above.
   const slats = D.lite ? 0 : main ? 4 : 3;
@@ -93,7 +96,7 @@ export function addBelahBubung(ctx: HouseContext) {
   for (const s of [-1, 1]) for (const z of main ? [-0.25, 0.15] : [-0.1]) window(s * hw, z * d, v(s, 0, 0));
   // The veranda's back wall: a dark double door and a window.
   const doorX = (vx0 + vx1) / 2 + 0.6;
-  b.box(m, 1.3, 2.1, 0.05, doorX, fh + 1.05, zv + 0.03, c.woodDark);
+  b.box(m, 1.3, 2.1, 0.05, doorX, fh + 1.05, zv + 0.025, c.woodDark); // (Phase 44: on the wall face, not in its frame's back plane)
   for (const s of [-1, 1]) b.box(m, 0.08, 2.15, 0.07, doorX + s * 0.68, fh + 1.07, zv + 0.04, c.accent);
   if (main) window((vx0 + doorX - 0.7) / 2, zv, v(0, 0, 1));
 
@@ -107,7 +110,8 @@ export function addBelahBubung(ctx: HouseContext) {
   const runs: [number, number][] = stairFront ? [[vx0 + 0.1, gx0], [gx1, vx1 - 0.1]] : [[vx0 + 0.1, vx1 - 0.1]];
   for (const [a0, a1] of runs) if (a1 - a0 > 0.25) balustrade(b, m, { a: [a0, zr], c: [a1, zr], y0: fh + 0.1, height: 0.8, spacing }, look);
   const postXs = [vx0 + 0.1, vx1 - 0.1, ...(stairFront ? [gx0, gx1] : [])];
-  for (const x of postXs) b.box(m, 0.16, wh - 0.1, 0.16, x, fh + 0.1 + (wh - 0.2) / 2, zr, c.wall);
+  // (Phase 44: the posts stand on the floor slab (fh + 0.1); their fronts were coplanar with the slab's front edge.)
+  for (const x of postXs) b.box(m, 0.16, wh - 0.15, 0.16, x, fh + 0.1 + (wh - 0.15) / 2, zr, c.wall);
   beam(b, m, v(vx0, y0 - 0.2, zr), v(vx1, y0 - 0.2, zr), 0.14, 0.18, c.wall);
 
   // Two parallel gable roofs (ridges along x at z = ±d/4).
@@ -120,7 +124,8 @@ export function addBelahBubung(ctx: HouseContext) {
       { roof: c.roof, roofUpper: c.roofShade, under: c.roofUnder },
     );
     for (const a of [hw, -hw]) {
-      gableWall(b, mr, roof.P, { a, halfWidth: d / 4, y0: y0 - 0.1, top: y0 + rh - 0.1 }, c.accent2.clone().multiplyScalar(0.55));
+      // (Phase 44: from the walls' top, y0 − 0.05; from y0 − 0.1 its foot lay in the end walls' plane.)
+      gableWall(b, mr, roof.P, { a, halfWidth: d / 4, y0: y0 - 0.05, top: y0 + rh - 0.1 }, c.accent2.clone().multiplyScalar(0.55));
       const tie = (1 - 0.42) * (d / 4) - 0.15; // inside the gable (the slopes are 0.1 m above the gable wall)
       beam(b, mr, roof.P(a * 1.005, y0 + rh * 0.42 - 0.1, -tie), roof.P(a * 1.005, y0 + rh * 0.42 - 0.1, tie), 0.08, 0.1, c.trim);
     }
@@ -141,7 +146,8 @@ export function addBelahBubung(ctx: HouseContext) {
     const ez = side * roof.CE;
     beam(b, mr, v(-roof.AE, roof.eaveY - 0.05, ez), v(roof.AE, roof.eaveY - 0.05, ez), 0.1, 0.14, c.trim);
     scallops(b, mr, v(-roof.AE, roof.eaveY - 0.12, ez + side * 0.06), v(roof.AE, roof.eaveY - 0.12, ez + side * 0.06), { spacing: D.scallop, depth: R.scallop, out: v(0, 0, side) }, c.trim);
-    beam(b, mr, v(-roof.AE - 0.05, y0 + rh + 0.05, 0), v(roof.AE + 0.05, y0 + rh + 0.05, 0), 0.18, 0.12, c.roofShade);
+    // (Phase 44: 8 cm beyond the gables, not 5: the finials' outer faces are 5 cm out.)
+    beam(b, mr, v(-roof.AE - 0.08, y0 + rh + 0.05, 0), v(roof.AE + 0.08, y0 + rh + 0.05, 0), 0.18, 0.12, c.roofShade);
   }
 
   // The stair: red treads between curved cream walls.

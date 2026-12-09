@@ -22,6 +22,19 @@ const MAIN_SHAPES: Record<string, { full: string; lite: string }> = {
   'sulawesi-selatan': { full: '6232b4292c119840', lite: '6232b4292c119840' },
 };
 
+/**
+ * Phase 44: the shapes changed where two surfaces lay in one plane (z-fighting; tests/jelajah/coplanar-surfaces.test.ts):
+ * house trims, stairs and gates of every village, the Joglo plinth band (a frame now) and Kepulauan Riau's arena logs.
+ * The per-part list is in tests/jelajah/province-identity.test.ts PHASE_44 and sumatera-selatan-identity.test.ts.
+ */
+const PHASE_44_SHAPES: Record<string, { full: string; lite: string }> = {
+  'sumatera-selatan': { full: '0ffc5ee6b644d471', lite: 'be6d2c202cca8375' },
+  'kepulauan-riau': { full: '70c5ee89fc486571', lite: '987c4e0b45b454cb' },
+  aceh: { full: '7527d53ad6d5bf8c', lite: '01e92f0c91692935' },
+  'jawa-tengah': { full: '9ce0332b07d8951a', lite: 'c640b9adafd525d6' },
+  'sulawesi-selatan': { full: 'c1f08b0f65575f35', lite: 'c1f08b0f65575f35' },
+};
+
 function shapeHash(g: BufferGeometry): string {
   const h = createHash('sha256');
   for (const n of ['position', 'normal']) h.update(Buffer.from((g.getAttribute(n).array as Float32Array).buffer));
@@ -32,8 +45,9 @@ function shapeHash(g: BufferGeometry): string {
 describe('Phase 37: the village meshes keep their shape (only colours changed)', () => {
   for (const s of SCENES) {
     it(`${s.slug}: positions, normals and index equal main, full and lite`, () => {
-      expect(shapeHash(buildVillageGeometry(s, { lite: false }))).toBe(MAIN_SHAPES[s.slug].full);
-      expect(shapeHash(buildVillageGeometry(s, { lite: true }))).toBe(MAIN_SHAPES[s.slug].lite);
+      const shapes = PHASE_44_SHAPES[s.slug] ?? MAIN_SHAPES[s.slug];
+      expect(shapeHash(buildVillageGeometry(s, { lite: false }))).toBe(shapes.full);
+      expect(shapeHash(buildVillageGeometry(s, { lite: true }))).toBe(shapes.lite);
     });
   }
 });

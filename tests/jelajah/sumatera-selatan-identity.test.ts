@@ -59,6 +59,14 @@ const PHASE_35 = {
  */
 const PHASE_37 = { village: '0c712fd42bd28544' };
 
+/**
+ * Phase 44 (coplanar surfaces, tests/jelajah/coplanar-surfaces.test.ts): only the village mesh changed, in the Rumah
+ * Limas houses (wooden-stair newel posts 0.11 wide, balustrade panels 1 cm short of the rail ends, turned balusters
+ * 0.09, side balustrades start in front of the wall posts, doors 1 cm above the posts' feet) and the limas gate
+ * (pillar caps 3 cm under the pillar tops). Everything without the houses and the gate is unchanged (test below).
+ */
+const PHASE_44 = { village: '927c5ef8335c155a' };
+
 const MAIN_WITHOUT_HOUSES = { village: 'cd5ba273e02da732', colliders: '58f4b2e92573aad5', blockingDecor: 'e6c6e44fcb93d122' };
 
 /**
@@ -88,7 +96,7 @@ describe('Sumatera Selatan is unchanged by the Phase 22 engine changes', () => {
   };
 
   it('same merged village mesh, water, colliders, camera framing and scene data', () => {
-    expect(now).toEqual({ ...BEFORE, ...PHASE_34, ...PHASE_35, ...PHASE_37, ...PHASE_38 });
+    expect(now).toEqual({ ...BEFORE, ...PHASE_34, ...PHASE_35, ...PHASE_37, ...PHASE_38, ...PHASE_44 });
   });
 
   it('Phase 38: the scene data differs from Phase 37 only by the removed assets.player', () => {
