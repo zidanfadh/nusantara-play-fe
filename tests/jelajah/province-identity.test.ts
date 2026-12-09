@@ -106,6 +106,36 @@ const PHASE_38: Record<string, Record<string, string>> = {
   'sulawesi-selatan': { scene: 'f6bc2fd311588b58' },
 };
 
+/**
+ * Phase 44 (white stripes on the Joglo floor: coplanar surfaces, tests/jelajah/coplanar-surfaces.test.ts): only the
+ * `village` mesh changed, and only in the parts that had two surfaces in one plane (a main-vs-branch triangle diff per
+ * village is in the Phase 44 report). Water, colliders, camera framing and scene data are unchanged.
+ * - aceh: the Krong Bade houses (door 5 mm proud of the bands, the posts in front of the door frame start above it,
+ *   gable walls 1 cm behind the wall plane, balustrade panels 1 cm short of the rail ends, turned balusters 0.09) and
+ *   the krong-bade gate (lite scallop strip 2 cm short of the band).
+ * - jawa-tengah: the Joglo houses (the plinth's top band is a frame round the body, not a slab over it: THE stripes;
+ *   corner posts 2 cm beyond the wall box; the stair scroll 0.9 high) and the joglo gate (its pillar caps are plinths).
+ * - kepulauan-riau: the Belah Bubung houses (piers stop under the floor slab, veranda posts stand on it, corner posts
+ *   2 cm beyond the walls, gable walls from the wall top, the door on the wall face, ridge beams past the finials, the
+ *   stair scroll), the belah-bubung gate (top beam 2 cm past the lintel) and the gasing arena (alternate rim logs 2 cm
+ *   taller).
+ * - sulawesi-selatan: the bugis stairs' steps 1.24 wide (between the stringers).
+ */
+const PHASE_44: Record<string, Record<string, string>> = {
+  aceh: { village: 'ea513192a907cd6f' },
+  'jawa-tengah': { village: '5cdf660c23c21f11' },
+  'kepulauan-riau': { village: '7ecd61a3884cd898' },
+  'sulawesi-selatan': { village: 'a0781b91866350bd' },
+};
+
+/** Phase 44: the mesh without houses and gate changed only where the arena's rim logs changed (Kepulauan Riau). */
+const PHASE_44_WITHOUT_HOUSES: Record<string, { village: string }> = {
+  'kepulauan-riau': { village: '5da17be9da1a639c' },
+};
+
+/** Phase 44: Sulawesi Selatan's mesh without soffits and gate differs from Phase 23 only by the bugis steps (1.3 → 1.24 wide). */
+const PHASE_44_WITHOUT_SOFFITS: Record<string, string> = { 'sulawesi-selatan': '9545928d33100a2a' };
+
 /** Phase 35: provinces whose houses became rumah adat (Sulawesi Selatan only got its gate). */
 const HOUSES_CHANGED = ['aceh', 'jawa-tengah', 'kepulauan-riau'];
 
@@ -116,12 +146,12 @@ describe.each(Object.keys(FINGERPRINTS))('%s fingerprints (Phase 23)', (slug) =>
       village: hashGeometry(buildVillageGeometry(scene)),
       colliders: hashJson(sceneColliders(scene, true)),
       blockingDecor: hashJson(scene.decor.filter((d) => d.collide !== undefined)),
-    }).toEqual(WITHOUT_HOUSES[slug]);
+    }).toEqual({ ...WITHOUT_HOUSES[slug], ...PHASE_44_WITHOUT_HOUSES[slug] });
   });
   if (!HOUSES_CHANGED.includes(slug)) {
     it('Phase 34: without the roof undersides (and the bulwarks) and the Phase 35 gate, the village mesh is exactly the Phase 23 one', () => {
       const scene = { ...findScene(slug)!, gate: undefined };
-      expect(hashGeometry(withoutSoffits(buildVillageGeometry(scene), scene))).toBe(FINGERPRINTS[slug].village);
+      expect(hashGeometry(withoutSoffits(buildVillageGeometry(scene), scene))).toBe(PHASE_44_WITHOUT_SOFFITS[slug] ?? FINGERPRINTS[slug].village);
     });
   }
 
@@ -134,7 +164,7 @@ describe.each(Object.keys(FINGERPRINTS))('%s fingerprints (Phase 23)', (slug) =>
       colliders: hashJson(sceneColliders(scene, true)),
       framePoints: hashJson(spawnFramePoints(scene)),
       scene: hashJson(scene),
-    }).toEqual({ ...FINGERPRINTS[slug], ...PHASE_34[slug], ...PHASE_35[slug], ...PHASE_37[slug], ...PHASE_38[slug] });
+    }).toEqual({ ...FINGERPRINTS[slug], ...PHASE_34[slug], ...PHASE_35[slug], ...PHASE_37[slug], ...PHASE_38[slug], ...PHASE_44[slug] });
   });
 
   it('Phase 38: the scene data differs from Phase 37 only by the removed assets.player', () => {

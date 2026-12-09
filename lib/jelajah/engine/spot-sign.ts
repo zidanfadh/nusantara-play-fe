@@ -38,7 +38,7 @@ export function spotSignFrame(p: PavilionDef): SpotSignFrame | null {
     // the name board above the awning's back edge (village-geometry.ts addWarung): W·0.55 × 0.36 × 0.06, with an amber
     // stripe reaching 0.035 in front of its centre; the text plane covers the board just in front of the stripe
     const z0 = -WARUNG_STALL.depth / 2 - WARUNG_STALL.overhangBack;
-    return { lx: 0, ly: WARUNG_STALL.eaveBack + 0.32, lz: z0 + 0.25, tilt: 0, width: p.size * 0.55, height: 0.36, front: 0.04, back: 0.032, text: GAME_SPOT_TITLES['dapur-rasa']!, look: 'dark' };
+    return { lx: 0, ly: WARUNG_STALL.eaveBack + 0.32, lz: z0 + 0.25, tilt: 0, width: p.size * 0.55, height: 0.36, front: 0.04, back: 0.04, text: GAME_SPOT_TITLES['dapur-rasa']!, look: 'dark' };
   }
   if (p.style === 'lapangan') {
     const K = VILLAGE_COURT;

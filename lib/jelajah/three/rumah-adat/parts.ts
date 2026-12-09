@@ -76,7 +76,14 @@ export function plinth(
   const bw = o.w - 2 * out;
   const bd = o.d - 2 * out;
   b.box(m, bw, o.h, bd, 0, o.h / 2, 0, c.body);
-  b.box(m, o.w, o.band, o.d, 0, o.h - o.band / 2, 0, c.band);
+  // Phase 44: the top band is a FRAME round the body (front and back full width, the sides between them), never a
+  // slab over it: a slab's top face lay exactly in the floor's plane and z-fought with it (dark stripes on the cream
+  // floor on some GPUs). The floor is the body's top face alone; the band shows as the dark line along its edge.
+  const by = o.h - o.band / 2;
+  for (const s of [-1, 1]) {
+    b.box(m, o.w, o.band, out, 0, by, s * (o.d / 2 - out / 2), c.band);
+    b.box(m, out, o.band, bd, s * (o.w / 2 - out / 2), by, 0, c.band);
+  }
   b.box(m, bw + 0.04, o.band * 0.7, bd + 0.04, 0, (o.band * 0.7) / 2, 0, c.band);
   const ph = o.h - o.band - o.band * 0.7;
   const py = o.band * 0.7 + ph / 2;
@@ -149,8 +156,9 @@ function woodStair(b: Builder, f: Matrix4, o: { width: number; run: number; heig
     const top0 = v(s * hx, o.height + railH, 0.05);
     const top1 = v(s * hx, railH * 0.9, o.run - 0.05);
     beam(b, f, top0, top1, 0.08, 0.08, rail);
-    b.box(f, 0.1, railH, 0.1, s * hx, o.height + railH / 2, 0.05, rail);
-    b.box(f, 0.1, railH * 0.9 + 0.05, 0.1, s * hx, (railH * 0.9 + 0.05) / 2, o.run - 0.05, rail);
+    // (Phase 44: the newel posts are 0.11 wide, 5 mm proud of the 0.1 stringers on the same line: never coplanar.)
+    b.box(f, 0.11, railH, 0.11, s * hx, o.height + railH / 2, 0.05, rail);
+    b.box(f, 0.11, railH * 0.9 + 0.05, 0.11, s * hx, (railH * 0.9 + 0.05) / 2, o.run - 0.05, rail);
     const spacing = look.baluster ?? 0;
     if (spacing <= 0) {
       const p = [v(s * hx, o.height + 0.15, 0.1), v(s * hx, 0.22, o.run - 0.1), v(s * hx, railH * 0.8, o.run - 0.1), v(s * hx, o.height + railH - 0.1, 0.1)];
@@ -192,8 +200,8 @@ function masonryStair(b: Builder, f: Matrix4, o: { width: number; run: number; h
       const h = (hAt(t0) + hAt(t1)) / 2;
       beam(b, f, v(s * xAt(t0), h / 2, t0 * o.run + 0.01), v(s * xAt(t1), h / 2, t1 * o.run - (k === K - 1 ? wall / 2 : -0.01)), wall, h, look.side);
     }
-    // The scroll at the foot.
-    b.box(f, wall + 0.04, 0.85, wall + 0.04, s * xAt(1), 0.425, o.run - wall / 2 - 0.02, look.side.clone().multiplyScalar(0.94));
+    // The scroll at the foot (Phase 44: 0.9, at least 4 cm above the last wall segment; 0.85 was 1.7 cm above it).
+    b.box(f, wall + 0.04, 0.9, wall + 0.04, s * xAt(1), 0.45, o.run - wall / 2 - 0.02, look.side.clone().multiplyScalar(0.94));
   }
 }
 
@@ -214,7 +222,10 @@ export function balustrade(
   beam(b, m, v(ax, o.y0 + 0.06, az), v(cx, o.y0 + 0.06, cz), 0.08, 0.08, look.rail);
   if (o.spacing <= 0) {
     const h = o.height - 0.1;
-    beam(b, m, v(ax, o.y0 + 0.05 + h / 2, az), v(cx, o.y0 + 0.05 + h / 2, cz), 0.05, h, look.baluster);
+    // (Phase 44: the panel stops 1 cm short of both ends, so its end faces never share a plane with the rails'.)
+    const ux = ((cx - ax) / len) * 0.01;
+    const uz = ((cz - az) / len) * 0.01;
+    beam(b, m, v(ax + ux, o.y0 + 0.05 + h / 2, az + uz), v(cx - ux, o.y0 + 0.05 + h / 2, cz - uz), 0.05, h, look.baluster);
     return;
   }
   const count = Math.max(1, Math.floor(len / o.spacing));
@@ -224,7 +235,7 @@ export function balustrade(
     const x = ax + (cx - ax) * t;
     const z = az + (cz - az) * t;
     b.box(m, 0.06, h, 0.06, x, o.y0 + 0.1 + h / 2, z, look.baluster);
-    if (o.turned) b.box(m, 0.11, h * 0.34, 0.11, x, o.y0 + 0.1 + h / 2, z, look.baluster);
+    if (o.turned) b.box(m, 0.09, h * 0.34, 0.09, x, o.y0 + 0.1 + h / 2, z, look.baluster);
   }
 }
 

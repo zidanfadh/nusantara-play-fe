@@ -11,7 +11,8 @@ import { WATER_Y } from './water-level';
 import { placement, v, type Builder } from './mesh-builder';
 
 export function addStructures(b: Builder, scene: SceneDefinition) {
-  for (const s of scene.structures ?? []) {
+  (scene.structures ?? []).forEach((s, i) => {
+    b.part(`structure[${i}] ${s.kind}`);
     switch (s.kind) {
       case 'jetty':
         addJetty(b, s, scene);
@@ -26,7 +27,7 @@ export function addStructures(b: Builder, scene: SceneDefinition) {
         addBoat(b, s);
         break;
     }
-  }
+  });
 }
 
 /** Plank walkway on posts standing in the water, from `from` to `to`. */

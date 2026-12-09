@@ -21,7 +21,8 @@ export const VILLAGE_ENGKLEK = {
   /** Earth patch margin beyond the lines, the chalk width and the heights (as the Galasin court). */
   margin: 0.15,
   chalk: 0.05,
-  earthY: 0.02,
+  // Phase 44: 0.024, not 0.02: the plaza rim lies at 0.02 and Sulawesi Selatan's court overlaps it (coplanar = z-fighting)
+  earthY: 0.024,
   chalkY: 0.03,
   /** The sign: the same board as the Galasin court's, centred in front of the base line. */
   signGap: 0.45,

@@ -62,6 +62,7 @@ import {
 import { canvasSettings } from '@/lib/jelajah/device-tier';
 import { frameCamera, INTRO_SECONDS, introView, smoothDamp, spawnFramePoints, type DampState } from '@/lib/jelajah/engine/camera';
 import { resolveMove, sceneColliders, STAND_SIZE } from '@/lib/jelajah/engine/collision';
+import { BLOB_SHADOW_Y, CAMERA_NEAR } from '@/lib/jelajah/engine/depth-layers';
 import {
   combineInput,
   headingOf,
@@ -314,7 +315,7 @@ function World({ scene, tier, animate, see }: { scene: SceneDefinition; tier: 'f
     const up = new Vector3(0, 1, 0);
     spots.forEach((s, i) => {
       q.setFromAxisAngle(up, s.rot);
-      mesh.setMatrixAt(i, m.compose(new Vector3(s.x, 0.045, s.z), q, new Vector3(s.w, 1, s.d)));
+      mesh.setMatrixAt(i, m.compose(new Vector3(s.x, BLOB_SHADOW_Y, s.z), q, new Vector3(s.w, 1, s.d)));
     });
     mesh.renderOrder = 1;
     mesh.computeBoundingSphere();
@@ -423,7 +424,7 @@ function Boundary({ scene, tier, nature, material }: { scene: SceneDefinition; t
       group.forEach((d, i) => {
         const r = (d.model.startsWith('tree_') ? 1.6 : 1.1) * (d.scale ?? 1) * 1.8;
         q.setFromAxisAngle(up, d.rotation ?? 0);
-        mesh.setMatrixAt(i, m.compose(new Vector3(d.x, 0.045, d.z), q, new Vector3(r, 1, r)));
+        mesh.setMatrixAt(i, m.compose(new Vector3(d.x, BLOB_SHADOW_Y, d.z), q, new Vector3(r, 1, r)));
       });
       mesh.renderOrder = 1;
       mesh.computeBoundingSphere();
@@ -984,7 +985,7 @@ function Player({
       g.position.set(s.pos[0], 0, s.pos[1]);
       g.rotation.y = s.heading;
     }
-    blob.current?.position.set(s.pos[0], 0.05, s.pos[1]);
+    blob.current?.position.set(s.pos[0], BLOB_SHADOW_Y, s.pos[1]);
 
     // Camera: a critically damped focus point (no jitter at low frame rates), orbited by the view's yaw, pitch and
     // distance (Phase 34).
@@ -1134,7 +1135,7 @@ export default function VillageScene3D(props: VillageScene3DProps) {
         onCreated={({ gl }) => {
           gl.toneMapping = NeutralToneMapping;
         }}
-        camera={{ fov: 50, near: 0.5, far: cameraFar, position: [0, 10, 25] }}
+        camera={{ fov: 50, near: CAMERA_NEAR, far: cameraFar, position: [0, 10, 25] }}
         aria-label={`Desa virtual 3D ${scene.nama}`}
         role="img"
         tabIndex={0}

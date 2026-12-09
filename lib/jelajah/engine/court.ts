@@ -19,7 +19,8 @@ export const VILLAGE_COURT = {
   /** Earth patch margin beyond the frame, the chalk width (metres) and heights above the ground (paths are at 0.016). */
   margin: 0.15,
   chalk: 0.06,
-  earthY: 0.02,
+  // Phase 44: 0.024, not 0.02: the plaza rim lies at 0.02 and Sulawesi Selatan's court overlaps it (coplanar = z-fighting)
+  earthY: 0.024,
   chalkY: 0.03,
   /** The sign: post position (local: centred in front of the home line, clear of the earth patch), the board. */
   signAt: { x: 0, z: 2.45 },
