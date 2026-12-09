@@ -36,7 +36,8 @@ export function signCanvasSize(f: Pick<SpotSignFrame, 'width' | 'height'>): { wi
 export function spotSignFrame(p: PavilionDef): SpotSignFrame | null {
   if (p.style === 'warung') {
     // the name board above the awning's back edge (village-geometry.ts addWarung): W·0.55 × 0.36 × 0.06, with an amber
-    // stripe reaching 0.035 in front of its centre; the text plane covers the board just in front of the stripe
+    // stripe reaching 0.035 in front of / behind its centre; the text planes lie 0.04 from the centre on both sides,
+    // 1 cm off the board and 5 mm off the stripe (Phase 44: the back one was at 0.032, 2 mm off the board)
     const z0 = -WARUNG_STALL.depth / 2 - WARUNG_STALL.overhangBack;
     return { lx: 0, ly: WARUNG_STALL.eaveBack + 0.32, lz: z0 + 0.25, tilt: 0, width: p.size * 0.55, height: 0.36, front: 0.04, back: 0.04, text: GAME_SPOT_TITLES['dapur-rasa']!, look: 'dark' };
   }
