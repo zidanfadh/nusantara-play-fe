@@ -152,7 +152,8 @@ export function createSoundSession(options: SessionOptions): SoundSession {
     },
     toggle() {
       if (closed) return;
-      if (status === 'on') {
+      // Phase 45: 'starting' shows as on (🔊), so a tap then mutes too (it used to turn sound on).
+      if (status === 'on' || status === 'starting') {
         attempt += 1;
         deps.writeMuted(true);
         options.onSilent?.();

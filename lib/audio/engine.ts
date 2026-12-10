@@ -61,6 +61,14 @@ export interface PlayOptions {
   /** Reverb send, 0..1. */
   wet?: number;
   tag?: string;
+  /**
+   * Phase 45: a looping buffer (a top's hum, a rope's creak). It sounds until `engine.stop()` (or a group fade) and is
+   * always `sustain`. Its rate, gain and pan are changed live through the voice (`source.playbackRate`, `gain.gain`,
+   * `panner.pan`, with setTargetAtTime).
+   */
+  loop?: boolean;
+  /** Phase 45: stolen last when the pool is full (sustained sounds that would leave an audible hole). */
+  sustain?: boolean;
 }
 
 export interface Voice {
@@ -71,6 +79,10 @@ export interface Voice {
   end: number;
   source: AudioBufferSourceNode;
   gain: GainNode;
+  /** Phase 45: the voice's panner (only when it was played with `pan` / `panTo` and the context can pan). */
+  panner: StereoPannerNode | null;
+  /** Phase 45: a looping or sustained voice (stolen last). */
+  sustain: boolean;
   stopped: boolean;
 }
 
@@ -86,8 +98,12 @@ export interface Engine {
   cancelPending(group: string): string[];
   /** Voices sounding (or scheduled to) at context time `t` (default now). */
   activeAt(t?: number): Voice[];
+  /** Phase 45: fades one voice out over `ms` from context time `at` (default now) and stops it. */
+  stop(voice: Voice, ms: number, at?: number): void;
   /** Most voices that overlapped at any start so far. */
   readonly peakVoices: number;
+  /** Phase 45: voices started so far (the offline renders' cue count). */
+  readonly played: number;
   /** The voice cap of this engine. */
   readonly maxVoices: number;
   dispose(): void;
@@ -167,6 +183,7 @@ export function createEngine(ctx: BaseAudioContext, store: BufferStore, options:
 
   let voices: Voice[] = [];
   let peakVoices = 0;
+  let played = 0;
   const canPan = typeof ctx.createStereoPanner === 'function';
 
   const fadeVoice = (v: Voice, at: number, ms: number) => {
@@ -209,7 +226,9 @@ export function createEngine(ctx: BaseAudioContext, store: BufferStore, options:
       const offset = Math.max(0, o.offset ?? 0);
       if (offset >= buffer.duration) return null;
       const rate = o.rate ?? 1;
-      const natural = (buffer.duration - offset) / Math.min(rate, o.rateTo ?? rate);
+      const loop = !!o.loop;
+      const sustain = loop || !!o.sustain;
+      const natural = loop ? Number.POSITIVE_INFINITY : (buffer.duration - offset) / Math.min(rate, o.rateTo ?? rate);
       const end = when + (o.dur !== undefined ? Math.min(o.dur, natural) : natural);
 
       // Forget voices long finished; steal the oldest when the pool is full at this start.
@@ -217,12 +236,15 @@ export function createEngine(ctx: BaseAudioContext, store: BufferStore, options:
       // Voices already fading out (stolen, group fade) do not count: they end within a few ms.
       const busy = overlapping(when).filter((v) => !v.stopped);
       if (busy.length >= maxVoices) {
-        const oldest = busy.reduce((a, b) => (b.start < a.start ? b : a));
+        // Phase 45: sustained voices (hums, creaks) are stolen last: a short hit missing is less audible than a hole.
+        const short = busy.filter((v) => !v.sustain);
+        const oldest = (short.length ? short : busy).reduce((a, b) => (b.start < a.start ? b : a));
         fadeVoice(oldest, when, 15);
       }
 
       const source = ctx.createBufferSource();
       source.buffer = buffer;
+      if (loop) source.loop = true;
       source.playbackRate.setValueAtTime(rate, when);
       if (o.rateTo !== undefined) source.playbackRate.linearRampToValueAtTime(o.rateTo, end);
       if (o.bus === 'music' && bendSource) bendSource.connect(source.playbackRate);
@@ -264,7 +286,8 @@ export function createEngine(ctx: BaseAudioContext, store: BufferStore, options:
 
       source.start(when, offset);
       if (o.dur !== undefined) source.stop(end + 0.01);
-      const voice: Voice = { group: o.group, tag: o.tag, bus: o.bus, start: when, end, source, gain, stopped: false };
+      played += 1;
+      const voice: Voice = { group: o.group, tag: o.tag, bus: o.bus, start: when, end, source, gain, panner, sustain, stopped: false };
       // Phase 43: every node of a finished voice is let go (the panner, the reverb send and the bend connection too),
       // so the graph does not grow over a song on a phone's audio thread.
       const bent = o.bus === 'music' && bendSource ? bendSource : null;
@@ -303,8 +326,14 @@ export function createEngine(ctx: BaseAudioContext, store: BufferStore, options:
       return tags;
     },
     activeAt: (t) => overlapping(t ?? ctx.currentTime),
+    stop(voice, ms, at) {
+      fadeVoice(voice, at ?? ctx.currentTime, ms);
+    },
     get peakVoices() {
       return peakVoices;
+    },
+    get played() {
+      return played;
     },
     maxVoices,
     dispose() {

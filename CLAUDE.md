@@ -909,15 +909,77 @@ Engklek, Lagu Daerah) has ONE shared back control, `components/games/shared/Game
 
 Gasing and Congklak end a match like the other games: the gong and the end phrase, synthesized on the Phase 21 engine
 (`lib/games/end-sound.ts` `matchEndSounds(result)`: the gong at once; win = three rising saron notes (bem 5, 7, 9) from
-0.25 s; lose = two falling bonang notes (bem 4, 2) from 0.3 s; draw = one saron then one bonang note on bem 5). The hook
-`components/games/shared/use-match-end-sound.ts` `useMatchEndSound(group)` loads `import('@/lib/audio/runtime')`, uses
-the shared mute choice (`np_sound_muted_v1`: muted = no AudioContext at all) and has NO toggle (no visual change): every
-pointerdown / keydown on the page wakes the session, and `end(result)` plays on the music bus only while the session is
-on. Gasing calls it at "match-over" (`GasingArena`, group `gasing-end`), Congklak when the end screen opens
-(`CongklakGame`, `congklak-end`; against a friend the phrase is always the win phrase). Tests
+0.25 s; lose = two falling bonang notes (bem 4, 2) from 0.3 s; draw = one saron then one bonang note on bem 5). **Since Phase 45**
+the hook `use-match-end-sound.ts` is gone: each game's sound player plays the phrase (`end(result)`, on the sfx bus at
+the same loudness, the music fading under it), and both games have the sound toggle; see "Congklak and Gasing sound
+(Phase 45)". Gasing plays it at "match-over", Congklak when the end screen opens (against a friend the phrase is always
+the win phrase). Tests
 `tests/games/end-sound.test.ts`. Measured (Phase 43, production build, headless Chrome, 3 viewports × 2 themes): the gong
 + 3 notes start at the end of every match (Congklak 0.7 to 0.8 s after `data-over`), 0 sources and 0 contexts when
 muted, axe 0 on both end screens.
+
+### Congklak and Gasing sound (Phase 45)
+
+Both games have full in-game sound, music and the sound toggle, synthesized on the Phase 21 engine (no files, no
+samples, no new dependency). **The cue sheets** (event → sound → volume → max simultaneous, with the reasons) are in
+`nusantara-play-be/docs/phase-reports/phase-45.md`; in code they are ONE file per game: `lib/games/congklak/sound.ts`
+and `lib/games/gasing/sound.ts` (every number of the game's sound lives there; change a cue there and run `pnpm test`).
+
+- **Layers**: cue sheet (pure) → sound player (`lib/games/<game>/sound-player.ts`, framework-free; EVERY method takes the
+  context time `at` as its LAST argument) → controller (`lib/games/game-sound.ts`, framework-free) → thin hooks
+  (`components/games/shared/use-game-sound.ts`, `components/games/congklak/use-congklak-sound.ts`,
+  `components/games/gasing/use-gasing-sound.ts`). Shared pieces in `lib/games/sound-kit.ts` (`GameSound`,
+  `playCapped`, `duckMusic`, `createMusicLoop` on the audio clock, `seededRandom`).
+- **Engine additions** (`lib/audio/engine.ts`): `loop` (a looping buffer that sounds until `engine.stop(voice, ms, at)`;
+  always `sustain`), `sustain` (stolen last when the pool is full), `Voice.panner`, `engine.played`. New sounds in
+  `core.ts`: `biji` (a seed's wooden tok, 3 seeded variants), `dug` (store), `rattle` (v1..5 by seeds in the hand, v6 =
+  the capture sweep), `dengung` (a top's hum, a 2 s seamless loop), `tali` (the rope creak, a folded 1 s loop), `kayu`
+  (a wood "tak", v0..2 by impact), `ooh` (a small crowd), `clatter`. `pitch.ts`: `slendroStep` (Congklak's toks and
+  music are slendro-like; Gasing keeps pelog bem).
+- **Congklak**: one tok per seed, timed with the animation (`step()` calls `event(e, stepSec)`), on a slendro walk that
+  rises across the mover's own holes and falls back across the other side (a gentle wave, 293.7 to 674.6 Hz, never more
+  than one step); pickup / relay rattle by the seeds in hand (capped); store = dug + a tiny chime; capture = kendang +
+  the seed sweep (music ducked); extra turn = a bonang ding; the turn passes = a soft low two-note gambang, rising to the
+  player, falling to the computer / player 2; a tap on an unplayable hole during your turn = a muted thud
+  (`CongklakBoard` `onInvalid`, at most one per 180 ms); instant speed, reduced motion and "Lewati animasi" play the move
+  compressed (`summary`: rattle, the last ≤ 8 toks 45 ms apart, then its cues). Music: 63 bpm slendro balungan on the
+  gambang, the low bonang every 4 beats, the gong each cycle. At most 8 voices.
+- **Gasing**: the rope creak follows the wind-up's power (one loop, `setTargetAtTime`, ≤ every 50 ms); a whoosh by power
+  (the computer's from its flight time, `powerFromFlight`); landing thud + dust tick; ONE hum per spinning top (rate and
+  gain from the spin, a wobble from tilt × precession, panned by x on desktop, mono on touch screens, updated ≤ every
+  50 ms, never a node per frame); wood hits by impact, a crowd "ooh" on strong hits (≥ 1.6) at most once per 4 s with
+  the music ducked; stop = the hum fades + a clatter; out = the hum fades + a scrape and a thud; each round starts with a
+  kentongan (two bamboo knocks; the game has no countdown); a round's result = one note (won saron, lost / draw bonang);
+  the match end = the Phase 43 gong and phrase. Music: 104 bpm, saron every second beat, the gong each cycle, the
+  kendang by intensity (0 nobody spinning, 1 one top / a top in the air, 2 both tops or a hit within 3 s). At most 10
+  voices, hums stolen last. The arena gets the controller from `GasingGame` (`sound` prop; it outlives a restart) and
+  calls `stopAll()` when a match's arena unmounts.
+- **Toggle rule**: `SoundControls` (`variant="site"`, 🔊/🔇, `aria-label` "Suara", `aria-pressed`, 44 px, a real
+  button) FIRST in the play toolbar's `ml-auto` tools, like Egrang, Dapur Rasa, Galasin, Engklek and Lagu Daerah; the
+  global mute key `np_sound_muted_v1`. Sound follows the saved choice: the first `pointerdown` / `keydown` on the page
+  only UNLOCKS audio (`session.wake()`, which never turns a muted choice on) and never on the sound button itself; a
+  tap on 🔊 while the session is still "starting" mutes (`session.toggle()` since Phase 45; it used to turn sound on).
+- **Phone rules** (Phase 43, kept): the shared context, wake in the gesture, resume on `visibilitychange` / `pageshow` /
+  an "interrupted" or unexpected "suspended" state while visible, touch voice cap 12 (oldest short voice stolen first).
+  The pause sheet, the rules / about sheets and Gasing's tutorial `setPaused(true)` = the context suspended at once
+  (every voice, hums included, stops where it is); a hidden tab or page show never resumes a paused game; leaving =
+  `dispose()` (every voice faded, the session closed). Reduced motion changes visuals only.
+- **Debug**: `?debug=1` records every player call (`calls`) and exposes `window.__nlCongklakAudio` /
+  `window.__nlGasingAudio` (`status()`, `calls()`, `renderWav()` = the game so far replayed on an OfflineAudioContext
+  through `lib/audio/replay.ts`: base64 16-bit 48 kHz WAV + seconds, calls, cues, peak voices, peak and RMS dBFS,
+  clipped samples). The replay runs the same player code with the recorded context times, so the WAV is what was heard.
+- **Tests**: `tests/games/congklak-sound.test.ts`, `gasing-sound.test.ts`, `game-sound.test.ts` (cue sheets, voices per
+  burst over whole games, hums cleaned up after a top stops, silence when muted, the pause sheet suspending every voice,
+  the toolbar placement), `tests/audio/engine.test.ts` (loops), `tests/games/end-sound.test.ts`.
+- **Measured** (Phase 45, production builds, headless Chrome; phone 390x844 touch CPU 6x and desktop 1440x900): the
+  context is suspended at load and running after the first tap; the pause sheet = suspended, 0 sources started in 1 s;
+  muted in Congklak → Gasing creates no AudioContext. Offline WAVs of whole matches: Congklak 76 to 92 s, 810 to 978
+  cues, peak −5.5 to −5.9 dBFS, RMS −21 dBFS, ≤ 8 voices; Gasing (Pangkah) 25 s, 67 to 69 cues, peak −7.0 to −9.4 dBFS,
+  ≤ 9 voices; 0 clipped samples. axe 0 on start, play and end screens (3 viewports × 2 themes). Interleaved A/B against
+  `main` (3 rounds): frame time while sowing phone +7.6 % (steady state; +12 % in the first seconds after load while
+  the sounds render), desktop +3.7 %; during a 2-top spin phone +5.1 %, desktop +2.0 %; muted, the branch equals `main`
+  within noise (the cost is the audio itself). JS: `/main/congklak` +4.8 KB at load, `/main/gasing` +18.6 KB at load (the
+  shared audio runtime now loads on the start screen) and +6.5 KB once a match runs. Real phones not measured yet.
 
 ## Gasing (Phase 20)
 
@@ -934,8 +996,8 @@ it; roles swap each round). Best of 3; a drawn round is replayed (at most `maxRo
   `maxRounds` 5, `arenaRadius` 1, `outIsLoss`), `texts.ts` (EVERY Indonesian string: UI, modes, tutorial, rules generated
   from `rules.ts`, curator note, archive credit), `types.ts`, `random.ts` (mulberry32), `physics.ts`, `throw.ts`,
   `outcome.ts`, `ai.ts`, `match.ts`, `settings.ts`, `from-link.ts` (re-exports congklak's allowlisted `backLinkFor`),
-  `sound.ts` (no in-match audio: `cueSound()` hook, `GASING_SOUNDS` all null; the end-of-match sound since Phase 43, see
-  "Match end sound (Phase 43)"). `components/games/gasing/`: `GasingGame.tsx`
+  `sound.ts` (since Phase 45 THE cue sheet of the game's sound, see "Congklak and Gasing sound (Phase 45)"; was a
+  silent `cueSound()` hook), `sound-player.ts`. `components/games/gasing/`: `GasingGame.tsx`
   (start and play, toolbar, sheets, `?from=`, `?debug=1`), `GasingArena.tsx` (canvas loop, input, HUD, overlays),
   `render.ts` (all drawing), `StartScreen.tsx`, `InfoSheets.tsx` (rules + about, `DemoDialog`), `Tutorial.tsx`.
   `app/main/gasing/page.tsx` (static, metadata `Gasing · ${SITE_NAME}`).
@@ -2534,6 +2596,15 @@ NP_PROXY_SECRET                # Phase 31, SERVER-ONLY (never NEXT_PUBLIC), read
      design reference), every other coplanar pair in the five villages was separated or removed, the blob shadows sit
      4 mm or more from every ground layer, and a test scans every village for coplanar surfaces. Rule: "Depth and
      coplanar surfaces (Phase 44)" under Engineering rules.
+   - Congklak and Gasing sound (Phase 45): both games have full in-game sound and music, synthesized in code like the
+     other games (no recordings, no samples): Congklak a wooden tok per seed on a slendro-like pitch walk, rattles,
+     the store, capture, extra-turn and turn cues and a calm gamelan loop; Gasing a rope creak while winding up, the
+     throw, the landing, one hum per spinning top that drops and wobbles as it slows, wood hits with a crowd "ooh" on
+     strong ones, the clatter and the scrape, a kentongan at each round and a livelier loop whose kendang follows the
+     action. Both have the 🔊/🔇 toggle in the same place as the other games (the saved choice is shared by all games;
+     the first tap only unlocks audio, it never turns sound on against the choice); the pause sheet, a hidden tab or
+     leaving silence everything at once. The cue sheets are in `nusantara-play-be/docs/phase-reports/phase-45.md`.
+     Details in the frontend CLAUDE.md "Congklak and Gasing sound (Phase 45)".
 10. Real rewards, part 1 (Phase 15, backend only): `nusantara-play-be/src/modules/rewards/`. `RewardsService` is the
     ONLY code that changes XP and Points. Every change is one transaction: `pg_advisory_xact_lock` per user, server-built
     idempotency keys (`PROVINCE_ENTER:{userId}:{provinsiKode}`, `PROT_VIEW:{userId}:{protId}`,
@@ -3005,6 +3076,9 @@ Phases must not add lint errors in the files they touch. Counts below are the wh
 - Frontend after Phase 44: unchanged, 32 errors, 61 warnings (none of the new and touched source and test files has a
   problem; the same 49 files as on `main` have problems, compared by file name).
 - Backend after Phase 44: unchanged (only CLAUDE.md and the phase report changed).
+- Frontend after Phase 45: unchanged, 32 errors, 61 warnings (none of the 25 new and touched source and test files has
+  a problem; the same 49 files as on `main` have problems, compared by file name).
+- Backend after Phase 45: unchanged (only CLAUDE.md and the phase report changed).
 - Frontend `pnpm lint`: 44 errors, 87 warnings. Per rule: @typescript-eslint/no-unused-vars 47 (warn), @typescript-eslint/no-explicit-any 39, @next/next/no-img-element 26 (warn), react-hooks/exhaustive-deps 14 (warn), @typescript-eslint/no-empty-object-type 4, react-hooks/set-state-in-effect 1.
 
 ## Decisions log
@@ -3636,6 +3710,14 @@ Phases must not add lint errors in the files they touch. Counts below are the wh
   "Depth and coplanar surfaces (Phase 44)"), never hidden with polygonOffset or a different near plane; the Joglo floor
   is cream with the dark band as an edge frame (as the design reference); camera near stays 0.5 m; blob shadows at
   0.054 m; an automated scan of every village guards it (intentional decals allowlisted with their offsets).
+- 2026-12-10: Congklak and Gasing sound (Phase 45): every sound synthesized by `lib/audio`; one cue sheet file per game
+  (`lib/games/<game>/sound.ts`), played by a framework-free player whose methods take the context time last, so the
+  `?debug=1` offline WAV replays the recorded calls on the same code; one shared controller (`lib/games/game-sound.ts`)
+  for the saved choice, unlock, pause, hidden tab and the phone rules; hums and the rope are ONE looping voice each,
+  changed with setTargetAtTime at most every 50 ms; per-game voice caps (Congklak 8, Gasing 10, hums stolen last);
+  Congklak in slendro, Gasing in pelog bem; no countdown in Gasing, so its kentongan marks each round's start; the
+  end phrase moved from the music bus to the sfx bus at the same loudness (the music bus ducks under it); the Phase 43
+  hook `use-match-end-sound.ts` is removed; a tap on 🔊 while the session is "starting" mutes (it turned sound on).
 
 ## Phase workflow
 

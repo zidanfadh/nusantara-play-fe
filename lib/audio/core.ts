@@ -65,7 +65,16 @@ export type SoundId =
   // Phase 42 (lagu daerah)
   | 'gambang'
   | 'suling'
-  | 'clap';
+  | 'clap'
+  // Phase 45 (congklak and gasing)
+  | 'biji'
+  | 'dug'
+  | 'rattle'
+  | 'dengung'
+  | 'tali'
+  | 'kayu'
+  | 'ooh'
+  | 'clatter';
 
 /**
  * A sound and its parameters: `hz` pitch, `notes` chord or arpeggio (Hz), `len` length in seconds (beds,
@@ -971,8 +980,218 @@ export function soundCore() {
     }
     return finish(chs, sr, 0.04);
   }
+  // ---- Phase 45: congklak and gasing ---------------------------------------------------------------------------------
+
+  /** Scales to a 0.9 peak WITHOUT the end fade of `finish` (seamless loops). */
+  function normalizeLoop(chs: Channels): Channels {
+    const peak = peakOf(chs);
+    if (peak > 0) {
+      const k = 0.9 / peak;
+      for (let c = 0; c < chs.length; c += 1) {
+        const ch = chs[c];
+        for (let i = 0; i < ch.length; i += 1) ch[i] *= k;
+      }
+    }
+    return chs;
+  }
+
+  /**
+   * A seamless loop of `len` s from a buffer rendered a little LONGER: the extra tail is crossfaded into the start, so
+   * the loop's last sample runs straight on into its first (out[0] = the sample after out[len − 1]).
+   */
+  function foldLoop(ch: Float32Array, sr: number, len: number): Float32Array {
+    const n = Math.round(len * sr);
+    const x = ch.length - n;
+    const out = ch.slice(0, n);
+    for (let i = 0; i < x; i += 1) {
+      const k = i / x;
+      out[i] = ch[i] * k + ch[n + i] * (1 - k);
+    }
+    return out;
+  }
+
+  /**
+   * Congklak seed "tok": a small wooden knock tuned to `hz` (the slendro pitch walk): the fundamental, one woody
+   * partial whose ratio and level depend on the variant `v` (0..2, picked per seed, so a long sowing never sounds
+   * machine-gun), a faint high partial and a short dry tick. About 0.3 s.
+   */
+  function biji(sr: number, hz: number, v: number, rnd: () => number): Channels {
+    const k = ((v % 3) + 3) % 3;
+    const ratio = [2.62, 2.84, 3.12][k];
+    const bright = [1, 0.8, 1.2][k];
+    const out = samples(sr, 0.3);
+    addMode(out, sr, hz, 1, 0.055, 0, 0.0008, rnd() * 6.28);
+    addMode(out, sr, hz * ratio, 0.38 * bright, 0.022, 0, 0.0005, rnd() * 6.28);
+    addMode(out, sr, hz * 5.1, 0.08 * bright, 0.009, 0, 0.0004, rnd() * 6.28);
+    mix(out, burst(sr, rnd, 0.02, 2400 + k * 300, 1.4, 0.0025), 0.35);
+    filter(out, sr, 'lowpass', 5000);
+    return finish([out], sr, 0.03);
+  }
+
+  /** A seed dropping into a store (lumbung): a deeper, rounder hollow wooden "dug" with a soft low thump. */
+  function dug(sr: number, rnd: () => number): Channels {
+    const out = samples(sr, 0.5);
+    addMode(out, sr, 168, 1, 0.11, 0, 0.002);
+    addMode(out, sr, 168 * 2.32, 0.35, 0.05, 0, 0.0015, 1);
+    addMode(out, sr, 96, 0.5, 0.09, 0, 0.003, 2);
+    mix(out, glide(sr, 0.15, (t) => 120 + 80 * Math.exp(-t / 0.015), ad(0.002, 0.03)), 0.4);
+    mix(out, filter(burst(sr, rnd, 0.04, 900, 0.8, 0.008), sr, 'lowpass', 2200), 0.3);
+    return finish([out], sr, 0.05);
+  }
+
+  /**
+   * Seeds rattling in a hand: tiny bright seed-on-seed clicks over a soft swish. `v` 1..5 = how many seeds (density and
+   * length 0.17 to 0.45 s); `v` 6 = the capture sweep (0.6 s, the clicks running across, the swish sweeping down).
+   */
+  function rattle(sr: number, v: number, rnd: () => number): Channels {
+    const sweep = v >= 6;
+    const d = Math.max(1, Math.min(5, v));
+    const len = sweep ? 0.6 : 0.1 + 0.07 * d;
+    const chs: Channels = [samples(sr, len), samples(sr, len)];
+    const grains = sweep ? 34 : 2 + d * 4;
+    for (let g = 0; g < grains; g += 1) {
+      const at = sweep ? (g / grains) * len * 0.85 + rnd() * 0.02 : Math.pow(rnd(), 1.3) * (len - 0.05);
+      const f = 2600 + rnd() * 2000;
+      const amp = 0.4 + rnd() * 0.6;
+      const grain = samples(sr, 0.03);
+      addMode(grain, sr, f, amp, 0.004, 0, 0.0003, rnd() * 6.28);
+      addMode(grain, sr, f * 1.47, amp * 0.4, 0.003, 0, 0.0003, rnd() * 6.28);
+      addMode(grain, sr, 900 + rnd() * 400, amp * 0.25, 0.006, 0, 0.0005);
+      const c = g % 2;
+      mix(chs[c], grain, 1, at, sr);
+      mix(chs[1 - c], grain, 0.45, at, sr);
+    }
+    for (let c = 0; c < 2; c += 1) {
+      const sw = filter(noise(chs[c].length, rnd), sr, 'bandpass', sweep ? (t: number) => 1800 - 1200 * Math.min(1, t / len) : 1500, 0.9);
+      shape(sw, sr, swell(len, len * 0.2, len * 0.6));
+      mix(chs[c], sw, sweep ? 0.22 : 0.1);
+    }
+    return finish(chs, sr, 0.04);
+  }
+
+  /**
+   * Gasing hum ("dengung"), a SEAMLESS 2 s loop (played with `loop`; its rate follows the spin, so the pitch drops as
+   * the top slows): a 150 Hz tone and its harmonics, each paired with a partial 1 to 2.5 Hz away (a slow beat), a
+   * gentle 7 Hz tremolo and an airy whirr band made of many partials near 1.1 to 1.7 kHz. Every frequency is a multiple
+   * of 0.5 Hz, so 2 s hold a whole number of periods: no click at the loop point.
+   */
+  function dengung(sr: number, rnd: () => number): Channels {
+    const len = 2;
+    const n = Math.round(len * sr);
+    const out = new Float32Array(n);
+    const freqs: number[] = [150, 151, 300, 302.5, 450, 600, 900];
+    const amps: number[] = [1, 0.6, 0.45, 0.25, 0.18, 0.1, 0.06];
+    for (let k = 0; k < 36; k += 1) {
+      freqs.push(1100 + 16 * k + 0.5 * Math.round(rnd() * 20));
+      amps.push(0.012 + rnd() * 0.02);
+    }
+    const phases = freqs.map(() => rnd() * 6.28);
+    for (let p = 0; p < freqs.length; p += 1) {
+      const w = (2 * Math.PI * freqs[p]) / sr;
+      const a = amps[p];
+      const ph = phases[p];
+      for (let i = 0; i < n; i += 1) out[i] += a * Math.sin(w * i + ph);
+    }
+    for (let i = 0; i < n; i += 1) {
+      const t = i / sr;
+      out[i] *= 0.82 + 0.18 * Math.sin(2 * Math.PI * 7 * t);
+    }
+    return normalizeLoop([out]);
+  }
+
+  /**
+   * Rope creak (the gasing string wound under tension), a seamless 1 s loop: stick-slip pulses (about 34 a second, each
+   * a tiny woody resonance) over a fibrous noise band. Its rate and level follow the throw's power.
+   */
+  function tali(sr: number, rnd: () => number): Channels {
+    const len = 1;
+    const out = samples(sr, len + 0.08);
+    let at = 0;
+    while (at < len + 0.06) {
+      const amp = 0.5 + 0.5 * rnd();
+      addMode(out, sr, 720 + rnd() * 160, amp, 0.006, at, 0.0005, rnd() * 6.28);
+      addMode(out, sr, 1900 + rnd() * 300, amp * 0.3, 0.003, at, 0.0004);
+      at += (1 / 34) * (0.8 + 0.4 * rnd());
+    }
+    const fibre = filter(noise(out.length, rnd), sr, 'bandpass', 1400, 1.2);
+    shape(fibre, sr, (t) => 0.7 + 0.3 * Math.sin(2 * Math.PI * 3 * t));
+    mix(out, fibre, 0.15);
+    filter(out, sr, 'lowpass', 4500);
+    return normalizeLoop([foldLoop(out, sr, len)]);
+  }
+
+  /**
+   * Two wooden tops striking ("tak"): hard short wooden modes, a small body knock and a click; `v` 0..2 = a soft, a
+   * medium or a hard hit (brighter partials and click, a higher lowpass).
+   */
+  function kayu(sr: number, v: number, rnd: () => number): Channels {
+    const k = Math.max(0, Math.min(2, v));
+    const out = samples(sr, 0.22);
+    const f = 1250 + k * 180;
+    addMode(out, sr, f, 1, 0.03, 0, 0.0003, rnd() * 6.28);
+    addMode(out, sr, f * 1.58, 0.6, 0.018, 0, 0.0003, rnd() * 6.28);
+    addMode(out, sr, f * 2.71, 0.3 * (0.5 + k * 0.4), 0.01, 0, 0.0003, rnd() * 6.28);
+    addMode(out, sr, 330, 0.45, 0.035, 0, 0.001);
+    mix(out, burst(sr, rnd, 0.02, 3000 + k * 1200, 1.5, 0.002), 0.5 + k * 0.2);
+    filter(out, sr, 'lowpass', [2600, 4200, 7000][k]);
+    return finish([out], sr, 0.02);
+  }
+
+  /** A small crowd's "ooh" after a strong hit: a few voices on an "oo" vowel, gliding up a little and down, no words. */
+  function ooh(sr: number, rnd: () => number): Channels {
+    const len = 1.1;
+    const chs: Channels = [samples(sr, len), samples(sr, len)];
+    for (let v = 0; v < 6; v += 1) {
+      const f0 = 170 + rnd() * 110;
+      const start = rnd() * 0.08;
+      const dur = 0.7 + rnd() * 0.3;
+      const env = swell(dur, 0.12, dur * 0.5);
+      const voice = samples(sr, len);
+      let p = rnd();
+      for (let i = 0; i < voice.length; i += 1) {
+        const t = i / sr - start;
+        if (t < 0 || t > dur) continue;
+        const f = f0 * (1 + 0.12 * Math.sin(Math.PI * (t / dur)) - 0.08 * t);
+        p += f / sr;
+        if (p >= 1) p -= 1;
+        voice[i] = (2 * p - 1) * env(t);
+      }
+      const low = filter(Float32Array.from(voice), sr, 'bandpass', 330, 2);
+      const high = filter(voice, sr, 'bandpass', 780, 3);
+      mix(low, high, 0.45);
+      mix(chs[v % 2], low, 0.7);
+      mix(chs[(v + 1) % 2], low, 0.3);
+    }
+    return finish(chs, sr, 0.1);
+  }
+
+  /**
+   * A top tipping over: it rattles on its side, the knocks coming faster and softer (like a coin settling), with a
+   * short scrape under them, then silence.
+   */
+  function clatter(sr: number, rnd: () => number): Channels {
+    const len = 0.9;
+    const out = samples(sr, len);
+    let at = 0;
+    let gap = 0.1;
+    let amp = 1;
+    for (let k = 0; k < 10; k += 1) {
+      addMode(out, sr, 900 + rnd() * 500, amp, 0.012, at, 0.0004, rnd() * 6.28);
+      addMode(out, sr, 2100 + rnd() * 600, amp * 0.4, 0.006, at, 0.0004);
+      addMode(out, sr, 240, amp * 0.5, 0.02, at, 0.001);
+      at += gap;
+      gap *= 0.78;
+      amp *= 0.82;
+    }
+    const scrape = filter(noise(Math.ceil(0.35 * sr), rnd), sr, 'bandpass', 2000, 1.2);
+    shape(scrape, sr, swell(0.35, 0.03, 0.25));
+    mix(out, scrape, 0.12, 0.05, sr);
+    filter(out, sr, 'lowpass', 6000);
+    return finish([out], sr, 0.05);
+  }
+
   function rateFor(id: SoundId, base: number): number {
-    return id === 'pad' || id === 'drone' || id === 'gong' || id === 'wind' || id === 'gust' || id === 'swell' || id === 'gasing' || id === 'murmur' || id === 'bubble' ? base / 2 : base;
+    return id === 'dengung' || id === 'ooh' || id === 'pad' || id === 'drone' || id === 'gong' || id === 'wind' || id === 'gust' || id === 'swell' || id === 'gasing' || id === 'murmur' || id === 'bubble' ? base / 2 : base;
   }
 
   /** Renders a sound at sample rate `sr`. Deterministic: the random numbers are seeded from its key. */
@@ -1070,6 +1289,22 @@ export function soundCore() {
         return suling(sr, hz, ref.len || 1.2, rnd);
       case 'clap':
         return clap(sr, rnd);
+      case 'biji':
+        return biji(sr, hz, ref.v || 0, rnd);
+      case 'dug':
+        return dug(sr, rnd);
+      case 'rattle':
+        return rattle(sr, ref.v || 1, rnd);
+      case 'dengung':
+        return dengung(sr, rnd);
+      case 'tali':
+        return tali(sr, rnd);
+      case 'kayu':
+        return kayu(sr, ref.v || 0, rnd);
+      case 'ooh':
+        return ooh(sr, rnd);
+      case 'clatter':
+        return clatter(sr, rnd);
       default:
         return tick(sr);
     }
