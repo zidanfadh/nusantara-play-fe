@@ -28,6 +28,8 @@ interface CongklakBoardProps {
   selected: number | null;
   onSelect: (pit: number) => void;
   onPlay: (pit: number) => void;
+  /** Phase 45: a tap on a hole that cannot be played during the player's own turn (the muted thud). */
+  onInvalid?: (pit: number) => void;
   /** Whose side is highlighted. */
   activePlayer: Player | null;
   names: [string, string];
@@ -100,6 +102,8 @@ interface PitProps {
   captured: boolean;
   reducedMotion: boolean;
   onPlay: (pit: number) => void;
+  /** Phase 45: a tap on a hole that cannot be played (only during the player's own turn). */
+  onInvalid?: (pit: number) => void;
   onSelect: (pit: number) => void;
   registerRef: (pit: number, el: SVGGElement | null) => void;
 }
@@ -117,6 +121,7 @@ const Pit = memo(function Pit({
   captured,
   reducedMotion,
   onPlay,
+  onInvalid,
   onSelect,
   registerRef,
 }: PitProps) {
@@ -181,7 +186,7 @@ const Pit = memo(function Pit({
       tabIndex={playable ? (tabStop ? 0 : -1) : undefined}
       aria-disabled={!playable}
       aria-label={`Lubang ${g.hole + 1} milik ${ownerName}: ${count} biji${playable ? '' : ', tidak bisa dipilih'}`}
-      onClick={() => playable && onPlay(g.pit)}
+      onClick={() => (playable ? onPlay(g.pit) : onInvalid?.(g.pit))}
       onFocus={() => playable && onSelect(g.pit)}
       className={playable ? 'cursor-pointer outline-none' : 'outline-none'}
       style={{ opacity: dimmed ? 0.55 : 1 }}
@@ -208,6 +213,7 @@ function CongklakBoardInner({
   selected,
   onSelect,
   onPlay,
+  onInvalid,
   activePlayer,
   names,
   hand,
@@ -351,6 +357,7 @@ function CongklakBoardInner({
             captured={captureSet.has(g.pit)}
             reducedMotion={reducedMotion}
             onPlay={onPlay}
+            onInvalid={playable.size > 0 ? onInvalid : undefined}
             onSelect={onSelect}
             registerRef={registerRef}
           />

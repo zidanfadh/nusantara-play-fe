@@ -30,7 +30,9 @@ describe('match end sound', () => {
     expect(hook).toContain("import('@/lib/audio/runtime')");
     expect(hook).not.toMatch(/from '@\/lib\/audio\/runtime'/);
     expect(src('components/games/gasing/GasingArena.tsx')).toContain('useMatchEndSound(');
-    expect(src('components/games/congklak/CongklakGame.tsx')).toContain("useMatchEndSound('congklak-end')");
+    // Phase 45: Congklak plays it through its own sound player (lib/games/congklak/sound-player.ts)
+    expect(src('components/games/congklak/CongklakGame.tsx')).toContain("call('end', result)");
+    expect(src('lib/games/congklak/sound-player.ts')).toContain('matchEndSounds(result)');
     // the session (createSoundSession) reads np_sound_muted_v1: muted = no AudioContext
     expect(src('lib/audio/mute.ts')).toContain('np_sound_muted_v1');
   });

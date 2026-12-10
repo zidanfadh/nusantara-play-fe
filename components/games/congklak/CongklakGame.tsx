@@ -17,7 +17,8 @@ import { describeMove, playerNames, resultHeading, turnText } from '@/lib/games/
 import { applyMove, type MoveEvent } from '@/lib/games/congklak/engine';
 import { backLinkFor } from '@/lib/games/congklak/from-link';
 import { GameBackLink } from '@/components/games/shared/GameBackLink';
-import { useMatchEndSound } from '@/components/games/shared/use-match-end-sound';
+import { SoundControls } from '@/components/audio/SoundControls';
+import { useCongklakSound } from './use-congklak-sound';
 import { boardGeometry } from '@/lib/games/congklak/layout';
 import { eventDelayMs } from '@/lib/games/congklak/playback';
 import { replayEvent, handAfter } from '@/lib/games/congklak/replay';
@@ -133,7 +134,9 @@ export function CongklakGame() {
   const names = useMemo(() => playerNames(running.mode), [running.mode]);
   const vsComputer = running.mode === 'komputer';
   const isComputer = useCallback((p: Player) => vsComputer && p === 1, [vsComputer]);
-  const { end: playEnd } = useMatchEndSound('congklak-end');
+  // Phase 45: in-game sound, music and the toggle (use-congklak-sound.ts; the cue sheet lib/games/congklak/sound.ts)
+  const { status: soundStatus, toggle: toggleSound, enable: enableSound, sound } = useCongklakSound(params.get('debug') === '1');
+  const playEnd = useCallback((result: 'win' | 'lose' | 'draw') => sound.current?.call('end', result), [sound]);
   const instant = running.speed === 'tanpa' || reducedMotion;
   const geometry = useMemo(() => boardGeometry(portrait ? 'vertical' : 'horizontal'), [portrait]);
 
@@ -170,6 +173,13 @@ export function CongklakGame() {
     a.done();
   }, []);
 
+  /** "Lewati animasi": the rest of the move sounds as one compressed summary, then the board jumps to the end. */
+  const skipAnimation = useCallback(() => {
+    const a = anim.current;
+    if (a && a.i < a.events.length) sound.current?.call('summary', a.events.slice(a.i));
+    finishAnimation();
+  }, [finishAnimation, sound]);
+
   const step = useCallback(() => {
     const a = anim.current;
     if (!a) return;
@@ -194,9 +204,10 @@ export function CongklakGame() {
     const captureFlash = a.captureFlash;
     setView((v) => ({ pits, hand, flash, flashKey: v.flashKey + 1, captureFlash }));
     const delay = eventDelayMs(e, a.sown, running.speed);
+    sound.current?.call('event', e, Math.max(delay, 60) / 1000);
     if (delay === 0) step();
     else a.timer = window.setTimeout(step, delay);
-  }, [finishAnimation, running.speed, react]);
+  }, [finishAnimation, running.speed, react, sound]);
 
   const playMove = useCallback(
     (hole: number) => {
@@ -229,7 +240,8 @@ export function CongklakGame() {
       };
       setMessage('');
       if (instant) {
-        // no animation: the reactions at once
+        // no animation: the reactions at once, the move's sound compressed
+        sound.current?.call('summary', result.events);
         if (result.events.some((e) => e.type === 'capture')) react(current.toMove, 'capture');
         else if (result.events.some((e) => e.type === 'extra-turn')) react(current.toMove, 'extra');
         setView((v) => ({
@@ -256,7 +268,7 @@ export function CongklakGame() {
       setView((v) => ({ ...v, captureFlash: [] }));
       step();
     },
-    [instant, names, step, react, playEnd, vsComputer],
+    [instant, names, step, react, playEnd, vsComputer, sound],
   );
 
   const playPit = useCallback(
@@ -266,6 +278,8 @@ export function CongklakGame() {
     },
     [playMove],
   );
+
+  const onInvalidPit = useCallback(() => sound.current?.call('invalid'), [sound]);
 
   // The computer's turn: ask the worker, wait at least THINK_MS, then play.
   useEffect(() => {
@@ -307,6 +321,16 @@ export function CongklakGame() {
   useEffect(() => {
     if (phase === 'end') endHeadingRef.current?.focus();
   }, [phase]);
+
+  // Phase 45: music while a game runs; the pause sheet and the rules sheet pause every sound at once.
+  useEffect(() => {
+    sound.current?.setMusic(phase === 'play' && !game.over);
+    if (phase === 'start') sound.current?.call('musicStop');
+  }, [phase, game.over, sound, soundStatus]);
+  useEffect(() => {
+    sound.current?.setPaused(backOpen || rulesOpen);
+  }, [backOpen, rulesOpen, sound, soundStatus]);
+
 
   const humanTurn = phase === 'play' && !animating && !game.over && !isComputer(game.toMove);
   const playable = useMemo(
@@ -393,6 +417,7 @@ export function CongklakGame() {
         <GameBackLink target={back} active={phase === 'play' && !game.over} open={backOpen} onOpenChange={setBackOpen} onRestart={() => startGame(running)} testId="congklak-back" />
         <h1 className="min-w-0 truncate px-1 text-lg font-extrabold text-primary-text">Congklak</h1>
         <div className="ml-auto flex items-center gap-1">
+          <SoundControls status={soundStatus} onToggle={toggleSound} onEnable={enableSound} variant="site" />
           <button type="button" onClick={() => setRulesOpen(true)} className="rounded-lg p-2 text-muted-foreground hover:bg-muted hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring" aria-label="Cara bermain" title="Cara bermain">
             <BookOpen className="h-5 w-5" aria-hidden />
           </button>
@@ -436,6 +461,7 @@ export function CongklakGame() {
           selected={selected}
           onSelect={setSelected}
           onPlay={playPit}
+          onInvalid={onInvalidPit}
           activePlayer={game.over ? null : toMove}
           names={names}
           hand={view.hand}
@@ -491,7 +517,7 @@ export function CongklakGame() {
         {animating && !instant && (
           <button
             type="button"
-            onClick={finishAnimation}
+            onClick={skipAnimation}
             data-testid="congklak-skip"
             className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-border bg-card px-3 py-2 text-xs font-semibold hover:bg-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >

@@ -36,3 +36,19 @@ export function bemStep(n: number, baseOctave = 0): number {
 
 /** Gong ageng fundamental (Hz). */
 export const GONG_HZ = 65;
+
+/**
+ * Phase 45: a slendro-like pentatonic scale for Congklak (its seed "toks" and its music): five equal steps of 240 cents
+ * on the shared tonic. Real slendro sets vary (about 220 to 260 cents per step); equal steps are the common average.
+ *
+ * Step (octave 0)   0       1       2       3       4      | 5 (= step 0, octave 1) ... 8
+ * Hz              293.7   337.3   387.5   445.1   511.3    | 587.3  674.6  775.0  890.2
+ */
+export const SLENDRO_CENTS = [0, 240, 480, 720, 960] as const;
+
+/** The n-th slendro step counted upwards from the tonic of `baseOctave` (n may exceed 4 or be negative). */
+export function slendroStep(n: number, baseOctave = 0): number {
+  const k = ((n % 5) + 5) % 5;
+  const octave = Math.floor(n / 5);
+  return PELOG_TONIC_HZ * 2 ** (SLENDRO_CENTS[k] / 1200 + baseOctave + octave);
+}
