@@ -4,8 +4,9 @@
  * The table with the reasons is in nusantara-play-be/docs/phase-reports/phase-45.md ("Congklak cue sheet").
  *
  * - Sowing: one wooden "tok" (`biji`) per seed on a slendro-like pitch walk: n = the hole's place on the ring counted
- *   from the mover's first hole; steps 0..6 rise, after that the walk wraps gently between steps 2 and 6, so a long
- *   lap never climbs into shrill notes (293.7 to 674.6 Hz). Three seeded timbre variants.
+ *   from the mover's first hole; across the mover's own holes the steps rise 0..6, across the other side they fall
+ *   back 6..0, so a long lap is a gentle wave that never climbs into shrill notes (293.7 to 674.6 Hz) and never jumps
+ *   more than one step. Three seeded timbre variants.
  * - Pickup / relay: a rattle whose size follows the seeds in the hand (capped); a store: a deeper "dug" + a tiny chime;
  *   capture: kendang dang + the seed-sweep rattle (music ducked); extra turn: a bonang ding; turn passes: a soft low
  *   two-note gambang cue, rising for the player (player 0), falling for the computer / player 2; an invalid tap: a muted
@@ -28,7 +29,11 @@ const BIJI_VARIANTS = 3;
 /** The pitch-walk step of a hole for the player who is sowing (0..6). */
 export function sowStep(pit: number, mover: 0 | 1): number {
   const n = (pit - 8 * mover + 16) % 16;
-  return n <= 6 ? n : ((n - 2) % 5) + 2;
+  // n 0..6 own holes (rise), 7 own store (dug), 8..14 the other side (fall), 15 the other store (never sown)
+  if (n <= 6) return n;
+  if (n === 7) return 6;
+  if (n === 15) return 0;
+  return 14 - n;
 }
 
 export function sowHz(pit: number, mover: 0 | 1): number {

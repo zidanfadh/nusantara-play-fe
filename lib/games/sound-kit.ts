@@ -101,10 +101,11 @@ export function playCapped(
   const mine = engine.activeAt(when).filter((v) => !v.stopped && v.group.startsWith(prefix));
   if (mine.length >= cap) {
     if (mode === 'skip') return null;
-    const short = mine.filter((v) => !v.sustain);
-    if (!short.length) return null;
-    const oldest = short.reduce((a, b) => (b.start < a.start ? b : a));
-    engine.stop(oldest, 15, when);
+    // Music scheduled ahead can already fill the moment: steal as many as needed, oldest first, hums last.
+    const short = mine.filter((v) => !v.sustain).sort((a, b) => a.start - b.start);
+    const excess = mine.length - cap + 1;
+    if (short.length < excess) return null;
+    for (const v of short.slice(0, excess)) engine.stop(v, 15, when);
   }
   return playGameSound(engine, s, at, group);
 }

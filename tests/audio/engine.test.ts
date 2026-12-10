@@ -139,4 +139,23 @@ describe('shared context and the sound choice', () => {
     expect(readSoundMuted(throwing)).toBe(true);
     expect(readSoundMuted(null)).toBe(true);
   });
+
+  it('Phase 45: a loop sounds until stopped, is stolen last, and stop() fades just that voice', () => {
+    const { fake, engine } = setup(3);
+    const hum = engine.play({ ref: { id: 'seed', v: 0 }, when: 0, bus: 'sfx', group: 'g', loop: true })!;
+    expect(hum.end).toBe(Number.POSITIVE_INFINITY);
+    expect(hum.sustain).toBe(true);
+    expect((fake.sources[0] as unknown as { loop: boolean }).loop).toBe(true);
+    engine.play({ ref: { id: 'saron', hz: 300 }, when: 0.01, bus: 'sfx', group: 'g' });
+    engine.play({ ref: { id: 'saron', hz: 300 }, when: 0.02, bus: 'sfx', group: 'g' });
+    // the pool is full: the oldest SHORT voice goes, the older hum stays
+    engine.play({ ref: { id: 'saron', hz: 300 }, when: 0.03, bus: 'sfx', group: 'g' });
+    expect(hum.stopped).toBe(false);
+    expect(engine.activeAt(0.05).filter((v) => !v.stopped)).toHaveLength(3);
+    fake.currentTime = 1;
+    engine.stop(hum, 100);
+    expect(hum.stopped).toBe(true);
+    expect(fake.sources[0].stopAt).toBeCloseTo(1.12);
+    expect(engine.played).toBe(4);
+  });
 });
