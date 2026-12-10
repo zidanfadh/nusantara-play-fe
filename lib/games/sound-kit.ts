@@ -16,6 +16,9 @@ export interface GameSound {
   dur?: number;
   wet?: number;
   bus?: Bus;
+  /** A looping, sustained voice (a hum, the rope): sounds until stopped. */
+  loop?: boolean;
+  fadeIn?: number;
 }
 
 export function playGameSound(engine: Engine, s: GameSound, at: number, group: string): Voice | null {
@@ -28,6 +31,8 @@ export function playGameSound(engine: Engine, s: GameSound, at: number, group: s
     pan: s.pan,
     rate: s.rate,
     wet: s.wet,
+    loop: s.loop,
+    fadeIn: s.fadeIn,
     ...(s.dur !== undefined ? { dur: s.dur, release: Math.min(0.12, s.dur / 3) } : {}),
   });
 }

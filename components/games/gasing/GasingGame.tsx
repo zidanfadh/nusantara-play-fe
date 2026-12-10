@@ -19,6 +19,8 @@ import { GAME_TITLE, UI } from '@/lib/games/gasing/texts';
 import { resolveGameBack } from '@/lib/games/game-back';
 import { useReducedMotion } from '@/lib/jelajah/use-reduced-motion';
 import { GasingArena } from './GasingArena';
+import { SoundControls } from '@/components/audio/SoundControls';
+import { useGasingSound } from './use-gasing-sound';
 import { AboutSheet, RulesSheet } from './InfoSheets';
 import { StartScreen } from './StartScreen';
 
@@ -52,6 +54,8 @@ export function GasingGame() {
   const [seed, setSeed] = useState(0);
   const [rulesOpen, setRulesOpen] = useState(false);
   const [aboutOpen, setAboutOpen] = useState(false);
+  // Phase 45: in-game sound, music and the toggle (use-gasing-sound.ts; the cue sheet lib/games/gasing/sound.ts)
+  const { status: soundStatus, toggle: toggleSound, enable: enableSound, sound } = useGasingSound(debug);
 
   const setSettings = (s: GasingSettings) => {
     setSettingsState(s);
@@ -101,6 +105,7 @@ export function GasingGame() {
         <GameBackLink target={back} active={!over} open={backOpen} onOpenChange={setBackOpen} onRestart={() => start(running)} testId="gasing-back" />
         <h1 className="min-w-0 truncate px-1 text-lg font-extrabold text-primary-text">{GAME_TITLE}</h1>
         <div className="ml-auto flex items-center gap-0.5">
+          <SoundControls status={soundStatus} onToggle={toggleSound} onEnable={enableSound} variant="site" />
           <button type="button" onClick={() => setRulesOpen(true)} className={iconButton} aria-label={UI.rules} title={UI.rules}>
             <BookOpen className="h-5 w-5" aria-hidden />
           </button>
@@ -124,6 +129,7 @@ export function GasingGame() {
         reducedMotion={reducedMotion}
         debug={debug}
         dialogOpen={rulesOpen || aboutOpen || backOpen}
+        sound={sound}
         onOver={setOver}
         backLink={back}
         onRestart={() => start(running)}

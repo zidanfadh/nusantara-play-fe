@@ -25,14 +25,14 @@ describe('match end sound', () => {
     expect(matchEndSoundList()[0]).toEqual({ id: 'gong', hz: GONG_HZ });
   });
 
-  it('both games play it through the shared hook; the audio runtime loads only dynamically and the mute key is the shared one', () => {
-    const hook = src('components/games/shared/use-match-end-sound.ts');
+  it('both games play it through their sound players; the audio runtime loads only dynamically and the mute key is the shared one', () => {
+    // Phase 45: the Phase 43 hook (use-match-end-sound.ts) is replaced by the games' own sound (use-game-sound.ts)
+    const hook = src('components/games/shared/use-game-sound.ts');
     expect(hook).toContain("import('@/lib/audio/runtime')");
     expect(hook).not.toMatch(/from '@\/lib\/audio\/runtime'/);
-    expect(src('components/games/gasing/GasingArena.tsx')).toContain('useMatchEndSound(');
-    // Phase 45: Congklak plays it through its own sound player (lib/games/congklak/sound-player.ts)
+    expect(src('components/games/gasing/GasingArena.tsx')).toContain("call('end', m.winner");
     expect(src('components/games/congklak/CongklakGame.tsx')).toContain("call('end', result)");
-    expect(src('lib/games/congklak/sound-player.ts')).toContain('matchEndSounds(result)');
+    for (const p of ['lib/games/congklak/sound-player.ts', 'lib/games/gasing/sound-player.ts']) expect(src(p)).toContain('matchEndSounds(result)');
     // the session (createSoundSession) reads np_sound_muted_v1: muted = no AudioContext
     expect(src('lib/audio/mute.ts')).toContain('np_sound_muted_v1');
   });

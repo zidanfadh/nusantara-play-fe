@@ -1,8 +1,8 @@
 /**
  * Phase 43: the end of a Gasing or Congklak match sounds like the other games' ends: the gong, then the end phrase the
  * other games use (Egrang / Engklek: rising saron notes for a win, two falling bonang notes for a loss) and, for a
- * draw, one saron note answered by the same note on the bonang. Pure (the page plays it with
- * `components/games/shared/use-match-end-sound.ts`); synthesized by lib/audio, no files.
+ * draw, one saron note answered by the same note on the bonang. Pure; since Phase 45 each game's sound
+ * player plays it (lib/games/congklak/sound-player.ts, lib/games/gasing/sound-player.ts); synthesized by lib/audio.
  */
 import type { SoundRef } from '@/lib/audio/core';
 import { bemStep, GONG_HZ } from '@/lib/audio/pitch';

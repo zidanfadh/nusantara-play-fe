@@ -8,7 +8,7 @@
  */
 import Link from 'next/link';
 import { AnimatePresence, motion } from 'framer-motion';
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type PointerEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type MutableRefObject, type PointerEvent } from 'react';
 import type { CharacterChoice } from '@/lib/character/types';
 import { predictLanding, throwOrigin, STEP_HZ } from '@/lib/games/gasing/physics';
 import {
@@ -24,8 +24,9 @@ import {
 } from '@/lib/games/gasing/match';
 import type { GasingSettings } from '@/lib/games/gasing/settings';
 import { markTutorialSeen, tutorialSeen } from '@/lib/games/gasing/settings';
-import { cueSound } from '@/lib/games/gasing/sound';
-import { useMatchEndSound } from '@/components/games/shared/use-match-end-sound';
+import { UPDATE_GAP, powerFromFlight, type Intensity } from '@/lib/games/gasing/sound';
+import type { GasingSoundPlayer } from '@/lib/games/gasing/sound-player';
+import type { GameSoundController } from '@/lib/games/game-sound';
 import {
   NAMES,
   NO_DATA_NOTE,
@@ -143,6 +144,8 @@ interface Props {
   reducedMotion: boolean;
   debug: boolean;
   dialogOpen: boolean;
+  /** Phase 45: the game's sound (use-gasing-sound.ts in GasingGame; it outlives a restart's new arena). */
+  sound?: MutableRefObject<GameSoundController<GasingSoundPlayer> | null>;
   /** Phase 43: told when the match ends (true) or a new one runs (false), for the back link. */
   onOver?: (over: boolean) => void;
   backLink: { href: string; label: string } | null;
@@ -150,9 +153,10 @@ interface Props {
   onSettings: () => void;
 }
 
-const GASING_END_GROUP = 'gasing-end';
+/** Phase 45: a hit within this time keeps the music's kendang at its busiest (ms). */
+const HIT_INTENSITY_MS = 3000;
 
-export function GasingArena({ settings, seed, character, costume = PLAYER_PROVINCE, reducedMotion, debug, dialogOpen, onOver, backLink, onRestart, onSettings }: Props) {
+export function GasingArena({ settings, seed, character, costume = PLAYER_PROVINCE, reducedMotion, debug, dialogOpen, sound: soundProp, onOver, backLink, onRestart, onSettings }: Props) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   /** The static arena (drawn on resize only) and the layer both canvases sit in (shaken with CSS). */
@@ -171,12 +175,11 @@ export function GasingArena({ settings, seed, character, costume = PLAYER_PROVIN
   const overlayTimer = useRef<number | null>(null);
   const roundButtonRef = useRef<HTMLButtonElement>(null);
   const endHeadingRef = useRef<HTMLHeadingElement>(null);
-  // Phase 43: the gong and the end phrase when the match is decided (the result overlay follows END_OVERLAY_MS later).
-  const endSound = useMatchEndSound(GASING_END_GROUP);
-  const endSoundRef = useRef(endSound);
-  useEffect(() => {
-    endSoundRef.current = endSound;
-  }, [endSound]);
+  // Phase 45: the in-game sound (the gong and the end phrase of Phase 43 included); a stable ref, so read it anywhere.
+  const fallbackSound = useRef<GameSoundController<GasingSoundPlayer> | null>(null);
+  const soundRef = soundProp ?? fallbackSound;
+  /** The rope creak is sounding (the wind-up). */
+  const windRef = useRef(false);
 
   const [ui, setUi] = useState<UiSnapshot | null>(null);
   const [overlay, setOverlay] = useState<'none' | 'round' | 'end'>('none');
@@ -198,7 +201,14 @@ export function GasingArena({ settings, seed, character, costume = PLAYER_PROVIN
   useEffect(() => {
     pausedRef.current = tutorialOpen || dialogOpen;
     reducedRef.current = reducedMotion;
-  }, [tutorialOpen, dialogOpen, reducedMotion]);
+    // Phase 45: a dialog, the tutorial or the pause sheet stops every sound at once (the rope first: no creak after it)
+    const paused = tutorialOpen || dialogOpen;
+    if (paused && windRef.current) {
+      soundRef.current?.call('windup', null);
+      windRef.current = false;
+    }
+    soundRef.current?.setPaused(paused);
+  }, [tutorialOpen, dialogOpen, reducedMotion, soundRef]);
 
   const showFlash = useCallback((text: string) => {
     setFlash((f) => ({ text, key: (f?.key ?? 0) + 1 }));
@@ -210,16 +220,16 @@ export function GasingArena({ settings, seed, character, costume = PLAYER_PROVIN
       if (!m || pausedRef.current) return false;
       const ok = playerThrow(m, t, eventsRef.current);
       if (ok) {
-        cueSound('throw');
+        windRef.current = false;
+        soundRef.current?.call('throwTop', 0, t.power, t.perfect);
         setMessage(UI.playerThrows);
         if (t.perfect) {
-          cueSound('perfect');
           showFlash(UI.perfect);
         }
       }
       return ok;
     },
-    [showFlash],
+    [showFlash, soundRef],
   );
 
   // The match and the frame loop. A new seed (restart) starts a new match.
@@ -278,15 +288,23 @@ export function GasingArena({ settings, seed, character, costume = PLAYER_PROVIN
     const hudWidth: [string, string] = ['', ''];
     const fpsTimes: number[] = [];
     let fpsShown = 0;
+    // Phase 45: sound state of this match (hum updates at most every UPDATE_GAP, the music's intensity)
+    const snd = () => soundRef.current;
+    let humAt = -1e9;
+    let windAt = -1e9;
+    let hitAt = -1e9;
+    let intensity: Intensity | -1 = -1;
+    snd()?.setMusic(true);
 
     const handleEvents = (events: WorldEvent[]) => {
       for (const e of events) {
         if (e.type === 'land') {
-          cueSound('land');
+          snd()?.call('land', e.x, e.strength);
           dustPuff(fx, view, e.x, e.y, e.strength);
           if (e.direct && e.side === 0 && m.mode === 'pangkah') showFlash(UI.directHit);
         } else if (e.type === 'hit') {
-          cueSound('hit');
+          snd()?.call('hit', e.x, e.strength);
+          hitAt = performance.now();
           sparks(fx, view, e.x, e.y, e.strength);
           if (!fx.reduced && e.strength > 0.4 && typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
             try {
@@ -296,13 +314,16 @@ export function GasingArena({ settings, seed, character, costume = PLAYER_PROVIN
             }
           }
         } else if (e.type === 'stop' || e.type === 'out') {
-          cueSound(e.type);
+          snd()?.call(e.type, e.side, e.x);
           if (e.type === 'stop') dustPuff(fx, view, e.x, e.y, 0.3);
           // After the decision the round result stays the message.
           if (m.stage !== 'round-over' && m.stage !== 'match-over') setMessage(endText(e.side, e.type === 'out' ? 'keluar' : 'jatuh'));
         } else if (e.type === 'throw') {
           throwAt[e.side] = performance.now();
-          if (e.side === 1) setMessage(UI.computerThrows);
+          if (e.side === 1) {
+            setMessage(UI.computerThrows);
+            snd()?.call('throwTop', 1, powerFromFlight(m.world.tops[1].flightDur), false);
+          }
         }
       }
     };
@@ -310,6 +331,8 @@ export function GasingArena({ settings, seed, character, costume = PLAYER_PROVIN
     const checkStage = () => {
       if (m.stage === lastStage && m.round === lastRound) return;
       const was = lastStage;
+      // Phase 45: the kentongan when a round begins (the first one too)
+      if (m.round !== lastRound && m.stage !== 'round-over' && m.stage !== 'match-over') snd()?.call('roundStart');
       lastStage = m.stage;
       lastRound = m.round;
       setUi(uiOf(m));
@@ -321,8 +344,11 @@ export function GasingArena({ settings, seed, character, costume = PLAYER_PROVIN
       } else if ((m.stage === 'round-over' || m.stage === 'match-over') && was !== m.stage) {
         const r = lastResult(m);
         if (r) setMessage(roundResultText(m.round, r.winner, r.reason, r.times));
-        cueSound(m.stage === 'match-over' ? 'match' : 'round');
-        if (m.stage === 'match-over') endSoundRef.current.end(m.winner === 'draw' ? 'draw' : m.winner === 0 ? 'win' : 'lose');
+        if (m.stage === 'match-over') {
+          // the gong and the end phrase (Phase 43), the music fades under it
+          snd()?.setMusic(false);
+          snd()?.call('end', m.winner === 'draw' ? 'draw' : m.winner === 0 ? 'win' : 'lose');
+        } else if (r) snd()?.call('roundOver', r.winner === 'draw' ? 'draw' : r.winner === 0 ? 'win' : 'lose');
         if (overlayTimer.current) window.clearTimeout(overlayTimer.current);
         overlayTimer.current = window.setTimeout(
           () => setOverlay(m.stage === 'match-over' ? 'end' : 'round'),
@@ -377,6 +403,17 @@ export function GasingArena({ settings, seed, character, costume = PLAYER_PROVIN
       } else if (key) {
         aim = { angle: keyAimAngle(key), power: key.power, cancel: false };
         heldMs = keyHeldMs(key, now);
+      }
+
+      // Phase 45: the rope creak follows the wind-up's power (at most every UPDATE_GAP)
+      const winding = aiming && aim && !aim.cancel && (drag || key?.chargingSince != null) ? aim.power : null;
+      if (winding !== null && now - windAt >= UPDATE_GAP * 1000) {
+        windAt = now;
+        windRef.current = true;
+        snd()?.call('windup', winding);
+      } else if (winding === null && windRef.current) {
+        windRef.current = false;
+        snd()?.call('windup', null);
       }
 
       // Phase 40: the characters (the computer behind the tops, the player in front of them)
@@ -488,6 +525,26 @@ export function GasingArena({ settings, seed, character, costume = PLAYER_PROVIN
       draw(pausedRef.current ? 1 : acc / STEP_MS, dt / 1000, now);
       updateHud();
       checkStage();
+      updateSound(now);
+    };
+
+    /** Phase 45: the hums (one per top) and the music's intensity. */
+    const updateSound = (now: number) => {
+      const s = snd();
+      if (!s || pausedRef.current) return;
+      const tops = m.world.tops;
+      const spinning = tops.filter((t) => t.phase === 'spinning').length;
+      const level: Intensity = spinning === 2 || now - hitAt < HIT_INTENSITY_MS ? 2 : spinning === 1 || tops.some((t) => t.phase === 'flying') ? 1 : 0;
+      if (level !== intensity) {
+        intensity = level;
+        s.call('intensity', level);
+      }
+      if (now - humAt < UPDATE_GAP * 1000) return;
+      humAt = now;
+      s.call(
+        'tops',
+        tops.map((t) => ({ on: t.phase === 'spinning' && Math.abs(t.spin) > 0, spin: t.spin, tilt: t.tilt, precession: t.precession, x: t.x })),
+      );
     };
 
     const onVisibility = () => {
@@ -520,6 +577,10 @@ export function GasingArena({ settings, seed, character, costume = PLAYER_PROVIN
 
     return () => {
       cancelAnimationFrame(raf);
+      // Phase 45: no hum, rope or music outlives this match (a restart mounts a new arena)
+      snd()?.stopAll();
+      snd()?.setMusic(false);
+      windRef.current = false;
       ro.disconnect();
       document.removeEventListener('visibilitychange', onVisibility);
       if (overlayTimer.current) window.clearTimeout(overlayTimer.current);
@@ -528,7 +589,7 @@ export function GasingArena({ settings, seed, character, costume = PLAYER_PROVIN
     };
     // timeRefs / meterRefs are stable refs; settings and seed define the match.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [seed, settings.mode, settings.level, debug, showFlash, throwNow]);
+  }, [seed, settings.mode, settings.level, debug, showFlash, throwNow, soundRef]);
 
   // Focus the round button / end heading when they appear.
   useEffect(() => {

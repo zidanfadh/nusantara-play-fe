@@ -46,6 +46,8 @@ export interface GameSoundController<P> {
   readonly status: SoundStatus;
   subscribe(fn: (s: SoundStatus) => void): () => void;
   call<K extends Methods<P>>(name: K, ...args: ArgsBeforeAt<P[K]>): void;
+  /** Stops every voice of the game now, also while paused (a restart or leaving under the pause sheet). */
+  stopAll(): void;
   /** The pause sheet / a dialog: suspends everything at once; false resumes. */
   setPaused(paused: boolean): void;
   readonly paused: boolean;
@@ -182,6 +184,15 @@ export function createGameSound<P>(options: GameSoundOptions<P>): GameSoundContr
     call(name, ...args) {
       if (paused) return;
       invoke(name, args as unknown[]);
+    },
+    stopAll() {
+      if (!live() || !player || !engine) return;
+      const at = now();
+      if (options.record && calls.length < MAX_RECORDED) {
+        if (base === null) base = at;
+        calls.push({ t: at - base, name: 'stopAll', args: [] });
+      }
+      options.stopAll(player, at);
     },
     setPaused(p) {
       if (paused === p) return;
